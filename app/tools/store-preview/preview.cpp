@@ -322,6 +322,11 @@ int main(int argc, char **argv)
         store.preview_search_full("s", 0, 1); settle(30); frame("v30-search-typed");
         store.preview_search_full("zzzz"); settle(30); frame("v30-search-none");
         store.preview_search_full("", 0, 0, 0); store.preview_close_search(); settle(10);
+        store.preview_tab(1); settle(90); frame("v30-library");
+        store.preview_tab(2); settle(90); frame("v30-myapps");
+        store.preview_tab(3); settle(90); frame("v30-updates");
+        store.preview_settings(0); settle(90); frame("v30-settings");
+        store.preview_settings(3); settle(90); frame("v30-settings-about");
         return 0;
     }
     if (want("v27"))

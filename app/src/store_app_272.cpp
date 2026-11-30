@@ -348,7 +348,7 @@ void Store::draw_dev_card(Gfx &gfx, const Developer &d, float x, float y, float 
     if (d.verified) draw_seal(gfx, tx + (w + ps) / 2 - ps * 0.12f, ty + w * 0.14f + ps * 0.88f, ps * 0.32f, C(kCyan));
     gfx.text_mid(Font::SemiBold, 17, tx + w / 2, ty + w * 0.82f, C(kSoft), Align::Center, tr("Their page"));
     ring(gfx, tx, ty, w, w, 28 * s, focus);
-    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 20, d.name));
+    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 6, d.name));
     gfx.text_mid(Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, C(kMuted), Align::Left,
                  d.verified ? std::string(tr("Verified developer")) : std::string(tr("Developer")));
 }

@@ -50,7 +50,7 @@ const char *category_label(const std::string &c)
 }
 
 constexpr float kSearchBtn = 52; /* the bar's round Search button */
-constexpr int kSearchPer = 7;    /* tiles a line in Search */
+constexpr int kSearchPer = kGridPer; /* tiles a line in Search */
 } // namespace
 
 /* ---- The slider ------------------------------------------------------------------------------ */
@@ -108,7 +108,9 @@ void Store::spot_content(Gfx &gfx, const App &a, float x, float y, float w, floa
     }
     if (words <= 0.001f) return;
     const float fade = words;
-    const float pad = 64, tw = std::min(780.f, w * 0.52f);
+    /* Everything fits between the top and the progress along the bottom, with room to spare: a
+     * long blurb loses a line (or goes), a logo is kept to a modest height. */
+    const float pad = 64, tw = std::min(760.f, w * 0.48f);
     const float tx = x + pad;
     int tone = 3;
     const std::string why = header_reason(a, tone);
@@ -124,48 +126,59 @@ void Store::spot_content(Gfx &gfx, const App &a, float x, float y, float w, floa
         if (const std::size_t p = t.find(raw); p != std::string::npos) t.replace(p, raw.size(), grouped(cs->installs));
         meta += " \xC2\xB7 " + t;
     }
-    const auto name = wrap(gfx, Font::ExtraBold, 60, tw, a.name, 2);
-    const auto blurb = wrap(gfx, Font::Regular, 22, tw, written(a.blurb.empty() ? a.description : a.blurb), 2);
-    const float chip_h = 38, n_lh = 62, b_lh = 32, btn_h = 56, gap = 16;
-    const float logo_h = draw_logo(gfx, a, a.logo_banner, tx, 0, std::min(tw, 620.f), 130, 0);
+    const float top_pad = 30, bottom_room = 50; /* the progress sits in the bottom 50 */
+    const float chip_h = 34, n_size = 50, n_lh = 54, b_size = 20, b_lh = 28, btn_h = 48;
+    const auto name = wrap(gfx, Font::ExtraBold, n_size, tw, a.name, 2);
+    const float logo_h = draw_logo(gfx, a, a.logo_banner, tx, 0, std::min(tw, 460.f), 96, 0);
     const float name_h = logo_h >= 0 ? logo_h : n_lh * float(name.size());
-    const float total = chip_h + gap + name_h + 12 + 26 + gap + b_lh * float(blurb.size()) + 22 + btn_h;
-    float ty = std::max(y + 40, y + h - 52 - total);
-    /* The chip: why it's here. */
+    const float fixed = chip_h + 14 + name_h + 12 + 22 + btn_h;
+    const float room = h - top_pad - bottom_room;
+    int lines = 2;
+    while (lines > 0 && fixed + 14 + b_lh * float(lines) + 18 > room) --lines;
+    const auto blurb = lines > 0 ? wrap(gfx, Font::Regular, b_size, tw, written(a.blurb.empty() ? a.description : a.blurb), lines)
+                                 : std::vector<std::string>();
+    const float blurb_h = blurb.empty() ? 0.f : 14 + b_lh * float(blurb.size());
+    const float total = fixed + blurb_h + 18;
+    float ty = std::max(y + top_pad, y + h - bottom_room - total);
     {
         const Color bg = tone == 0 ? C(kCyan, fade) : tone == 1 ? C(kFrost, fade) : tone == 2 ? C(kBrandBlue, 0.95f * fade) : C(kFrost, 0.18f * fade);
         const Color fg = tone <= 1 ? C(kMidnight, fade) : C(kFrost, fade);
-        const float cw = gfx.measure(Font::Bold, 19, why) + 36;
+        const float cw = gfx.measure(Font::Bold, 17, why) + 32;
         gfx.panel(tx, ty, cw, chip_h, bg, 1.f, chip_h / 2);
-        gfx.text_mid(Font::Bold, 19, tx + 18, ty + chip_h / 2, fg, Align::Left, why);
+        gfx.text_mid(Font::Bold, 17, tx + 16, ty + chip_h / 2, fg, Align::Left, why);
     }
-    ty += chip_h + gap;
+    ty += chip_h + 14;
     if (logo_h >= 0)
-        draw_logo(gfx, a, a.logo_banner, tx, ty, std::min(tw, 620.f), 130, fade);
+        draw_logo(gfx, a, a.logo_banner, tx, ty, std::min(tw, 460.f), 96, fade);
     else
         for (std::size_t i = 0; i < name.size(); ++i)
-            gfx.text_mid(Font::ExtraBold, 60, tx, ty + n_lh * (float(i) + 0.5f), C(kFrost, fade), Align::Left, name[i], -1.4f);
+            gfx.text_mid(Font::ExtraBold, n_size, tx, ty + n_lh * (float(i) + 0.5f), C(kFrost, fade), Align::Left, name[i], -1.2f);
     ty += name_h + 12;
-    gfx.text_mid(Font::SemiBold, 20, tx, ty + 13, C(0xC3CEDC, fade), Align::Left, fit(gfx, Font::SemiBold, 20, tw, meta));
-    ty += 26 + gap;
-    draw_lines(gfx, Font::Regular, 22, tx, ty, b_lh, C(0xDBE3EE, fade), blurb);
-    ty += b_lh * float(blurb.size()) + 22;
+    gfx.text_mid(Font::SemiBold, 18, tx, ty + 11, C(0xC3CEDC, fade), Align::Left, fit(gfx, Font::SemiBold, 18, tw, meta));
+    ty += 22;
+    if (!blurb.empty())
+    {
+        ty += 14;
+        draw_lines(gfx, Font::Regular, b_size, tx, ty, b_lh, C(0xDBE3EE, fade), blurb);
+        ty += b_lh * float(blurb.size());
+    }
+    ty += 18;
     /* The button: what Cross does on the game's page (Install, Update), or that it's here already. */
     {
         const char *label = !inst ? tr("Install") : up ? tr("Update") : tr("Installed");
         const bool lit = !inst || up;
-        const float lw = gfx.measure(Font::Bold, 22, label);
-        const float bw = 22 + 28 + 12 + lw + 30;
+        const float lw = gfx.measure(Font::Bold, 19, label);
+        const float bw = 18 + 24 + 10 + lw + 26;
         if (lit)
             gfx.panel(tx, ty, bw, btn_h, C(kCyan, fade), 1.f, btn_h / 2);
         else
             gfx.panel(tx, ty, bw, btn_h, C(kFrost, 0.14f * fade), 1.f, btn_h / 2, C(kFrost, 0.22f * fade), 1.25f);
         const Color fg = lit ? C(kMidnight, fade) : C(kFrost, fade);
-        gfx.glyph(Glyph::Cross, tx + 22 + 14, ty + btn_h / 2, 22, fg);
-        gfx.text_mid(Font::Bold, 22, tx + 22 + 28 + 12, ty + btn_h / 2, fg, Align::Left, label);
+        gfx.glyph(Glyph::Cross, tx + 18 + 12, ty + btn_h / 2, 19, fg);
+        gfx.text_mid(Font::Bold, 19, tx + 18 + 24 + 10, ty + btn_h / 2, fg, Align::Left, label);
         const char *more = tr("Details and screenshots on its page");
-        if (gfx.measure(Font::Regular, 18, more) < tw - bw - 24)
-            gfx.text_mid(Font::Regular, 18, tx + bw + 22, ty + btn_h / 2, C(kMuted, 0.9f * fade), Align::Left, more);
+        if (gfx.measure(Font::Regular, 17, more) < tw - bw - 24)
+            gfx.text_mid(Font::Regular, 17, tx + bw + 20, ty + btn_h / 2, C(kMuted, 0.9f * fade), Align::Left, more);
     }
 }
 
@@ -193,7 +206,7 @@ void Store::draw_spot_banner(Gfx &gfx, const App &a, float x, float y, float w, 
     /* Where it is in the turn: a segment a slide, the one on filling as its time runs. */
     if (count > 1)
     {
-        const float sx0 = x + 64, sx1 = x + w - 64, gap = 10, sh = 5, sy = y + h - 24;
+        const float sx0 = x + 64, sx1 = x + w - 64, gap = 10, sh = 5, sy = y + h - 26;
         const float sw = (sx1 - sx0 - gap * float(count - 1)) / float(count);
         const float frac = clamp01(slide_t_ / std::max(1.f, float(catalog_.header_interval)));
         for (int k = 0; k < count; ++k)
@@ -266,6 +279,20 @@ void Store::close_search_full()
 }
 
 std::vector<const App *> Store::search_results(int chip) const
+{
+    /* (3.0) Asked several times a frame (the chips' counts too): worked out once for each query,
+     * filter and catalog revision. */
+    chip = std::clamp(chip, 0, 4);
+    SearchCache &c = srch_cache_[chip];
+    if (c.valid && c.revision == revision_ && c.query == search_) return c.out;
+    c.out = search_results_now(chip);
+    c.valid = true;
+    c.revision = revision_;
+    c.query = search_;
+    return c.out;
+}
+
+std::vector<const App *> Store::search_results_now(int chip) const
 {
     static const char *cats[5] = {"", "games", "emulators", "apps", "tools"};
     const std::string cat = cats[std::clamp(chip, 0, 4)];
@@ -376,32 +403,28 @@ void Store::draw_search_full(Gfx &gfx)
     gfx.set_layer(0, (1 - k) * 24, k);
     /* Where the bar is: the name of the screen, and how to leave it. */
     gfx.text_mid(Font::ExtraBold, 40, kL, 76, C(kFrost), Align::Left, tr("Search"), -0.6f);
-    {
-        const char *back = tr("Circle or R3 goes back");
-        gfx.text_mid(Font::Regular, 19, kL + kW, 76, C(kMuted), Align::Right, back);
-    }
     /* The field, across the grid's width, the magnifier at its left. */
-    const float fx = kL, fy = 132, fw = kW, fh = 92;
+    const float fx = kL, fy = 126, fw = kW, fh = 78;
     const bool field_on = srch_row_ < 0;
     glass(gfx, fx, fy, fw, fh, fh / 2, {1, 1, 1, field_on ? 0.12f : 0.07f}, true);
     ring(gfx, fx, fy, fw, fh, fh / 2, field_on ? 1.f : 0.f);
-    draw_magnifier(gfx, fx + 52, fy + fh / 2, 34, field_on ? C(kCyan) : C(kMuted));
-    const float tx = fx + 96;
+    draw_magnifier(gfx, fx + 48, fy + fh / 2, 30, field_on ? C(kCyan) : C(kMuted));
+    const float tx = fx + 88;
     if (search_.empty())
-        gfx.text_mid(Font::Regular, 30, tx, fy + fh / 2, C(kDim), Align::Left, tr("Search games, emulators, apps and tools"));
+        gfx.text_mid(Font::Regular, 27, tx, fy + fh / 2, C(kDim), Align::Left, tr("Search games, emulators, apps and tools"));
     else
     {
-        const std::string shown = fit(gfx, Font::SemiBold, 32, fw - 96 - 260, search_);
-        gfx.text_mid(Font::SemiBold, 32, tx, fy + fh / 2, C(kFrost), Align::Left, shown);
+        const std::string shown = fit(gfx, Font::SemiBold, 28, fw - 96 - 260, search_);
+        gfx.text_mid(Font::SemiBold, 28, tx, fy + fh / 2, C(kFrost), Align::Left, shown);
         if (field_on && std::fmod(time_, 1.f) < 0.6f)
-            gfx.panel(tx + gfx.measure(Font::SemiBold, 32, shown) + 4, fy + fh / 2 - 18, 3, 36, C(kCyan), 1.f, 1.5f);
+            gfx.panel(tx + gfx.measure(Font::SemiBold, 28, shown) + 4, fy + fh / 2 - 16, 3, 32, C(kCyan), 1.f, 1.5f);
     }
     {
         const char *what = field_on ? tr("Press Cross to type") : search_.empty() ? "" : tr("Triangle clears it");
         if (*what) gfx.text_mid(Font::Regular, 19, fx + fw - 40, fy + fh / 2, C(kMuted), Align::Right, what);
     }
     /* The parts of the store as chips, with how many match in each. */
-    float cy = fy + fh + 44;
+    float cy = fy + fh + 38;
     {
         const char *names[5] = {tr("All"), tr("Games"), tr("Emulators"), tr("Apps"), tr("Tools")};
         float cx = fx;
@@ -420,7 +443,7 @@ void Store::draw_search_full(Gfx &gfx)
         }
         gfx.glyph(Glyph::R1, cx + 22, cy, 30, C(kMuted));
     }
-    cy += 44;
+    cy += 38;
     const auto res = search_results(srch_chip_);
     const int n = int(res.size());
     const char *head = search_.empty() ? tr("Trending now") : n == 0 ? "" : n == 1 ? tr("1 match") : nullptr;

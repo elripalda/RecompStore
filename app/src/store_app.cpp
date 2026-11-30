@@ -236,7 +236,25 @@ std::vector<Store::DLine> Store::discover_lines() const
         out.push_back(b);
         y = b.h + kSectionGap;
     }
-    /* (3.0) Trending this week, straight under the slider: the charts' order, each tile wearing its
+    /* (2.0) The parts of the store, as buttons under the banner, once two or more have apps. */
+    {
+        DLine c;
+        c.kind = 5;
+        for (int k : {int(Games), int(Emulators), int(Apps), int(Tools)})
+        {
+            bool any = false;
+            for (const App &a : catalog_.apps) any = any || (!a.beta && a.category == category_of(k));
+            if (any) c.cats.push_back(k);
+        }
+        if (c.cats.size() >= 2)
+        {
+            c.y = y;
+            c.h = kCatH;
+            out.push_back(c);
+            y += kCatH + kSectionGap;
+        }
+    }
+    /* (3.0) Trending this week, under the slider and the parts of the store: the charts' order, each tile wearing its
      * place. Not when the catalog already has a trending row of its own. */
     std::vector<const App *> trend;
     {
@@ -260,24 +278,6 @@ std::vector<Store::DLine> Store::discover_lines() const
         t.ranked = true;
         out.push_back(t);
         y += t.h + kSectionGap;
-    }
-    /* (2.0) The parts of the store, as buttons under the banner, once two or more have apps. */
-    {
-        DLine c;
-        c.kind = 5;
-        for (int k : {int(Games), int(Emulators), int(Apps), int(Tools)})
-        {
-            bool any = false;
-            for (const App &a : catalog_.apps) any = any || (!a.beta && a.category == category_of(k));
-            if (any) c.cats.push_back(k);
-        }
-        if (c.cats.size() >= 2)
-        {
-            c.y = y;
-            c.h = kCatH;
-            out.push_back(c);
-            y += kCatH + kSectionGap;
-        }
     }
     auto section = [&](int kind, const std::string &title, const std::vector<const App *> &items) {
         if (items.empty()) return;
@@ -1174,6 +1174,9 @@ bool Store::update(const pad::State &p, float dt)
     if (p.left_x > 20000) held_ |= pad::BtnRight;
     if (p.left_y < -20000) held_ |= pad::BtnUp;
     if (p.left_y > 20000) held_ |= pad::BtnDown;
+    /* (3.0) Animations step at most a 30th of a second: a slow frame (a page's art arriving, a sound
+     * starting) slows them for that frame instead of making them jump. */
+    dt = std::min(dt, 1.f / 30.f);
     time_ += dt;
     sync_catalog();
     inst_tick();
@@ -2968,8 +2971,8 @@ void Store::draw_tile(Gfx &gfx, const App &a, float x, float y, float size, floa
     }
     if (pinned(a.id))
         draw_pin(gfx, tx + w - 26, ty + w - 26); /* (2.0) */
-    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 20, a.name));
-    draw_maker_line(gfx, a, st, Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, size + 20, C(kMuted)); /* (2.7.2) the badge after a verified developer */
+    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 6, a.name));
+    draw_maker_line(gfx, a, st, Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, size + 6, C(kMuted)); /* (2.7.2) the badge after a verified developer */
 }
 
 void Store::draw_wide(Gfx &gfx, const App &a, float x, float y, float w, float h, float focus)
@@ -3411,7 +3414,7 @@ void Store::draw_discover(Gfx &gfx)
     if (F.kind != 0 && F.kind != 5)
     {
         const float head_top = kDiscTop + F.y - F.head;
-        to = head_top <= 600 ? std::max(0.f, kDiscTop + F.y + F.h - 884) : head_top - kRowTop;
+        to = head_top <= 700 ? std::max(0.f, kDiscTop + F.y + F.h - 966) : head_top - kRowTop; /* (3.0) the first rows whole on the first screen */
     }
     to = std::max(0.f, to);
     dscroll_to_ = to;
@@ -4581,11 +4584,7 @@ void Store::draw_page(Gfx &gfx)
     glass(gfx, px, py, pw, ph, 34, C(kMidnight, 0.74f), true);
     if (pane_over > 0)
     {
-        /* (2.7.4) A thin bar on the panel's right edge: there's more, and how far down this is. */
-        const float track = ph - 68, bar = std::max(48.f, track * ph / ph_all);
-        const float by = py + 34 + (track - bar) * (pane_scroll_ / pane_over);
-        gfx.panel(px + pw - 14, py + 34, 4, track, C(kFrost, 0.08f), 1.f, 2);
-        gfx.panel(px + pw - 14, by, 4, bar, C(kFrost, 0.38f), 1.f, 2);
+        /* (3.0) No scroll bar on the panel's edge: it moves only to keep the focused part in view. */
         /* The contents, moved up by the scroll and cut off at the panel's edges. */
         gfx.set_layer(sl.panel_dx, -page_scroll_ - pane_scroll_, sl.panel_a);
         gfx.clip(px, py + pane_scroll_ + 18, pw - 20, ph - 36);

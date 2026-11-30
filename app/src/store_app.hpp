@@ -1248,6 +1248,9 @@ private:
     void open_search_full();
     void close_search_full();
     std::vector<const App *> search_results(int chip) const;
+    std::vector<const App *> search_results_now(int chip) const;
+    struct SearchCache { bool valid = false; unsigned revision = 0; std::string query; std::vector<const App *> out; };
+    mutable SearchCache srch_cache_[5];
     bool update_search_full(float dt);
     void draw_search_full(porpoise::ui::Gfx &gfx);
 

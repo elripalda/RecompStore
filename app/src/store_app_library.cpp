@@ -27,8 +27,8 @@ namespace
 const float kTop = 236;          /* the Library's and a category's bar of views or labels */
 const float kContent = 316;      /* where their lists start */
 const float kBottom = 1000;      /* what's shown of them ends here (the hints are below) */
-const float kTileS = 216, kTileGap = 32, kTilePitch = 216 + 100;
-const int kPerRow = 7;
+const float kTileS = 186, kTileGap = 34, kTilePitch = 186 + 92; /* (3.0) eight a row: more fits */
+const int kPerRow = 8;
 const float kRowH = 120, kRowPitch = 136;
 
 std::string lower(std::string s)
