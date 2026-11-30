@@ -1249,6 +1249,7 @@ private:
     void close_search_full();
     std::vector<const App *> search_results(int chip) const;
     std::vector<const App *> search_results_now(int chip) const;
+    std::string for_game_name(const App &a) const; /* (3.0) */
     struct SearchCache { bool valid = false; unsigned revision = 0; std::string query; std::vector<const App *> out; };
     mutable SearchCache srch_cache_[5];
     bool update_search_full(float dt);

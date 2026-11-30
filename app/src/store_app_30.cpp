@@ -479,3 +479,14 @@ void Store::draw_search_full(Gfx &gfx)
     gfx.set_layer();
 }
 } // namespace recomp
+
+namespace recomp
+{
+std::string Store::for_game_name(const App &a) const
+{
+    /* (3.0) A mod's game: its name when the catalog has it, else its title ID. */
+    if (a.for_game.empty()) return "";
+    if (const App *g = find(a.for_game)) return g->name;
+    return a.for_game;
+}
+} // namespace recomp

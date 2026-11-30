@@ -2518,6 +2518,57 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         install_zip = inner.path;
     }
 
+    /* (3.0) A payload: the ELF (the download itself, or the file taken out of its zip) is kept in
+     * the store's folder, ready for Send. Nothing goes in a homebrew folder. */
+    if (a.payload)
+    {
+        set_job(N_("Checking the download"), got, got);
+        std::string head;
+        {
+            std::FILE *f = std::fopen(install_zip.c_str(), "rb");
+            char b[4] = {0, 0, 0, 0};
+            if (f)
+            {
+                if (std::fread(b, 1, 4, f) == 4) head.assign(b, 4);
+                std::fclose(f);
+            }
+        }
+        struct stat ps;
+        if (head != std::string("\x7f" "ELF", 4) || stat(install_zip.c_str(), &ps) != 0 || ps.st_size <= 64 || ps.st_size > (64ll << 20))
+        {
+            slog("install %s: the download isn't a payload (an ELF up to 64 MB)", a.id.c_str());
+            return fail_job(trf("{name}'s download isn't a payload the PS5 can run, so it wasn't installed.", {{"name", a.name}}));
+        }
+        const std::string to = payload_file(a.id);
+        make_dirs(g.data + "/payload-apps");
+        const bool had = exists(to);
+        std::remove((to + ".new").c_str());
+        if (std::rename(install_zip.c_str(), (to + ".new").c_str()) != 0 || std::rename((to + ".new").c_str(), to.c_str()) != 0)
+        {
+            std::remove((to + ".new").c_str());
+            return fail_job(tr("The store couldn't save the download on your PS5."));
+        }
+        const std::string ver = t.version.empty() ? a.version : t.version;
+        make_dirs(g.data + "/installed");
+        write_file(g.data + "/installed/" + a.id + ".txt", ver.data(), ver.size());
+        const std::string hold = g.data + "/installed/" + a.id + ".hold";
+        if (older) write_file(hold, ver.data(), ver.size());
+        else std::remove(hold.c_str());
+        slog("installed %s %s: a payload (%lld bytes) in %s", a.id.c_str(), ver.c_str(), (long long)ps.st_size, to.c_str());
+        std::lock_guard<std::mutex> l(g.m);
+        if (older) g.holds[a.id] = ver;
+        else g.holds.erase(a.id);
+        g.stats_due.push_back("+" + a.id + " " + ver);
+        ++g.revision;
+        g.job.phase = Phase::Done;
+        g.job.step = N_("Installed");
+        g.job.installed_version = ver;
+        g.job.done = g.job.total;
+        g.job.note = had ? trf("Updated to {version}. Send it again to run the new one.", {{"version", ver}})
+                         : trf("{name} is ready. Press Send to run it.", {{"name", a.name}});
+        return;
+    }
+
     /* (2.0) A custom source's app: its title ID is the one its release's param.json says (an
      * ID like "gh-..." is only the store's name for it), and its folder in the archive is the
      * one that's a PS5 app. A catalog app's folder is named after its ID, as before. */
@@ -4411,6 +4462,29 @@ std::string smp_file() { return g.data + "/shadowmountplus.txt"; }
 void run_delete(const std::string &id, bool keep_saves)
 {
     set_job(N_("Deleting"), 0, 0);
+    {
+        /* (3.0) A payload: only its ELF and the store's note of its version. */
+        bool payload = false;
+        {
+            std::lock_guard<std::mutex> l(g.m);
+            for (const App &x : g.catalog.apps)
+                if (x.id == id) { payload = x.payload; break; }
+        }
+        if (payload)
+        {
+            std::remove(payload_file(id).c_str());
+            std::remove((g.data + "/installed/" + id + ".txt").c_str());
+            std::remove((g.data + "/installed/" + id + ".hold").c_str());
+            slog("delete %s: the payload is gone", id.c_str());
+            std::lock_guard<std::mutex> l(g.m);
+            g.holds.erase(id);
+            g.stats_due.push_back("-" + id);
+            ++g.revision;
+            g.job.phase = Phase::Done;
+            g.job.step = N_("Deleted");
+            return;
+        }
+    }
     const std::string folder = app_folder(id);
     /* Only a game's own folder inside a homebrew folder: never the homebrew folder itself,
      * never the store, never anything with ".." in it. */
@@ -8132,6 +8206,36 @@ static bool send_launcher(const std::string &title_id, const std::string &mode, 
 
 bool open_game(const std::string &title_id, std::string &why) { return send_launcher(title_id, "", why); }
 
+/* Not payloads/, where the store keeps copies of its own. */
+std::string payload_file(const std::string &app_id) { return g.data + "/payload-apps/" + app_id + ".elf"; }
+
+bool send_payload(const std::string &app_id, std::string &why)
+{
+    /* (3.0) A payload listing's Send: its ELF to the payload loader on port 9021. The store stays
+     * open; the payload runs alongside it. */
+    if (app_id.empty() || app_id.find('/') != std::string::npos || app_id.find("..") != std::string::npos)
+    {
+        why = tr("That payload isn't one the store knows.");
+        return false;
+    }
+    std::string elf;
+    if (!read_file(payload_file(app_id), elf) || elf.size() <= 64 || elf.compare(0, 4, "\x7f" "ELF") != 0)
+    {
+        slog("send %s: its payload isn't there (%s)", app_id.c_str(), payload_file(app_id).c_str());
+        why = tr("Its file is missing. Install it again.");
+        return false;
+    }
+    int err = 0;
+    if (!send_to_loader(elf, err))
+    {
+        slog("send %s: no payload loader answered on port 9021 (errno %d)", app_id.c_str(), err);
+        why = tr("Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.");
+        return false;
+    }
+    slog("send %s: sent the payload (%zu KB) to the payload loader on port 9021", app_id.c_str(), elf.size() / 1024);
+    return true;
+}
+
 int title_on_home(const std::string &title_id)
 {
     if (title_id.size() != 9) return -1;
@@ -8745,13 +8849,22 @@ static bool custom_owns(const std::string &dir, const std::string &repo)
 std::string Engine::installed(const std::string &app_id) const
 {
     std::string data, repo;
-    bool custom = false;
+    bool custom = false, payload = false;
     {
         std::lock_guard<std::mutex> l(g.m);
         data = g.data;
+        for (const App &x : g.catalog.apps)
+            if (x.id == app_id) { payload = x.payload; break; }
         auto it = g.custom_repos.find(app_id);
         custom = it != g.custom_repos.end();
         if (custom) repo = it->second;
+    }
+    if (payload)
+    {
+        /* (3.0) A payload: its ELF in the store's folder, and the version the store put there. */
+        std::string v;
+        if (!exists(payload_file(app_id))) return "";
+        return read_file(data + "/installed/" + app_id + ".txt", v) && !v.empty() ? v : "?";
     }
     const std::string dir = app_folder(app_id);
     const bool there = exists(dir + "/eboot.bin");

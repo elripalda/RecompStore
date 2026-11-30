@@ -767,6 +767,22 @@ void Store::press_primary()
     if (!update && !kept_at(*a).empty() && newer_out(*a))
         update = true; /* (2.1) kept at an older version: Update to the newest lets it go */
     const std::string inst = inst_v(a->id);
+    if (a->payload && !inst.empty() && !update)
+    {
+        /* (3.0) A payload: Send hands its ELF to the payload loader. The store stays open. */
+        std::string why;
+        if (!send_payload(a->id, why))
+        {
+            notice_ = trf("Couldn't send {name}.", {{"name", a->name}}) + " " + why;
+            notice_bad_ = true;
+            play(int(Sfx::Error));
+            return;
+        }
+        notice_ = trf("Sent {name} to your payload loader.", {{"name", a->name}});
+        notice_bad_ = false;
+        play(int(Sfx::Complete));
+        return;
+    }
     if (inst == "?")
     {
         /* Already on the console, put there by hand: take it over, no download. */
@@ -4270,8 +4286,10 @@ void Store::draw_page(Gfx &gfx)
         if ((!a.author.empty() || original) && !dev_of(a)) chip(kind, Font::Bold, C(kFrost), C(kFrost), C(0x05080D)); /* (2.7.2) else the line under the name */
         /* Its title ID (a custom app's once the store has read it; "gh-..." is no title ID). */
         const std::string tid = a.custom ? own_id(a.id) : a.id;
-        if (tid.rfind("gh-", 0) != 0) chip(tid, Font::SemiBold, kGlass, kRim, C(kFrost));
-        if (a.category == "games" || !a.needs.empty())
+        if (a.payload) chip(tr("Payload"), Font::Bold, C(kCyan), C(kCyan), C(kMidnight)); /* (3.0) instead of a title ID */
+        else if (tid.rfind("gh-", 0) != 0) chip(tid, Font::SemiBold, kGlass, kRim, C(kFrost));
+        if (!a.for_game.empty()) chip(trf("For {game}", {{"game", for_game_name(a)}}), Font::SemiBold, kGlass, kRim, C(kFrost));
+        else if ((a.category == "games" && !a.payload) || !a.needs.empty())
             chip(a.needs.empty() ? std::string(tr("Needs your own game")) : trf("Needs your {thing}", {{"thing", a.needs}}), Font::SemiBold, kGlass, kRim, C(kFrost));
         y += 34 + 26;
     }
@@ -4515,12 +4533,14 @@ void Store::draw_page(Gfx &gfx)
         {tr("Version"), version_of(a)},
         {tr("Category"), kind_row},
         {trc("size", "Download"), a.size},
-        {tr("Installs to"), a.custom && installed_id(a.id).rfind("gh-", 0) == 0
+        {tr("Installs to"), a.payload ? std::string(tr("A payload: Send runs it")) /* (3.0) */
+                            : a.custom && installed_id(a.id).rfind("gh-", 0) == 0
                                 ? std::string(kHomebrew) + "/" + (a.title_id.empty() ? std::string(tr("<its title ID>")) : a.title_id)
                                 : app_folder(a.id)},
-        {tr("Title ID"), tid_row},
+        {tr("Title ID"), a.payload ? std::string() : tid_row},
+        {tr("For"), for_game_name(a)}, /* (3.0) a mod: the game it's made for */
         /* Only a game needs the player's own copy unless its listing says what to bring. */
-        {tr("You bring"), !a.needs.empty() ? trf("Your {thing}", {{"thing", a.needs}}) : a.category == "games" ? std::string(tr("Your own game")) : std::string()},
+        {tr("You bring"), !a.needs.empty() ? trf("Your {thing}", {{"thing", a.needs}}) : a.category == "games" && !a.payload ? std::string(tr("Your own game")) : std::string()},
         {tr("Source"), a.beta ? std::string("recompstore.com (beta)") : a.source == "github" ? "github.com/" + a.repo : a.url},
         {tr("Added from"), a.custom ? (a.source_name.empty() ? a.source_value : a.source_name) : std::string()},
         {tr("Popularity"), popularity},
@@ -4534,6 +4554,7 @@ void Store::draw_page(Gfx &gfx)
     /* (2.0) An app from a custom source says so where the note goes, in amber. */
     const auto note = wrap(gfx, Font::Regular, 17, iw - 34,
                            a.custom ? source_line(a)
+                           : a.payload ? tr("Send runs it with your payload loader (port 9021). Send it again after each restart.")
                            : a.category == "games" || !a.needs.empty()
                                ? tr("Updates replace only the app. Your game install, saves, DLC and mods stay where they are.")
                                : tr("Updates replace only the app's own files. Anything else in its folder stays as it is."), 3);
@@ -4667,7 +4688,7 @@ void Store::draw_page(Gfx &gfx)
             bg = C(kCyan);
         }
         else if (game_ready(a))
-            label = tr("Open");
+            label = a.payload ? tr("Send") : tr("Open"); /* (3.0) a payload goes to the loader */
         else
         {
             label = tr("Set up the game files below");

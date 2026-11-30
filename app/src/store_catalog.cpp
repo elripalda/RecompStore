@@ -247,6 +247,10 @@ bool parse_catalog(const std::string &text, Catalog &out)
             a.stars = x["stars"].integer(-1);
             a.downloads = x["downloads"].integer(-1);
             a.testing = x["testing"].boolean(false);
+            /* (3.0) A payload (one ELF sent to the loader), and the game a mod is for. */
+            a.payload = x["delivery"].str() == "payload";
+            a.for_game = x["forGame"].str();
+            if (a.for_game.size() > 16) a.for_game.clear();
         }
         a.order = int(x["order"].integer(int(soon ? out.soon.size() : out.apps.size()) + 1000));
         a.name = x["name"].str(a.id);

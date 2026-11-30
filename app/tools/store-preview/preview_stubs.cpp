@@ -229,6 +229,8 @@ void smp_scan_later() {}
 void smp_scan_again() {}
 bool forget_smp(const std::string &) { return true; }
 bool open_game(const std::string &, std::string &) { return true; }
+std::string payload_file(const std::string &id) { return "/tmp/" + id + ".elf"; }
+bool send_payload(const std::string &, std::string &) { return true; }
 int open_game_state() { return 0; }
 int title_on_home(const std::string &) { const char *h = std::getenv("PREVIEW_ON_HOME"); return h ? std::atoi(h) : 0; }
 void open_game_cancel() {}

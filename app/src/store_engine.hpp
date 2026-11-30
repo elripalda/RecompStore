@@ -221,6 +221,11 @@ struct App
     /* (2.0) Which part of the store it's in: "games", "emulators", "apps" or "tools",
      * and up to 6 short labels shown on its page ("Recomp", "Port", "Homebrew"). */
     std::string category = "games";
+    /* (3.0) A payload: one ELF kept in the store's folder and sent to the payload loader (port
+     * 9021) with Send, never a homebrew folder (catalog "delivery": "payload"). for_game: the
+     * title ID of the game it's made for, when it's a game's mod (catalog "forGame"). */
+    bool payload = false;
+    std::string for_game;
     std::vector<std::string> tags;
     /* (2.0) false: the app expects its own title ID's folder, so the title ID guard won't
      * install it under a new ID (it may only be installed over a clash, or not at all). */
@@ -952,6 +957,9 @@ bool unmount_smp(const std::string &title_id);
  * open_game_cancel: it took too long; it does nothing if it starts later.
  * open_game_failure: when the store opens again because a game wouldn't (once). */
 bool open_game(const std::string &title_id, std::string &why);
+/* (3.0) A payload listing: where its ELF is kept, and sending it to the payload loader. */
+std::string payload_file(const std::string &app_id);
+bool send_payload(const std::string &app_id, std::string &why);
 /* (2.6) Whether the system knows this title yet, so Open can say what's coming: 1 it's on the
  * home screen (its row in app.db), 0 not yet (just installed: ShadowMountPlus adds it once the
  * store has closed), -1 can't tell (app.db can't be read from here). */
