@@ -247,6 +247,10 @@ bool parse_catalog(const std::string &text, Catalog &out)
             a.stars = x["stars"].integer(-1);
             a.downloads = x["downloads"].integer(-1);
             a.testing = x["testing"].boolean(false);
+            /* (3.0) A payload (one ELF sent to the loader), and the game a mod is for. */
+            a.payload = x["delivery"].str() == "payload";
+            a.for_game = x["forGame"].str();
+            if (a.for_game.size() > 16) a.for_game.clear();
         }
         a.order = int(x["order"].integer(int(soon ? out.soon.size() : out.apps.size()) + 1000));
         a.name = x["name"].str(a.id);
@@ -655,4 +659,24 @@ int smp_version_cmp(const std::string &a, const std::string &b)
     return 0;
 }
 
+} // namespace recomp
+
+namespace recomp
+{
+/* (3.0) The slider's picks: at most 12, each a known reason, ids and days kept short. */
+void spot_into(const Json &a, std::vector<SpotPick> &out)
+{
+    for (std::size_t i = 0; i < a.size() && out.size() < 12; ++i)
+    {
+        const Json &x = a[i];
+        SpotPick p;
+        p.id = x["id"].str();
+        p.why = x["why"].str();
+        p.at = x["at"].str().substr(0, 10);
+        p.n = int(std::clamp<long long>(x["n"].integer(0), 0, 9999));
+        if (p.id.empty() || p.id.size() > 48) continue;
+        if (p.why != "trending" && p.why != "new" && p.why != "updated" && p.why != "top" && p.why != "pin") continue;
+        out.push_back(p);
+    }
+}
 } // namespace recomp

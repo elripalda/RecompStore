@@ -231,7 +231,7 @@ std::vector<Store::DLine> Store::discover_lines() const
         DLine b;
         b.kind = 0;
         b.style = hs;
-        b.h = hs == 1 ? kSpotH : kBannerH;
+        b.h = hs == 1 ? kSpotH : hs == 0 ? kHeroH : kBannerH; /* (3.0) the slider, taller */
         b.items = feat;
         out.push_back(b);
         y = b.h + kSectionGap;
@@ -253,6 +253,31 @@ std::vector<Store::DLine> Store::discover_lines() const
             out.push_back(c);
             y += kCatH + kSectionGap;
         }
+    }
+    /* (3.0) Trending this week, under the slider and the parts of the store: the charts' order, each tile wearing its
+     * place. Not when the catalog already has a trending row of its own. */
+    std::vector<const App *> trend;
+    {
+        bool own = false;
+        for (const Section &sec : catalog_.sections) own = own || sec.type == "trending";
+        if (!own)
+            for (const std::string &id : charts_.trending)
+                if (const App *a = find(id); a && !a->beta && !a->soon && !a->custom && trend.size() < 14) trend.push_back(a);
+        if (trend.size() < 4) trend.clear();
+    }
+    if (!trend.empty())
+    {
+        y += kHead;
+        DLine t;
+        t.kind = 1;
+        t.y = y;
+        t.h = kTileLine;
+        t.head = kHead;
+        t.title = tr("Trending this week");
+        t.items = trend;
+        t.ranked = true;
+        out.push_back(t);
+        y += t.h + kSectionGap;
     }
     auto section = [&](int kind, const std::string &title, const std::vector<const App *> &items) {
         if (items.empty()) return;
@@ -364,6 +389,7 @@ std::vector<Store::DLine> Store::discover_lines() const
                 }
                 else if (const std::vector<std::string> *chart = charts_.list(sec.type))
                 {
+                    const bool ranks = sec.type == "top" || sec.type == "trending"; /* (3.0) */
                     /* (2.0) Top, trending, new, recently updated: the charts' order; (2.2.2) only one part
                      * of the store's when the section says so. */
                     for (const std::string &id : *chart)
@@ -373,6 +399,11 @@ std::vector<Store::DLine> Store::discover_lines() const
                                 items.push_back(a);
                                 break;
                             }
+                    const std::size_t before = out.size();
+                    section(sec.layout == "grid" ? 2 : sec.layout == "wide" ? 3 : 1, sec.title, items);
+                    if (ranks && sec.layout != "grid" && sec.layout != "wide")
+                        for (std::size_t k = before; k < out.size(); ++k) out[k].ranked = true;
+                    continue;
                 }
                 else if (sec.all)
                     items = all;
@@ -535,12 +566,27 @@ std::vector<const App *> Store::header_apps() const
 {
     /* (2.1) The header's own games when the catalog names them, else the featured ones. */
     std::vector<const App *> out;
+    const int hs = header_style();
+    /* (3.0) The carousel fills itself from the site's picks: trending, new, updated and top games,
+     * each with wide art. One already on this PS5 makes way for the next (a pin stays); too few
+     * left, the admin's own list fills in after them. */
+    if (hs == 0 && spot_driven())
+    {
+        for (const SpotPick &p : charts_.spotlight)
+        {
+            const App *a = find(p.id);
+            if (!a || a->beta || a->soon || a->custom || a->hero_url.empty() || store_too_old(*a)) continue;
+            if (p.why != "pin" && !inst_v(a->id).empty()) continue;
+            if (std::find(out.begin(), out.end(), a) == out.end() && out.size() < 6) out.push_back(a);
+        }
+        if (out.size() >= 3) return out;
+    }
     for (const std::string &id : catalog_.header_games)
         if (const App *a = find(id); a && !a->beta && std::find(out.begin(), out.end(), a) == out.end())
             out.push_back(a);
-    if (out.empty())
-        out = featured_apps();
-    const int hs = header_style();
+    if (out.empty() || (hs == 0 && spot_driven() && out.size() < 3))
+        for (const App *a : featured_apps())
+            if (std::find(out.begin(), out.end(), a) == out.end()) out.push_back(a);
     const std::size_t most = hs == 1 ? 1 : hs == 3 ? 3 : out.size();
     if (out.size() > most)
         out.resize(most);
@@ -721,6 +767,22 @@ void Store::press_primary()
     if (!update && !kept_at(*a).empty() && newer_out(*a))
         update = true; /* (2.1) kept at an older version: Update to the newest lets it go */
     const std::string inst = inst_v(a->id);
+    if (a->payload && !inst.empty() && !update)
+    {
+        /* (3.0) A payload: Send hands its ELF to the payload loader. The store stays open. */
+        std::string why;
+        if (!send_payload(a->id, why))
+        {
+            notice_ = trf("Couldn't send {name}.", {{"name", a->name}}) + " " + why;
+            notice_bad_ = true;
+            play(int(Sfx::Error));
+            return;
+        }
+        notice_ = trf("Sent {name} to your payload loader.", {{"name", a->name}});
+        notice_bad_ = false;
+        play(int(Sfx::Complete));
+        return;
+    }
     if (inst == "?")
     {
         /* Already on the console, put there by hand: take it over, no download. */
@@ -1128,6 +1190,9 @@ bool Store::update(const pad::State &p, float dt)
     if (p.left_x > 20000) held_ |= pad::BtnRight;
     if (p.left_y < -20000) held_ |= pad::BtnUp;
     if (p.left_y > 20000) held_ |= pad::BtnDown;
+    /* (3.0) Animations step at most a 30th of a second: a slow frame (a page's art arriving, a sound
+     * starting) slows them for that frame instead of making them jump. */
+    dt = std::min(dt, 1.f / 30.f);
     time_ += dt;
     sync_catalog();
     inst_tick();
@@ -1759,6 +1824,9 @@ bool Store::update(const pad::State &p, float dt)
         return true;
     }
 
+    if (srch_ && !page_open_)
+        return update_search_full(dt); /* (3.0) */
+
     if (pressed(pad::BtnOptions) && downloads_shown() && !notes_open_)
     {
         open_panel(PanelQueue); /* (2.2.2) Downloads, from anywhere */
@@ -1960,6 +2028,13 @@ bool Store::update(const pad::State &p, float dt)
             else
                 press_setup(*a);
         }
+        return true;
+    }
+
+    /* (3.0) R3: Search, full screen, from every tab. */
+    if (pressed(pad::BtnR3))
+    {
+        open_search_full();
         return true;
     }
 
@@ -2912,8 +2987,8 @@ void Store::draw_tile(Gfx &gfx, const App &a, float x, float y, float size, floa
     }
     if (pinned(a.id))
         draw_pin(gfx, tx + w - 26, ty + w - 26); /* (2.0) */
-    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 20, a.name));
-    draw_maker_line(gfx, a, st, Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, size + 20, C(kMuted)); /* (2.7.2) the badge after a verified developer */
+    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 6, a.name));
+    draw_maker_line(gfx, a, st, Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, size + 6, C(kMuted)); /* (2.7.2) the badge after a verified developer */
 }
 
 void Store::draw_wide(Gfx &gfx, const App &a, float x, float y, float w, float h, float focus)
@@ -3127,10 +3202,9 @@ void Store::draw_header(Gfx &gfx, const DLine &L, int line, float sy, bool on)
             draw_mosaic_card(gfx, *L.items[std::size_t(k)], kL + kMainW + kSideGap, sy + float(k - 1) * (ch + kCardGap), kSideW, ch, focus(k), false);
         return;
     }
-    /* The carousel: one featured game at a time, turning. */
-    draw_banner(gfx, *L.items[std::size_t(cur)], kL, sy, kW, kBannerH, tr("FEATURED"), fade, true, on ? 1.f : 0.f, false,
-                was >= 0 ? L.items[std::size_t(was)] : nullptr);
-    dots(kL + kW);
+    /* (3.0) The slider: one game at a time across the whole width, turning on its own. */
+    draw_spot_banner(gfx, *L.items[std::size_t(cur)], kL, sy, kW, kHeroH, fade, on ? 1.f : 0.f,
+                     was >= 0 ? L.items[std::size_t(was)] : nullptr, cur, n);
 }
 
 void Store::draw_header_card(Gfx &gfx, const App &a, float x0, float y0, float w0, float h0, float focus, float fade, const App *prev)
@@ -3356,7 +3430,7 @@ void Store::draw_discover(Gfx &gfx)
     if (F.kind != 0 && F.kind != 5)
     {
         const float head_top = kDiscTop + F.y - F.head;
-        to = head_top <= 600 ? std::max(0.f, kDiscTop + F.y + F.h - 884) : head_top - kRowTop;
+        to = head_top <= 700 ? std::max(0.f, kDiscTop + F.y + F.h - 966) : head_top - kRowTop; /* (3.0) the first rows whole on the first screen */
     }
     to = std::max(0.f, to);
     dscroll_to_ = to;
@@ -3483,6 +3557,26 @@ void Store::draw_discover(Gfx &gfx)
                     draw_wide(gfx, *L.items[std::size_t(k)], xs, ys, w * sc, h * sc, fo);
                 else
                     draw_tile(gfx, *L.items[std::size_t(k)], xs, ys, kTile * sc, fo);
+                if (L.ranked && L.kind == 1)
+                {
+                    /* (3.0) Its place in the chart: a frost badge at the top left; New beside it when
+                     * the game arrived in the last two weeks. */
+                    const std::string num = std::to_string(k + 1);
+                    const float s2 = sc * (1 + 0.04f * fo), bx = xs + 12 * s2 - kTile * 0.02f * fo, by = ys + 12 * s2 - kTile * 0.02f * fo;
+                    const float bw = std::max(36.f, gfx.measure(Font::ExtraBold, 21, num) + 20) * s2, bh = 36 * s2;
+                    gfx.panel(bx, by, bw, bh, C(kFrost, 0.96f), 1.f, 11 * s2, {0, 0, 0, 0}, 0, 0);
+                    gfx.text_mid(Font::ExtraBold, 21 * s2, bx + bw / 2, by + bh / 2, C(kMidnight), Align::Center, num);
+                    const std::string &id = L.items[std::size_t(k)]->id;
+                    if (std::find(charts_.fresh.begin(), charts_.fresh.begin() + std::min<std::ptrdiff_t>(6, std::ptrdiff_t(charts_.fresh.size())), id) !=
+                        charts_.fresh.begin() + std::min<std::ptrdiff_t>(6, std::ptrdiff_t(charts_.fresh.size())))
+                    {
+                        const char *nw = tr("New");
+                        const float nw_w = (gfx.measure(Font::Bold, 16, nw) + 22) * s2, nh = 28 * s2;
+                        const float nx = xs + kTile * sc * (1 + 0.02f * fo) - 12 * s2 - nw_w;
+                        gfx.panel(nx, by + (bh - nh) / 2, nw_w, nh, C(kCyan), 1.f, nh / 2);
+                        gfx.text_mid(Font::Bold, 16 * s2, nx + nw_w / 2, by + bh / 2, C(kMidnight), Align::Center, nw);
+                    }
+                }
             };
             if (std::fabs(dx_was - dx) > 1.5f)
                 for (int j = 2; j >= 1; --j)
@@ -4192,8 +4286,10 @@ void Store::draw_page(Gfx &gfx)
         if ((!a.author.empty() || original) && !dev_of(a)) chip(kind, Font::Bold, C(kFrost), C(kFrost), C(0x05080D)); /* (2.7.2) else the line under the name */
         /* Its title ID (a custom app's once the store has read it; "gh-..." is no title ID). */
         const std::string tid = a.custom ? own_id(a.id) : a.id;
-        if (tid.rfind("gh-", 0) != 0) chip(tid, Font::SemiBold, kGlass, kRim, C(kFrost));
-        if (a.category == "games" || !a.needs.empty())
+        if (a.payload) chip(tr("Payload"), Font::Bold, C(kCyan), C(kCyan), C(kMidnight)); /* (3.0) instead of a title ID */
+        else if (tid.rfind("gh-", 0) != 0) chip(tid, Font::SemiBold, kGlass, kRim, C(kFrost));
+        if (!a.for_game.empty()) chip(trf("For {game}", {{"game", for_game_name(a)}}), Font::SemiBold, kGlass, kRim, C(kFrost));
+        else if ((a.category == "games" && !a.payload) || !a.needs.empty())
             chip(a.needs.empty() ? std::string(tr("Needs your own game")) : trf("Needs your {thing}", {{"thing", a.needs}}), Font::SemiBold, kGlass, kRim, C(kFrost));
         y += 34 + 26;
     }
@@ -4437,12 +4533,14 @@ void Store::draw_page(Gfx &gfx)
         {tr("Version"), version_of(a)},
         {tr("Category"), kind_row},
         {trc("size", "Download"), a.size},
-        {tr("Installs to"), a.custom && installed_id(a.id).rfind("gh-", 0) == 0
+        {tr("Installs to"), a.payload ? std::string(tr("A payload: Send runs it")) /* (3.0) */
+                            : a.custom && installed_id(a.id).rfind("gh-", 0) == 0
                                 ? std::string(kHomebrew) + "/" + (a.title_id.empty() ? std::string(tr("<its title ID>")) : a.title_id)
                                 : app_folder(a.id)},
-        {tr("Title ID"), tid_row},
+        {tr("Title ID"), a.payload ? std::string() : tid_row},
+        {tr("For"), for_game_name(a)}, /* (3.0) a mod: the game it's made for */
         /* Only a game needs the player's own copy unless its listing says what to bring. */
-        {tr("You bring"), !a.needs.empty() ? trf("Your {thing}", {{"thing", a.needs}}) : a.category == "games" ? std::string(tr("Your own game")) : std::string()},
+        {tr("You bring"), !a.needs.empty() ? trf("Your {thing}", {{"thing", a.needs}}) : a.category == "games" && !a.payload ? std::string(tr("Your own game")) : std::string()},
         {tr("Source"), a.beta ? std::string("recompstore.com (beta)") : a.source == "github" ? "github.com/" + a.repo : a.url},
         {tr("Added from"), a.custom ? (a.source_name.empty() ? a.source_value : a.source_name) : std::string()},
         {tr("Popularity"), popularity},
@@ -4456,6 +4554,7 @@ void Store::draw_page(Gfx &gfx)
     /* (2.0) An app from a custom source says so where the note goes, in amber. */
     const auto note = wrap(gfx, Font::Regular, 17, iw - 34,
                            a.custom ? source_line(a)
+                           : a.payload ? tr("Send runs it with your payload loader (port 9021). Send it again after each restart.")
                            : a.category == "games" || !a.needs.empty()
                                ? tr("Updates replace only the app. Your game install, saves, DLC and mods stay where they are.")
                                : tr("Updates replace only the app's own files. Anything else in its folder stays as it is."), 3);
@@ -4506,11 +4605,7 @@ void Store::draw_page(Gfx &gfx)
     glass(gfx, px, py, pw, ph, 34, C(kMidnight, 0.74f), true);
     if (pane_over > 0)
     {
-        /* (2.7.4) A thin bar on the panel's right edge: there's more, and how far down this is. */
-        const float track = ph - 68, bar = std::max(48.f, track * ph / ph_all);
-        const float by = py + 34 + (track - bar) * (pane_scroll_ / pane_over);
-        gfx.panel(px + pw - 14, py + 34, 4, track, C(kFrost, 0.08f), 1.f, 2);
-        gfx.panel(px + pw - 14, by, 4, bar, C(kFrost, 0.38f), 1.f, 2);
+        /* (3.0) No scroll bar on the panel's edge: it moves only to keep the focused part in view. */
         /* The contents, moved up by the scroll and cut off at the panel's edges. */
         gfx.set_layer(sl.panel_dx, -page_scroll_ - pane_scroll_, sl.panel_a);
         gfx.clip(px, py + pane_scroll_ + 18, pw - 20, ph - 36);
@@ -4593,7 +4688,7 @@ void Store::draw_page(Gfx &gfx)
             bg = C(kCyan);
         }
         else if (game_ready(a))
-            label = tr("Open");
+            label = a.payload ? tr("Send") : tr("Open"); /* (3.0) a payload goes to the loader */
         else
         {
             label = tr("Set up the game files below");
@@ -6212,6 +6307,15 @@ void Store::draw_hints(Gfx &gfx)
         if (const App *va = find(vers_app_); va && !version_rows(*va, state).empty()) hint(hint_cross_, tr("Install"));
         return;
     }
+    if (srch_ && !page_open_)
+    {
+        /* (3.0) Search, full screen. */
+        hint(hint_circle_, tr("Close"));
+        hint(hint_cross_, srch_row_ < 0 ? tr("Type") : tr("Open"));
+        if (!search_.empty()) hint(hint_triangle_, tr("Clear"));
+        hint_glyph(Glyph::L1, tr("Filter"));
+        return;
+    }
     if (page_open_ && !picker_ && notes_open_)
     {
         hint(hint_circle_, tr("Close"));
@@ -6284,6 +6388,7 @@ void Store::draw_hints(Gfx &gfx)
         hint(hint_triangle_, tr("Refresh")); /* (2.0) */
         const std::string sq = square_hint();
         if (!sq.empty()) hint(hint_square_, sq.c_str());
+        hint_glyph(Glyph::R3, tr("Search")); /* (3.0) */
     }
     else if (page_open_ && !picker_)
     {
@@ -6358,9 +6463,11 @@ void Store::draw(Gfx &gfx)
     {
         gfx.set_layer(su.dx, 0, su.a);
         draw_top(gfx);
+        draw_search_button(gfx); /* (3.0) */
         draw_refresh(gfx); /* (2.0) */
         gfx.set_layer();
     }
+    draw_search_full(gfx); /* (3.0) over the store, under a game opened from it */
     draw_page(gfx);
     draw_downloads(gfx); /* (2.2.2) (2.7) over a game's page too, so an install can be seen landing in it */
     draw_flies(gfx);     /* (2.7) */

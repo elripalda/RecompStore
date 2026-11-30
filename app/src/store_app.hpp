@@ -356,6 +356,7 @@ private:
         std::vector<int> cats; /* kind 5: the category tabs, in order */
         std::string coll;      /* (2.3.0) a collection's row: Cross opens the collection */
         std::string dev;       /* (2.7.2) a developer's row: the Verified badge after its title */
+        bool ranked = false;   /* (3.0) a chart's row: each tile wears its place (1, 2, 3...) */
         int count() const { return kind == 5 ? int(cats.size()) : int(items.size()); }
     };
 
@@ -1223,7 +1224,43 @@ private:
     /* More from <developer>: their card, first in the row under an app's page. */
     void draw_dev_card(porpoise::ui::Gfx &gfx, const Developer &d, float x, float y, float size, float focus);
 
+    /* ---- (3.0) ---------------------------------------------------------------------------- */
+    /* The slider's slides come from the site's picks (charts_.spotlight) when it sends them: why each
+     * is there, as its chip says it, and the chip's colours (0 cyan, 1 frost, 2 blue, 3 glass). */
+    bool spot_driven() const;
+    std::string header_reason(const App &a, int &tone) const;
+    void draw_spot_banner(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float h, float fade, float focus,
+                          const App *prev, int index, int count);
+    void spot_content(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float h, float R, float alpha, float words);
+    /* The magnifier: a ring and a handle (no picture needed). */
+    void draw_magnifier(porpoise::ui::Gfx &gfx, float cx, float cy, float size, porpoise::ui::Color c);
+    /* The bar's round Search button at the top right (R3 opens Search from anywhere). */
+    void draw_search_button(porpoise::ui::Gfx &gfx);
+    float search_btn_x_ = 1920 - 144 - 52;
+    bool lib_more_ = true; /* My Apps' grid has more under its bottom edge (#19) */
+    /* Search, full screen: the field (row -1), the parts of the store as chips (L1/R1), the matches
+     * as a grid of tiles; before anything's typed, what's trending. Its own text: the Library's
+     * search is put back when it closes. */
+    bool srch_ = false;
+    float srch_t_ = 0, srch_scroll_ = 0;
+    int srch_row_ = -1, srch_col_ = 0, srch_chip_ = 0;
+    std::string srch_text_, srch_lib_text_;
+    void open_search_full();
+    void close_search_full();
+    std::vector<const App *> search_results(int chip) const;
+    std::vector<const App *> search_results_now(int chip) const;
+    std::string for_game_name(const App &a) const; /* (3.0) */
+    struct SearchCache { bool valid = false; unsigned revision = 0; std::string query; std::vector<const App *> out; };
+    mutable SearchCache srch_cache_[5];
+    bool update_search_full(float dt);
+    void draw_search_full(porpoise::ui::Gfx &gfx);
+
 public:
+    void preview_search_full(const std::string &text, int row = -1, int col = 0, int chip = 0)
+    {
+        open_search_full(); search_ = text; srch_row_ = row; srch_col_ = col; srch_chip_ = chip; srch_t_ = 1;
+    }
+    void preview_close_search() { close_search_full(); }
     void preview_dev(const std::string &slug, int sel = 0) { open_dev(slug); panel_t_ = 1; panel_sel_ = sel; }
 };
 } // namespace recomp

@@ -221,6 +221,11 @@ struct App
     /* (2.0) Which part of the store it's in: "games", "emulators", "apps" or "tools",
      * and up to 6 short labels shown on its page ("Recomp", "Port", "Homebrew"). */
     std::string category = "games";
+    /* (3.0) A payload: one ELF kept in the store's folder and sent to the payload loader (port
+     * 9021) with Send, never a homebrew folder (catalog "delivery": "payload"). for_game: the
+     * title ID of the game it's made for, when it's a game's mod (catalog "forGame"). */
+    bool payload = false;
+    std::string for_game;
     std::vector<std::string> tags;
     /* (2.0) false: the app expects its own title ID's folder, so the title ID guard won't
      * install it under a new ID (it may only be installed over a clash, or not at all). */
@@ -372,9 +377,18 @@ struct ChartStat
 {
     long long installs = 0, stars = -1, downloads = -1;
 };
+/* (3.0) A slide the site picked for Discover's slider ("spotlight"): the app, why it's there
+ * ("trending", "new", "updated", "top" or "pin"), its rank for trending and top, the day for new and
+ * updated ("2026-11-25"). */
+struct SpotPick
+{
+    std::string id, why, at;
+    int n = 0;
+};
 struct Charts
 {
     std::vector<std::string> top, trending, fresh /* "new" */, updated;
+    std::vector<SpotPick> spotlight; /* (3.0) */
     std::vector<std::pair<std::string, ChartStat>> stats;
     /* (2.3.0) Likes ("likes"): each app's count, most liked first. */
     std::vector<std::pair<std::string, long long>> likes;
@@ -405,6 +419,9 @@ struct Charts
         return nullptr;
     }
 };
+/* (3.0) Reads charts.php's "spotlight" list. */
+class Json;
+void spot_into(const Json &a, std::vector<SpotPick> &out);
 /* (2.0) What the player typed for a source, made plain: a repo ("owner/name", from its github.com
  * address too) or a list's https address. false and why when it's neither. */
 bool source_from_text(const std::string &text, std::string &kind, std::string &value, std::string &why);
@@ -940,6 +957,9 @@ bool unmount_smp(const std::string &title_id);
  * open_game_cancel: it took too long; it does nothing if it starts later.
  * open_game_failure: when the store opens again because a game wouldn't (once). */
 bool open_game(const std::string &title_id, std::string &why);
+/* (3.0) A payload listing: where its ELF is kept, and sending it to the payload loader. */
+std::string payload_file(const std::string &app_id);
+bool send_payload(const std::string &app_id, std::string &why);
 /* (2.6) Whether the system knows this title yet, so Open can say what's coming: 1 it's on the
  * home screen (its row in app.db), 0 not yet (just installed: ShadowMountPlus adds it once the
  * store has closed), -1 can't tell (app.db can't be read from here). */

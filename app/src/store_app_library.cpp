@@ -27,8 +27,8 @@ namespace
 const float kTop = 236;          /* the Library's and a category's bar of views or labels */
 const float kContent = 316;      /* where their lists start */
 const float kBottom = 1000;      /* what's shown of them ends here (the hints are below) */
-const float kTileS = 216, kTileGap = 32, kTilePitch = 216 + 100;
-const int kPerRow = 7;
+const float kTileS = 186, kTileGap = 34, kTilePitch = 186 + 92; /* (3.0) eight a row: more fits */
+const int kPerRow = 8;
 const float kRowH = 120, kRowPitch = 136;
 
 std::string lower(std::string s)
@@ -38,6 +38,10 @@ std::string lower(std::string s)
 }
 
 /* Scrolled just enough to keep [y0, y1) (in the list's own space) inside the view. */
+/* (3.0) A grid's last line, its words included, clear of the bottom's soft edge: what the edge
+ * covers, and the room a tile's words take under it. */
+constexpr float kGridEnd = 14 + 54;
+
 void keep_in_view(float &scroll, float &to, float y0, float y1, float view_h, float total)
 {
     if (y1 - to > view_h) to = y1 - view_h;
@@ -761,8 +765,9 @@ void Store::draw_library2(Gfx &gfx)
         else if (prefs_.lib_view == 0)
         {
             const int rows = (n + kPerRow - 1) / kPerRow, r = std::clamp(col_, 0, n - 1) / kPerRow;
-            keep_in_view(lscroll_, lscroll_to_, float(r) * kTilePitch, float(r) * kTilePitch + kTilePitch - 30, view_h0,
-                         float(rows) * kTilePitch);
+            keep_in_view(lscroll_, lscroll_to_, float(r) * kTilePitch, float(r) * kTilePitch + kTilePitch - 30 + kGridEnd, view_h0,
+                         float(rows) * kTilePitch - 30 + kGridEnd); /* (3.0) #19: the last line's words stay readable */
+            lib_more_ = float(rows) * kTilePitch - 30 + kGridEnd - lscroll_ > view_h0 + 1;
             for (int i = 0; i < n; ++i)
             {
                 float &f = focus_anim_[std::min(i, 511)];
@@ -828,7 +833,7 @@ void Store::draw_library2(Gfx &gfx)
         }
     }
     gfx.unclip();
-    edge_fade(gfx, ctop - 12, kBottom, lscroll_ > 0.5f); /* (2.2.3) */
+    edge_fade(gfx, ctop - 12, kBottom, lscroll_ > 0.5f, prefs_.lib_view != 0 || lib_more_); /* (2.2.3) (3.0) */
 }
 
 /* ---- A category tab ------------------------------------------------------------------ */
@@ -979,8 +984,9 @@ void Store::draw_category(Gfx &gfx)
     }
     const float view_h = kBottom - list_top;
     const int rows = (n + kPerRow - 1) / kPerRow, r = std::clamp(col_, 0, n - 1) / kPerRow;
-    keep_in_view(cscroll_, cscroll_to_, float(r) * kTilePitch, float(r) * kTilePitch + kTilePitch - 30, view_h,
-                 float(rows) * kTilePitch);
+    keep_in_view(cscroll_, cscroll_to_, float(r) * kTilePitch, float(r) * kTilePitch + kTilePitch - 30 + kGridEnd, view_h,
+                 float(rows) * kTilePitch - 30 + kGridEnd); /* (3.0) #19 */
+    const bool more_below = float(rows) * kTilePitch - 30 + kGridEnd - cscroll_ > view_h + 1;
     gfx.clip(0, list_top - 12, gfx.design_w(), kBottom - list_top + 12);
     for (int i = 0; i < n; ++i)
     {
@@ -991,8 +997,8 @@ void Store::draw_category(Gfx &gfx)
         draw_tile(gfx, *list[std::size_t(i)], 96 + float(i % kPerRow) * (kTileS + kTileGap), y, kTileS, ease_out(f));
     }
     gfx.unclip();
-    edge_fade(gfx, list_top - 12, kBottom, cscroll_ > 0.5f); /* (2.2.3) */
-    if (float(rows) * kTilePitch - cscroll_ > view_h + 8)
+    edge_fade(gfx, list_top - 12, kBottom, cscroll_ > 0.5f, more_below); /* (2.2.3) (3.0) no soft edge once at the end */
+    if (more_below)
         draw_more(gfx);
 }
 

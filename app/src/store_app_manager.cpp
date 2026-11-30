@@ -519,10 +519,10 @@ void Store::draw_console_tile(Gfx &gfx, const ConsoleApp &c, float x, float y, f
         gfx.panel(tx, ty, w, w, C(kMidnight, 0.6f), 1.f, R);
         gfx.text_mid(Font::Bold, 18, tx + w / 2, ty + w / 2, C(kFrost), Align::Center, tr("Working\xE2\x80\xA6"));
     }
-    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 20, c.name));
+    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 6, c.name));
     std::string line = c.app ? (c.title_id.empty() ? std::string(tr("No title ID")) : c.title_id) : std::string(tr("Not an app"));
     line += "  \xC2\xB7  " + (c.size >= 0 ? size_text(std::uint64_t(c.size)) : std::string("\xE2\x80\xA6"));
-    gfx.text_mid(Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, C(kMuted), Align::Left, fit(gfx, Font::Regular, 17, size + 20, line));
+    gfx.text_mid(Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, C(kMuted), Align::Left, fit(gfx, Font::Regular, 17, size + 6, line));
 }
 
 void Store::draw_console(Gfx &gfx, float slide)

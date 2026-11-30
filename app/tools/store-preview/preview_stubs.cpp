@@ -229,6 +229,8 @@ void smp_scan_later() {}
 void smp_scan_again() {}
 bool forget_smp(const std::string &) { return true; }
 bool open_game(const std::string &, std::string &) { return true; }
+std::string payload_file(const std::string &id) { return "/tmp/" + id + ".elf"; }
+bool send_payload(const std::string &, std::string &) { return true; }
 int open_game_state() { return 0; }
 int title_on_home(const std::string &) { const char *h = std::getenv("PREVIEW_ON_HOME"); return h ? std::atoi(h) : 0; }
 void open_game_cancel() {}
@@ -554,6 +556,7 @@ Charts Engine::charts() const
         for (std::size_t i = 0; i < a.size(); ++i) v.push_back(a[i].is_object() ? a[i]["id"].str() : a[i].str());
     };
     ids(j["top"], c.top); ids(j["trending"], c.trending); ids(j["new"], c.fresh); ids(j["updated"], c.updated);
+    spot_into(j["spotlight"], c.spotlight); /* (3.0) */
     for (const auto &kv : j["stats"].members()) /* (2.1) a part of the store sorted by installs */
     {
         ChartStat st;

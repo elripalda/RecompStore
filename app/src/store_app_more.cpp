@@ -148,7 +148,7 @@ void Store::draw_downloads(Gfx &gfx)
     /* The pill at the top right: what's downloading, how far, how many wait. Options opens the list.
      * (2.2.3) Even room round everything, the name cut short with an ellipsis, how far it is as a
      * fill inside the pill's own shape, the count of the rest in its own badge. */
-    dl_pill_x_ = 1920 - 144;
+    dl_pill_x_ = search_btn_x_ - 14; /* (3.0) left of the Search button */
     if (!downloads_shown()) return; /* (2.7) on a game's page too: an install lands in it */
     const JobState j = engine().job();
     const auto q = engine().queue();
@@ -190,7 +190,7 @@ void Store::draw_downloads(Gfx &gfx)
     const std::string shown = fit(gfx, Font::SemiBold, 17, std::max(64.f, 360 - fixed), name);
     const float name_w = gfx.measure(Font::SemiBold, 17, shown);
     const float w = fixed + name_w;
-    const float x = 1920 - 144 - w;
+    const float x = search_btn_x_ - 14 - w;
     dl_pill_x_ = x;
     /* (2.7) An icon just landed in it: a glow round it, and the pill a touch bigger for a moment. */
     if (dl_pulse_ > 0.01f)
