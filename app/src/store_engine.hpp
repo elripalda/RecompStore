@@ -372,9 +372,18 @@ struct ChartStat
 {
     long long installs = 0, stars = -1, downloads = -1;
 };
+/* (3.0) A slide the site picked for Discover's slider ("spotlight"): the app, why it's there
+ * ("trending", "new", "updated", "top" or "pin"), its rank for trending and top, the day for new and
+ * updated ("2026-11-25"). */
+struct SpotPick
+{
+    std::string id, why, at;
+    int n = 0;
+};
 struct Charts
 {
     std::vector<std::string> top, trending, fresh /* "new" */, updated;
+    std::vector<SpotPick> spotlight; /* (3.0) */
     std::vector<std::pair<std::string, ChartStat>> stats;
     /* (2.3.0) Likes ("likes"): each app's count, most liked first. */
     std::vector<std::pair<std::string, long long>> likes;
@@ -405,6 +414,9 @@ struct Charts
         return nullptr;
     }
 };
+/* (3.0) Reads charts.php's "spotlight" list. */
+class Json;
+void spot_into(const Json &a, std::vector<SpotPick> &out);
 /* (2.0) What the player typed for a source, made plain: a repo ("owner/name", from its github.com
  * address too) or a list's https address. false and why when it's neither. */
 bool source_from_text(const std::string &text, std::string &kind, std::string &value, std::string &why);

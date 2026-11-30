@@ -311,6 +311,19 @@ int main(int argc, char **argv)
         store.preview_settings(0); measure("settings", 0);
         return 0;
     }
+    if (std::getenv("PREVIEW_V30"))
+    {
+        /* (3.0) The slider, Trending, the slider part-way through its turn, and Search. */
+        store.preview_enter(99); store.preview_tab(0); settle(60);
+        store.preview_row(0, 0); settle(60); frame("v30-discover");
+        store.preview_row(1, 2); settle(60); frame("v30-trending");
+        store.preview_row(0, 0); store.update(none, 3.0f); settle(30); frame("v30-slide-later");
+        store.preview_search_full(""); settle(30); frame("v30-search-empty");
+        store.preview_search_full("s", 0, 1); settle(30); frame("v30-search-typed");
+        store.preview_search_full("zzzz"); settle(30); frame("v30-search-none");
+        store.preview_search_full("", 0, 0, 0); store.preview_close_search(); settle(10);
+        return 0;
+    }
     if (want("v27"))
     {
         /* (2.7) The boot, the flight, the entrance, Discover's grid and frosted edges, a page growing

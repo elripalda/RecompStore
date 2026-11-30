@@ -554,6 +554,7 @@ Charts Engine::charts() const
         for (std::size_t i = 0; i < a.size(); ++i) v.push_back(a[i].is_object() ? a[i]["id"].str() : a[i].str());
     };
     ids(j["top"], c.top); ids(j["trending"], c.trending); ids(j["new"], c.fresh); ids(j["updated"], c.updated);
+    spot_into(j["spotlight"], c.spotlight); /* (3.0) */
     for (const auto &kv : j["stats"].members()) /* (2.1) a part of the store sorted by installs */
     {
         ChartStat st;

@@ -14,6 +14,8 @@ inline constexpr float kHead = 46, kSectionGap = 28, kGridGap = 16, kBannerH = 3
 inline constexpr float kCatH = 76; /* (2.0) the category buttons */
 /* (2.1) Discover's header: the spotlight's height; split and mosaic's main card, the room beside
  * it, the cards there and the gap between them (the admin's preview draws the same). */
+/* (3.0) The slider (the carousel style): full width, this tall. */
+inline constexpr float kHeroH = 440;
 inline constexpr float kSpotH = 480, kMainW = 1086, kSideGap = 22, kSideW = kW - kMainW - kSideGap, kCardGap = 14;
 inline constexpr float kDiscTop = 132, kViewTop = 0, kViewBottom = 1080; /* Discover's top on screen; what's shown of the lists */
 /* (2.7) The frosted edges: the bottom one from here down (the next row peeks up under it), the top

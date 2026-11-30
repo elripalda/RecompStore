@@ -599,9 +599,25 @@ std::string fetch_signed_catalog(porpoise::http::Session &http, bool test, std::
         }
         else
         {
+            /* (3.0) The signature first (a few hundred bytes): the same as the saved catalog's, and
+             * the list hasn't changed, so the whole of it (over half a megabyte) isn't fetched again. */
+            sst = http.get(kCatalogSigUrl, sb, {}, 64u << 10);
+            if (sst == 200 && !sb.empty() && attempt == 0)
+            {
+                std::string had;
+                bool have = false;
+                {
+                    std::lock_guard<std::mutex> l(g.m);
+                    have = g.have_catalog && !g.tester;
+                }
+                if (have && read_file(g.data + "/catalog.json.sig", had) && had == std::string(sb.begin(), sb.end()))
+                {
+                    status = 304;
+                    return "";
+                }
+            }
             status = http.get(kCatalogUrl, body, {}, 4u << 20);
             if (status != 200) return "HTTP " + std::to_string(status);
-            sst = http.get(kCatalogSigUrl, sb, {}, 64u << 10);
         }
         sigtext.assign(sb.begin(), sb.end());
         if (sst != 200) sigtext.clear();
@@ -649,6 +665,17 @@ void refresh_catalog(porpoise::http::Session &http)
         }
     }
     if (!from_test) why = fetch_signed_catalog(http, false, body, sigtext, status);
+    if (status == 304)
+    {
+        /* (3.0) Unchanged since the last read: nothing to take, and the site is there. */
+        std::lock_guard<std::mutex> l(g.m);
+        if (!g.online || !g.net_why.empty()) ++g.revision;
+        g.online = true;
+        g.net_why.clear();
+        g.net_code = 0;
+        slog("catalog: unchanged");
+        return;
+    }
     const std::string text(body.begin(), body.end());
     if (status == 200 && why.empty() && (from_test || parse_catalog(text, c)))
     {
@@ -1608,6 +1635,7 @@ bool parse_charts(const std::string &text, Charts &out)
     ids(j["trending"], out.trending);
     ids(j["new"], out.fresh);
     ids(j["updated"], out.updated);
+    spot_into(j["spotlight"], out.spotlight); /* (3.0) */
     for (const auto &kv : j["stats"].members())
     {
         if (out.stats.size() >= 500) break;

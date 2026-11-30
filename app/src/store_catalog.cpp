@@ -656,3 +656,23 @@ int smp_version_cmp(const std::string &a, const std::string &b)
 }
 
 } // namespace recomp
+
+namespace recomp
+{
+/* (3.0) The slider's picks: at most 12, each a known reason, ids and days kept short. */
+void spot_into(const Json &a, std::vector<SpotPick> &out)
+{
+    for (std::size_t i = 0; i < a.size() && out.size() < 12; ++i)
+    {
+        const Json &x = a[i];
+        SpotPick p;
+        p.id = x["id"].str();
+        p.why = x["why"].str();
+        p.at = x["at"].str().substr(0, 10);
+        p.n = int(std::clamp<long long>(x["n"].integer(0), 0, 9999));
+        if (p.id.empty() || p.id.size() > 48) continue;
+        if (p.why != "trending" && p.why != "new" && p.why != "updated" && p.why != "top" && p.why != "pin") continue;
+        out.push_back(p);
+    }
+}
+} // namespace recomp
