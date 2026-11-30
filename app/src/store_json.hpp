@@ -1,4 +1,4 @@
-/* Recomp Store - a small JSON reader for the catalog and GitHub's answers.
+/* RecompStore - a small JSON reader for the catalog and GitHub's answers.
  * No exceptions (the title builds without them): parse() says whether it worked.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once

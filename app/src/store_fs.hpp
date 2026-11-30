@@ -1,4 +1,4 @@
-/* Recomp Store - deleting a folder and everything in it, safely on the PS5.
+/* RecompStore - deleting a folder and everything in it, safely on the PS5.
  *
  * The PS5 answers lstat() with an error for every path (seen on the console: every
  * delete found "nothing there" and removed 0 files), so nothing here uses it. Each name
@@ -66,6 +66,17 @@ bool tree_size(const std::string &path, std::uint64_t &bytes, std::size_t &files
 bool copy_tree(const std::string &from, const std::string &to, std::uint64_t &bytes, std::size_t &files, std::string &bad,
                int &err, const std::function<bool(std::uint64_t)> &progress = {}, const ActAs &act_as = {},
                const std::function<void(const std::string &)> &log = {});
+
+/* (2.6) A folder the player chose, copied with everything in it into to (a game's folder or a
+ * part of it, which may be there already): a file to has already stays as it is (skipped
+ * counts them), so the port's own files aren't overwritten and a stopped copy carries on.
+ * skip hears each path under from ("valve/liblist.gam") and returns true to leave it out; a
+ * PC's leftovers (.DS_Store, Thumbs.db, ._ files) are always left out. progress hears the bytes
+ * done so far, the skipped files' counted in. Otherwise as copy_tree. */
+bool merge_tree(const std::string &from, const std::string &to, std::uint64_t &bytes, std::size_t &files, std::size_t &skipped,
+                std::string &bad, int &err, const std::function<bool(std::uint64_t)> &progress = {},
+                const std::function<bool(const std::string &)> &skip = {}, const ActAs &act_as = {},
+                const std::function<void(const std::string &)> &log = {});
 
 /* (2.2) Every file under from is under to, at the same size (after copy_tree); bad: the first
  * that isn't. */

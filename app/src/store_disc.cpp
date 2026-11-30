@@ -1,4 +1,4 @@
-/* Recomp Store - Xbox 360 disc images (XDVDFS).
+/* RecompStore - Xbox 360 disc images (XDVDFS).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_disc.hpp"
@@ -9,6 +9,37 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <cerrno>
+
+/* (2.6) Its messages in the player's language. The copier and installer payloads build this file
+ * too, with no languages: there tr() and trf() give the English. */
+#if defined(RECOMP_STORE) || defined(PORPOISE_DESKTOP)
+#include "store_i18n.hpp"
+#else
+#include <initializer_list>
+#include <string>
+#include <utility>
+#ifndef N_
+#define N_(text) text
+#endif
+namespace recomp
+{
+namespace
+{
+[[maybe_unused]] const char *tr(const char *english) { return english; }
+[[maybe_unused]] std::string trf(const char *english, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+    std::string s = english;
+    for (const auto &v : values)
+    {
+        const std::string key = std::string("{") + v.first + "}";
+        for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + v.second.size()))
+            s.replace(at, key.size(), v.second);
+    }
+    return s;
+}
+} // namespace
+} // namespace recomp
+#endif
 
 namespace recomp
 {
@@ -98,7 +129,7 @@ bool Disc::open(const std::string &image, std::string &err)
     fd_ = ::open(image.c_str(), O_RDONLY);
     if (fd_ < 0)
     {
-        err = "The disc image couldn't be opened.";
+        err = tr("The disc image couldn't be opened.");
         return false;
     }
     /* A full disc image has the game partition further in; trimmed (XGD) images start with it. */
@@ -111,14 +142,14 @@ bool Disc::open(const std::string &image, std::string &err)
         {
             if (!dir(le32(vd + 20), le32(vd + 24), "", 0))
             {
-                err = "The disc image is damaged: its file list couldn't be read.";
+                err = tr("The disc image is damaged: its file list couldn't be read.");
                 close();
                 return false;
             }
             return true;
         }
     }
-    err = "This isn't an Xbox 360 disc image.";
+    err = tr("This isn't an Xbox 360 disc image.");
     close();
     return false;
 }

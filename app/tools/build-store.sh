@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recomp Store - build the title (no emulator core): eboot.bin and dist/PPSA92000/.
+# RecompStore - build the title (no emulator core): eboot.bin and dist/PPSA92000/.
 # Derived from Porpoise's tools/build-porpoise.sh (GPL-3.0-or-later).
 #   PS5_VULKAN_DIR         Mihawk's PS5_Vulkan checkout with RADV built (release); ../PS5_Vulkan
 #   PS5_PAYLOAD_SDK_FORK   Mihawk's PS5_PayloadSDK checkout; ../PS5_PayloadSDK

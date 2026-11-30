@@ -1,4 +1,4 @@
-/* Recomp Store receiver (2.3.0) - files from a phone on the same Wi-Fi, straight to the PS5.
+/* RecompStore receiver (2.3.0) - files from a phone on the same Wi-Fi, straight to the PS5.
  *
  * The store starts it (hands it to the payload loader on port 9021) only while an Upload or
  * "Back up to phone" screen is open, and leaves its job in /data/recompstore/receiver/job.txt:

@@ -5,7 +5,7 @@
 
 #include <string.h>
 
-#define Z7_PPMD_SUPPORT /* Recomp Store: PPMd archives decode in memory (store_7z.cpp) */
+#define Z7_PPMD_SUPPORT /* RecompStore: PPMd archives decode in memory (store_7z.cpp) */
 
 #include "7z.h"
 #include "7zCrc.h"

@@ -1,4 +1,4 @@
-# Recomp Store installer payload (GPL-3.0-or-later).
+# RecompStore installer payload (GPL-3.0-or-later).
 #   make PS5_PAYLOAD_SDK=<sdk>                      -> RecompStore-Installer.elf (no store inside:
 #                                                     the one the store ships, for its updates)
 #   make PS5_PAYLOAD_SDK=<sdk> EMBED_ZIP=<zip> EMBED_VERSION=1.0.0 EMBED_CONTENT=01.000.000

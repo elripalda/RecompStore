@@ -1,4 +1,4 @@
-/* Recomp Store preview: renders the store's screens offscreen with any Vulkan
+/* RecompStore preview: renders the store's screens offscreen with any Vulkan
  * driver (lavapipe) and writes PNGs, to check the UI without a console.
  *   store-preview <assets dir> <out dir>
  * Based on Porpoise's tools/ui-preview (GPL-3.0-or-later). */
@@ -178,6 +178,13 @@ int main(int argc, char **argv)
     gi.get_instance_proc = vkGetInstanceProcAddr;
     gi.get_device_proc = gdpa;
     gi.asset_dir = assets;
+    /* (2.6) PREVIEW_LANG=<code> (de, ar, ja, zh-Hans, ...): the store in that language. */
+    if (const char *lang = std::getenv("PREVIEW_LANG"))
+        for (int i = 0; i < recomp::kLangs; ++i)
+            if (std::strcmp(recomp::language_code(recomp::Lang(i)), lang) == 0)
+                recomp::apply_language(i + 1, std::getenv("PREVIEW_LANG_DIR") ? std::getenv("PREVIEW_LANG_DIR") : "");
+    gi.cjk_font = recomp::fallback_font();
+    gi.cjk_also = recomp::language_names();
     if (const char *cache = std::getenv("PREVIEW_CACHE"))
         gi.cache_dir = cache; /* the baked text atlases, as Porpoise keeps them */
     Gfx gfx;
@@ -304,6 +311,76 @@ int main(int argc, char **argv)
         store.preview_settings(0); measure("settings", 0);
         return 0;
     }
+    if (want("v27"))
+    {
+        /* (2.7) The boot, the flight, the entrance, Discover's grid and frosted edges, a page growing
+         * out of its tile, an install flying to Downloads, Settings on the aurora. */
+        for (float bt : {0.3f, 0.75f, 1.0f, 1.3f, 2.2f, 3.2f})
+        {
+            store.preview_boot(bt);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-boot-%.2f", bt);
+            gfx.begin(0, float(W), float(H), 12.0f, 0.0f, false); store.draw(gfx); render_noop(); render(name, [&] { store.draw(gfx); });
+        }
+        store.preview_tab(0); settle(60);
+        for (float ft : {0.25f, 0.5f, 0.9f})
+        {
+            store.preview_flight(ft);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-fly-%.2f", ft);
+            frame(name);
+        }
+        for (float et : {0.4f, 0.8f, 1.2f, 1.6f, 2.0f, 2.6f})
+        {
+            store.preview_enter(et);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-enter-%.2f", et);
+            frame(name);
+        }
+        store.preview_enter(99);
+        store.preview_row(0, 0); settle(60); frame("v27-discover-header");
+        store.preview_row(1, 1); settle(60); frame("v27-discover-cats");
+        store.preview_row(2, 2); settle(60); frame("v27-discover-row1");
+        store.preview_row(3, 3); settle(60); frame("v27-discover-row2");
+        store.preview_row(5, 0); settle(60); frame("v27-discover-row4");
+        store.preview_row(40, 0); settle(60); frame("v27-discover-last");
+        store.preview_row(2, 2); settle(60); frame("v27-discover-row1b");
+        store.preview_row(2, 0); settle(60);
+        for (float gt : {0.06f, 0.16f, 0.26f, 0.38f, 0.55f, 0.8f})
+        {
+            const std::string id = "PPSA92011";
+            store.preview_grow(id, gt);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-grow-%.2f", gt);
+            frame(name);
+        }
+        store.preview_tab(1); settle(60);
+        store.preview_grow("PPSA92011", 0.2f); frame("v27-grow-lib-0.20");
+        store.preview_grow("PPSA92011", 0.32f); frame("v27-grow-lib-0.32");
+        store.preview_tab(0); store.preview_row(2, 0); settle(60);
+        store.preview_grow("PPSA92011", 0.8f); settle(1);
+        for (float ct : {0.08f, 0.2f})
+        {
+            store.preview_close(ct);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-close-%.2f", ct);
+            frame(name);
+        }
+        store.preview_open("PPSA92011"); settle(60); frame("v27-page");
+        recomp::preview_job("install", "PPSA64008");
+        store.preview_queue({"PPSA94202"}, 0);
+        for (float ft : {0.2f, 0.5f, 0.78f})
+        {
+            store.preview_fly("PPSA92011", ft);
+            char name[40];
+            std::snprintf(name, sizeof name, "v27-fly-dl-%.2f", ft);
+            frame(name);
+        }
+        store.preview_settings(0); settle(60); frame("v27-settings");
+        store.preview_general(3); settle(30); frame("v27-settings-boot-sound");
+        store.preview_tab(1); settle(60); frame("v27-library");
+        return 0;
+    }
     for (float bt : {0.55f, 1.25f, 1.7f, 3.2f})
     {
         store.preview_boot(bt);
@@ -313,6 +390,12 @@ int main(int argc, char **argv)
     }
     store.preview_tab(0);
     settle(120);
+    if (want("netfix"))
+    {
+        /* (2.7.3) The catalog couldn't be loaded, and why; Settings > Storage > Repair. */
+        store.preview_tab(0); settle(60); frame("netfix-discover-net");
+        store.preview_storage_row(4); settle(30); frame("netfix-settings-storage");
+    }
     if (want("discover")) frame("discover");
     store.preview_row(0, 0);
     settle(30);
@@ -355,7 +438,129 @@ int main(int argc, char **argv)
         recomp::preview_storage_lost(false);
         store.preview_general(1); settle(30); frame("v221-settings-smp");
     }
-    if (const char *id = std::getenv("PREVIEW_PAGE")) { store.preview_open(id); settle(60); if (want("custom")) frame("page-custom"); }
+    if (const char *id = std::getenv("PREVIEW_PAGE")) { store.preview_open(id); settle(60); if (want("custom")) frame("page-custom");
+        /* (2.7.4) PREVIEW_FOCUSES: "0,4,8": the page with each of those focused (a panel that scrolls). */
+        if (const char *fs = std::getenv("PREVIEW_FOCUSES"))
+            for (const char *q = fs; *q;)
+            {
+                const int fi = std::atoi(q);
+                store.preview_focus(fi); settle(40); frame(("page-custom-f" + std::to_string(fi)).c_str());
+                while (*q && *q != ',') ++q;
+                if (*q == ',') ++q;
+            }
+    }
+    if (want("opencard")) /* (2.6) Open on a game just installed, and on one already there */
+    {
+        store.preview_tab(0); settle(60);
+        setenv("PREVIEW_ON_HOME", "0", 1); store.preview_open_card("PPSA92011"); settle(20); frame("v26-open-adding");
+        setenv("PREVIEW_ON_HOME", "1", 1); store.preview_open_card("PPSA92011"); settle(20); frame("v26-open-opening");
+    }
+    /* (2.6) The setup badge's three states, Not plug and play, and a whole folder as game files. */
+    if (want("v26"))
+    {
+        store.preview_open("PPSA97772"); store.preview_focus(0); settle(60); frame("v26-badge-plug-and-play");
+        store.preview_open("PPSA19111"); store.preview_focus(0); settle(60); frame("v26-badge-bring-your-files");
+        store.preview_open("PPSA99670"); store.preview_focus(0); settle(60); frame("v26-badge-manual-setup");
+        store.preview_row(0, 0); store.preview_tab(0); settle(120); frame("v26-tiles-manual-chip");
+        if (const char *usb = std::getenv("PREVIEW_USB"))
+        {
+            store.preview_open("PPSA19111"); settle(30);
+            store.preview_picker("valve", std::string(usb) + "/Half-Life"); settle(5); frame("v26-folder-picker-wrong");
+            store.preview_picker("valve", std::string(usb) + "/Half-Life/valve"); settle(5); frame("v26-folder-picker-right");
+            store.preview_open("PPSA19111"); settle(30);
+            store.preview_choose("valve", std::string(usb) + "/Half-Life/valve"); store.preview_focus(2); settle(10); frame("v26-folder-chosen");
+            recomp::preview_job("folder", "PPSA19111"); settle(10); frame("v26-folder-copying");
+            recomp::preview_job("", "");
+        }
+    }
+    /* (2.6) Files: a drive's folders, Look in's pinned and recent, Options, Delete asked. */
+    if (want("lang")) /* (2.6) PREVIEW_LANG=<code>: the main screens in that language */
+    {
+        store.preview_tab(0); settle(90); frame("lang-discover");
+        store.preview_tab(1); settle(90); frame("lang-library");
+        store.preview_tab(2); settle(90); frame("lang-updates");
+        store.preview_general(0); settle(60); frame("lang-settings");
+        store.preview_language(true); settle(20); frame("lang-list");
+        store.preview_language(false);
+        store.preview_open("PPSA92011"); settle(60); frame("lang-page");
+        store.preview_row(0, 0);
+        store.preview_tabs({"games", "emulators", "apps", "tools"}, true);
+        store.preview_tab(0); settle(60); frame("lang-tabs");
+        store.preview_tabs({}, false);
+    }
+    if (want("v26f"))
+        if (const char *usb = std::getenv("PREVIEW_USB"))
+        {
+            const std::string u = usb;
+            store.preview_tab(1); settle(10);
+            store.preview_files(u + "/ROMs", {u + "/ROMs/N64", u + "/Half-Life/valve"}, {u + "/Games"}, 0); settle(20); frame("v26-files");
+            store.preview_files(u + "/ROMs", {u + "/ROMs/N64", u + "/Half-Life/valve"}, {u + "/Games"}, 1); settle(20); frame("v26-files-options");
+            store.preview_files(u + "/ROMs", {u + "/ROMs/N64"}, {}, 2); settle(20); frame("v26-files-delete");
+            store.preview_files(u + "/ROMs/N64", {u + "/ROMs/N64"}, {u + "/Games"}, 0, u + "/ROMs/readme.txt"); settle(20); frame("v26-files-pasting");
+            store.preview_files(u + "/ROMs", {u + "/ROMs/N64", u + "/Half-Life/valve"}, {u + "/Games"}, 0, "", 0, 4); settle(20); frame("v26-files-lookin");
+            store.preview_files("", {}, {}, 0); settle(1);
+            store.preview_close_picker();
+        }
+    /* (2.6) Drives: everything on the right a press away; an app's sheet with Files; a folder's menu. */
+    if (want("v26d"))
+    {
+        store.preview_console2(0, 0, 0, ""); settle(30);
+        store.preview_drives(0); settle(60); frame("v26-drives");
+        store.preview_drives(0, 1, 6); settle(60); frame("v26-drives-folder");
+        store.preview_drive_menu(1); settle(5); frame("v26-drives-folder-menu");
+        store.preview_close_picker();
+        store.preview_drives(0, 1, 0); settle(30); store.preview_drive_menu(1); settle(5); frame("v26-drives-app-sheet");
+        store.preview_close_manage();
+    }
+    /* (2.6) Updates, its own tab; a row's patch notes open under it. */
+    if (want("v26u"))
+    {
+        store.preview_tab(2); settle(90); frame("v26-updates");
+        store.preview_upd_open("PPSA92007"); settle(30); frame("v26-updates-notes");
+        store.preview_upd_open(""); store.preview_tab(1); settle(90); frame("v26-myapps-no-updates-view");
+    }
+    /* (2.7.2) Developers: the name and badge under an app's name, on tiles and rows; their page; their
+     * card in More from; the logs going to them; a developer's row on Discover; a tester's beta of an
+     * app that's out; the store update's notes. */
+    if (want("devs"))
+    {
+        if (std::getenv("PREVIEW_ONLY_UPDATES")) goto updates272;
+        store.preview_tab(0); store.preview_row(2, 0); settle(90); frame("v272-discover-row");
+        store.preview_row_titled("Ripalda", 0); settle(60); frame("v272-discover-dev-row");
+        store.preview_open("PPSA92011"); settle(60); frame("v272-page-original");
+        store.preview_open("PPSA64007"); settle(60); frame("v272-page-community");
+        store.preview_open("PPSA99764"); settle(60); store.preview_focus(99); settle(10); frame("v272-page-dev-row-focus");
+        store.preview_open("PPSA94202"); settle(60); frame("v272-page-unverified");
+        store.preview_open("PPSA92011"); settle(30); store.preview_related(0, 0); settle(40); frame("v272-related-0");
+        store.preview_related(1, 0); settle(40); frame("v272-related-1");
+        store.preview_related(2, 0); settle(40); frame("v272-related-2");
+        store.preview_related(-1, 0); store.preview_scroll_page(0);
+        store.preview_dev("elripalda", 1); settle(30); frame("v272-dev-page");
+        store.preview_panel_close();
+        store.preview_dev("thesmokesession", 0); settle(30); frame("v272-dev-page-2");
+        store.preview_panel_close();
+        store.preview_open("PPSA92011"); settle(30); store.preview_logs("", 0); settle(20); frame("v272-logs-verified");
+        store.preview_logs_close();
+        store.preview_open("PPSA97773"); settle(30); store.preview_logs("", 0); settle(20); frame("v272-logs-plain");
+        store.preview_logs_close();
+        store.preview_row(1, 0); store.preview_category(8, 0, 0); settle(60); frame("v272-library");
+        store.preview_search("ripalda", false); settle(40); frame("v272-search-dev");
+        store.preview_search("", false);
+        if (std::getenv("PREVIEW_BETA_OPT"))
+        {
+            store.preview_open("PPSA64007"); settle(40); store.preview_focus(99); settle(5);
+            store.preview_versions(0); settle(5); frame("v272-versions-beta");
+            store.preview_versions(0, true); settle(5); frame("v272-versions-beta-ask");
+            store.preview_versions_close();
+        }
+    updates272:
+        if (std::getenv("PREVIEW_STORE_UPDATE"))
+        {
+            store.preview_row(1, 0); store.preview_tab(2); settle(60); frame("v272-updates");
+            store.preview_upd_open("#store"); settle(30); frame("v272-updates-store-notes");
+            store.preview_upd_open("");
+        }
+    }
     store.preview_open("PPSA92011"); settle(60); if (want("page")) frame("page-2011");
     store.preview_focus(1); if (want("page")) frame("page-2011-slot");
     if (const char *usb = std::getenv("PREVIEW_USB"))

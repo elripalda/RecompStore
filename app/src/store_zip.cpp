@@ -1,4 +1,4 @@
-/* Recomp Store - unpacking a game's zip into its folder.
+/* RecompStore - unpacking a game's zip into its folder.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_zip.hpp"
@@ -11,6 +11,37 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* (2.6) Its messages in the player's language. The copier and installer payloads build this file
+ * too, with no languages: there tr() and trf() give the English. */
+#if defined(RECOMP_STORE) || defined(PORPOISE_DESKTOP)
+#include "store_i18n.hpp"
+#else
+#include <initializer_list>
+#include <string>
+#include <utility>
+#ifndef N_
+#define N_(text) text
+#endif
+namespace recomp
+{
+namespace
+{
+[[maybe_unused]] const char *tr(const char *english) { return english; }
+[[maybe_unused]] std::string trf(const char *english, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+    std::string s = english;
+    for (const auto &v : values)
+    {
+        const std::string key = std::string("{") + v.first + "}";
+        for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + v.second.size()))
+            s.replace(at, key.size(), v.second);
+    }
+    return s;
+}
+} // namespace
+} // namespace recomp
+#endif
 
 /* Only its zlib decoder is used: the rest of stb_image is unused here. */
 #pragma clang diagnostic push
@@ -457,7 +488,7 @@ bool commit(const std::string &root, const std::vector<Written> &written, const 
     /* The swap: eboot.bin last, so a half-finished swap never leaves a new program with
      * old files. Then every file is read back and checked against the archive. */
     if (progress)
-        progress("Checking the installed files", 0, written.size());
+        progress(N_("Checking the installed files"), 0, written.size());
     std::vector<const Written *> order;
     const Written *eboot = nullptr;
     for (const Written &w : written)
@@ -472,7 +503,7 @@ bool commit(const std::string &root, const std::vector<Written> &written, const 
         if (!replace(w->path + ".new", w->path, log))
         {
             drop_new();
-            error = "Couldn't replace " + w->path.substr(root.size() + 1) + ". The game may be half updated: install it again.";
+            error = trf("Couldn't replace {file}. The game may be half updated: install it again.", {{"file", w->path.substr(root.size() + 1)}});
             return false;
         }
         changed = true;
@@ -485,11 +516,11 @@ bool commit(const std::string &root, const std::vector<Written> &written, const 
         {
             if (log)
                 log("check " + w->path + ": " + why);
-            error = w->path.substr(root.size() + 1) + " doesn't match the download after installing. Install it again.";
+            error = trf("{file} doesn't match the download after installing. Install it again.", {{"file", w->path.substr(root.size() + 1)}});
             return false;
         }
         if (progress)
-            progress("Checking the installed files", ++checked, written.size());
+            progress(N_("Checking the installed files"), ++checked, written.size());
     }
     files = written.size();
     return true;
@@ -507,7 +538,7 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
     const int fd = ::open(zip_path.c_str(), O_RDONLY);
     if (fd < 0)
     {
-        error = "The download couldn't be opened.";
+        error = tr("The download couldn't be opened.");
         return false;
     }
     struct Closer
@@ -518,7 +549,7 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
     std::vector<Entry> entries;
     if (!list(fd, entries) || entries.empty())
     {
-        error = "The download isn't a zip or .7z the store can read.";
+        error = tr("The download isn't a zip or .7z the store can read.");
         return false;
     }
     /* A single top folder in the zip (PPSA92011/...) is the game's own folder; (1.1.3) or the
@@ -546,7 +577,7 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
         if (!safe_name(name))
         {
             drop_new();
-            error = "The zip has a file with an unsafe name, so it wasn't installed.";
+            error = tr("The zip has a file with an unsafe name, so it wasn't installed.");
             return false;
         }
         const std::string path = root + "/" + name;
@@ -570,11 +601,11 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
             }
         }
         if (progress)
-            progress("Installing", done, total);
+            progress(N_("Installing"), done, total);
         if (stop && stop())
         {
             drop_new();
-            error = "Stopped. Nothing was changed.";
+            error = tr("Stopped. Nothing was changed.");
             return false;
         }
         std::vector<std::uint8_t> data;
@@ -583,7 +614,7 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
             if (log)
                 log("extract " + name + " failed (size or CRC)");
             drop_new();
-            error = "Unpacking " + name + " failed its check. Nothing was changed.";
+            error = trf("Unpacking {file} failed its check. Nothing was changed.", {{"file", name}});
             return false;
         }
         std::string why;
@@ -593,7 +624,7 @@ bool unpack(const std::string &zip_path, const std::string &root, const Progress
                 log("write " + name + ".new: " + why);
             std::remove((path + ".new").c_str());
             drop_new();
-            error = "Writing " + name + " failed. Nothing was changed.";
+            error = trf("Writing {file} failed. Nothing was changed.", {{"file", name}});
             return false;
         }
         written.push_back({path, e.usize, e.crc, true});
@@ -609,7 +640,7 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
     const int fd = ::open(zip_path.c_str(), O_RDONLY);
     if (fd < 0)
     {
-        why = "The download couldn't be opened.";
+        why = tr("The download couldn't be opened.");
         return false;
     }
     struct Closer
@@ -620,7 +651,7 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
     std::vector<Entry> entries;
     if (!list(fd, entries) || entries.empty())
     {
-        why = "The download isn't a zip the store can read.";
+        why = tr("The download isn't a zip the store can read.");
         return false;
     }
     const Entry *pick = nullptr;
@@ -630,23 +661,23 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
             continue;
         if (pick)
         {
-            why = "The download has more than one file where the store looks for the game's PS5 files, so it can't tell "
-                  "which to install. The store's listing for it needs updating.";
+            why = tr("The download has more than one file where the store looks for the game's PS5 files, so it can't tell "
+                     "which to install. The store's listing for it needs updating.");
             return false;
         }
         pick = &e;
     }
     if (!pick)
     {
-        why = "The game's PS5 files aren't where the store looks for them in the download: the developer may have moved "
-              "them. The store's listing for it needs updating.";
+        why = tr("The game's PS5 files aren't where the store looks for them in the download: the developer may have moved "
+                 "them. The store's listing for it needs updating.");
         return false;
     }
 
     std::uint8_t lh[30];
     if (!read_at(fd, pick->local, lh, sizeof lh) || le32(lh) != 0x04034b50)
     {
-        why = "The download is damaged. Try again.";
+        why = tr("The download is damaged. Try again.");
         return false;
     }
     const std::uint64_t data = std::uint64_t(pick->local) + 30 + le16(lh + 26) + le16(lh + 28);
@@ -660,22 +691,22 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
          * what it unpacks to (plus deflate's few bytes) is a damaged directory. */
         if (pick->usize > (256u << 20) || pick->csize > pick->usize + (pick->usize >> 8) + 1024)
         {
-            why = "The game's PS5 files in the download are packed in a way this store can't take out.";
+            why = tr("The game's PS5 files in the download are packed in a way this store can't take out.");
             return false;
         }
         std::vector<std::uint8_t> bytes;
         std::string w;
         if (!extract(fd, *pick, bytes))
         {
-            why = "Taking the game's PS5 files out of the download failed its check. Try again.";
+            why = tr("Taking the game's PS5 files out of the download failed its check. Try again.");
             return false;
         }
         if (progress)
-            progress("Taking out the game's files", bytes.size(), bytes.size());
+            progress(N_("Taking out the game's files"), bytes.size(), bytes.size());
         if (!write_whole(part, bytes.data(), bytes.size(), w))
         {
             std::remove(part.c_str());
-            why = "The store couldn't save the game's PS5 files on your PS5 (" + w + ").";
+            why = trf("The store couldn't save the game's PS5 files on your PS5 ({why}).", {{"why", w}});
             return false;
         }
     }
@@ -684,13 +715,13 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
         /* Stored as it is: copied across in pieces, its CRC-32 worked out on the way. */
         if (pick->csize != pick->usize)
         {
-            why = "The download is damaged. Try again.";
+            why = tr("The download is damaged. Try again.");
             return false;
         }
         const int o = ::open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (o < 0)
         {
-            why = "The store couldn't save the game's PS5 files on your PS5.";
+            why = tr("The store couldn't save the game's PS5 files on your PS5.");
             return false;
         }
         std::vector<std::uint8_t> buf(8u << 20);
@@ -702,7 +733,7 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
             const std::size_t n = std::size_t(std::min<std::uint64_t>(buf.size(), pick->usize - at));
             if (!read_at(fd, data + at, buf.data(), n))
             {
-                why = "The download couldn't be read. Try again.";
+                why = tr("The download couldn't be read. Try again.");
                 ok = false;
                 break;
             }
@@ -714,7 +745,7 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
                     continue;
                 if (w <= 0)
                 {
-                    why = "Your PS5 ran out of room taking out the game's files.";
+                    why = tr("Your PS5 ran out of room taking out the game's files.");
                     ok = false;
                     break;
                 }
@@ -723,17 +754,17 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
             crc = crc32(buf.data(), n, crc);
             at += n;
             if (progress)
-                progress("Taking out the game's files", at, pick->usize);
+                progress(N_("Taking out the game's files"), at, pick->usize);
         }
         fsync(o);
         if (::close(o) != 0 && ok)
         {
-            why = "The store couldn't save the game's PS5 files on your PS5.";
+            why = tr("The store couldn't save the game's PS5 files on your PS5.");
             ok = false;
         }
         if (ok && crc != pick->crc)
         {
-            why = "The game's PS5 files in the download failed their check. Try again.";
+            why = tr("The game's PS5 files in the download failed their check. Try again.");
             ok = false;
         }
         if (!ok)
@@ -744,20 +775,20 @@ bool take_inner(const std::string &zip_path, const std::function<bool(const std:
     }
     else
     {
-        why = "The game's PS5 files in the download are packed in a way this store can't take out.";
+        why = tr("The game's PS5 files in the download are packed in a way this store can't take out.");
         return false;
     }
     std::string w;
     if (!file_matches(part, pick->usize, pick->crc, &w))
     {
         std::remove(part.c_str());
-        why = "The game's PS5 files didn't read back right after saving them (" + w + "). Try again.";
+        why = trf("The game's PS5 files didn't read back right after saving them ({why}). Try again.", {{"why", w}});
         return false;
     }
     if (std::rename(part.c_str(), out.c_str()) != 0)
     {
         std::remove(part.c_str());
-        why = "The store couldn't save the game's PS5 files on your PS5.";
+        why = tr("The store couldn't save the game's PS5 files on your PS5.");
         return false;
     }
     name = pick->name;

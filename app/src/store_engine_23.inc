@@ -1,4 +1,4 @@
-/* Recomp Store 2.3.0 - the engine's new parts (docs/store-2.3.md), included at the end of
+/* RecompStore 2.3.0 - the engine's new parts (docs/store-2.3.md), included at the end of
  * store_engine.cpp so they share its state (g) and helpers.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
@@ -221,17 +221,18 @@ void *rcv_start_main(void *arg)
     std::remove((dir + "/stop").c_str());
     std::remove((dir + "/status.txt").c_str());
     if (!write_file(dir + "/job.txt", st->job.data(), st->job.size()))
-        return fail("The store couldn't write the receiver's job. Is the console's storage full?"), nullptr;
+        return fail(tr("The store couldn't write the receiver's job. Is the console's storage full?")), nullptr;
     std::string elf;
     const std::string elf_path = std::string(PORPOISE_APP) + "/assets/payloads/recompstore-receiver.elf";
-    if (!read_file(elf_path, elf) || elf.size() < 64)
-        return fail("This copy of Recomp Store has no receiver in it. Update the store."), nullptr;
+    (void)elf_path;
+    if (!read_payload("recompstore-receiver.elf", elf)) /* (2.6) or the kept copy */
+        return fail(tr("This copy of RecompStore has no receiver in it. Update the store.")), nullptr;
     int err = 0;
     if (!send_to_loader(elf, err))
     {
         std::remove((dir + "/job.txt").c_str());
-        return fail("No payload loader answered on port 9021, so your phone can't send files. Start one (etaHEN or elfldr), then "
-                    "open this again."),
+        return fail(tr("No payload loader answered on port 9021, so your phone can't send files. Start one (etaHEN or elfldr), then "
+                       "open this again.")),
                nullptr;
     }
     slog("receiver: sent the receiver (%zu KB) to the payload loader on port 9021", elf.size() / 1024);
@@ -249,7 +250,7 @@ void *rcv_start_main(void *arg)
     }
     write_file(dir + "/stop", "stop\n", 5);
     std::remove((dir + "/job.txt").c_str());
-    fail("The receiver didn't start. Close this and try again.");
+    fail(tr("The receiver didn't start. Close this and try again."));
     return nullptr;
 }
 } // namespace
@@ -261,12 +262,12 @@ bool Engine::start_receiver(const ReceiverJob &job0, std::string &code, std::str
     if ((!job.dest.empty() && !folder_plain(job.dest)) || (!job.backups.empty() && !folder_plain(job.backups)) ||
         (job.dest.empty() && job.backups.empty()))
     {
-        why = "The store can't take files there.";
+        why = tr("The store can't take files there.");
         return false;
     }
     if (!job.backup_id.empty() && !source_id_ok(job.backup_id) && !title_id_ok(job.backup_id))
     {
-        why = "That isn't an app the store knows.";
+        why = tr("That isn't an app the store knows.");
         return false;
     }
     std::string ext;
@@ -284,7 +285,7 @@ bool Engine::start_receiver(const ReceiverJob &job0, std::string &code, std::str
     }
     if (job.max == 0)
     {
-        why = "There isn't room on the console for files from your phone. Make some room first.";
+        why = tr("There isn't room on the console for files from your phone. Make some room first.");
         return false;
     }
     code = random_digits(6);
@@ -308,7 +309,7 @@ bool Engine::start_receiver(const ReceiverJob &job0, std::string &code, std::str
         delete st;
         std::lock_guard<std::mutex> l(g_rcv_m);
         g_rcv_token.clear();
-        why = "The store couldn't start the receiver.";
+        why = tr("The store couldn't start the receiver.");
         return false;
     }
     pthread_detach(t);
@@ -407,7 +408,7 @@ bool do_backup(const App &a, bool auto_made, const std::string &usb_dir, std::st
     const SavePlan p = save_plan(a);
     if (p.saves.empty())
     {
-        fail_job("The store doesn't know where " + a.name + " keeps its saves.");
+        fail_job(trf("The store doesn't know where {name} keeps its saves.", {{"name", a.name}}));
         return false;
     }
     const std::string dir = g.data + "/backups/" + a.id;
@@ -425,7 +426,7 @@ bool do_backup(const App &a, bool auto_made, const std::string &usb_dir, std::st
     manifest += "]}\n";
     slog("backup %s: %zu save place(s) into %s%s%s", a.id.c_str(), p.saves.size(), out.c_str(), usb_dir.empty() ? "" : ", and a copy in ",
          usb_dir.c_str());
-    set_job(auto_made ? "Backing up your saves first" : "Backing up your saves", 0, 0);
+    set_job(auto_made ? N_("Backing up your saves first") : N_("Backing up your saves"), 0, 0);
     /* The copier: the manifest beside its job, each save as save<i>, as<i>, dir<i>. */
     const std::string mpath = g.data + "/copyjob/backup-manifest.json";
     make_dirs(g.data + "/copyjob");
@@ -452,7 +453,7 @@ bool do_backup(const App &a, bool auto_made, const std::string &usb_dir, std::st
         }
         if (!usb_dir.empty() && !backup::copy_checked(out, usb_dir, [](const std::string &l) { slog("%s", l.c_str()); }, why))
         {
-            fail_job("Your saves were backed up on the console, but not to the USB drive: " + why);
+            fail_job(trf("Your saves were backed up on the console, but not to the USB drive: {why}", {{"why", why}}));
             return false;
         }
     }
@@ -462,7 +463,7 @@ bool do_backup(const App &a, bool auto_made, const std::string &usb_dir, std::st
     if (!backup::check(out, text, entries, {}, why) || backup::json_field(text, "app") != a.id)
     {
         std::remove(out.c_str());
-        fail_job("The backup didn't check out (" + why + "). Nothing was kept.");
+        fail_job(trf("The backup didn't check out ({why}). Nothing was kept.", {{"why", why}}));
         return false;
     }
     if (!usb_dir.empty())
@@ -471,7 +472,7 @@ bool do_backup(const App &a, bool auto_made, const std::string &usb_dir, std::st
         std::vector<zip::Entry> e2;
         if (!backup::check(usb_dir + "/" + name, t2, e2, {}, why) || e2.size() != entries.size())
         {
-            fail_job("Your saves were backed up on the console, but the USB drive's copy didn't check out (" + why + ").");
+            fail_job(trf("Your saves were backed up on the console, but the USB drive's copy didn't check out ({why}).", {{"why", why}}));
             return false;
         }
     }
@@ -494,20 +495,21 @@ void run_backup_task(const std::vector<std::string> &args)
     const bool usb = args.size() > 1 && args[1] == "1";
     bool found = false;
     const App a = app_copy(id, found);
-    if (!found || engine().installed(id).empty()) return fail_job("Back up works for apps the store installed.");
+    if (!found || engine().installed(id).empty()) return fail_job(tr("Back up works for apps the store installed."));
     std::string usb_dir;
     if (usb)
     {
         const std::string u = usb_now();
-        if (u.empty()) return fail_job("There's no USB drive in. Plug one in, or back up to the console only.");
+        if (u.empty()) return fail_job(tr("There's no USB drive in. Plug one in, or back up to the console only."));
         usb_dir = u + "/RecompStore Backups/" + id;
     }
     std::string made;
     if (!do_backup(a, false, usb_dir, &made)) return;
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = "Backed up";
-    g.job.note = "Backed up " + a.name + "'s saves" + (usb_dir.empty() ? "." : ", on the console and the USB drive.");
+    g.job.step = N_("Backed up");
+    g.job.note = usb_dir.empty() ? trf("Backed up {name}'s saves.", {{"name", a.name}})
+                                 : trf("Backed up {name}'s saves, on the console and the USB drive.", {{"name", a.name}});
 }
 
 void run_restore_task(const std::vector<std::string> &args)
@@ -515,26 +517,27 @@ void run_restore_task(const std::vector<std::string> &args)
     const std::string id = args.size() > 0 ? args[0] : "", zip_path = args.size() > 1 ? args[1] : "";
     bool found = false;
     const App a = app_copy(id, found);
-    if (!found || engine().installed(id).empty()) return fail_job("Restore works for apps the store installed.");
+    if (!found || engine().installed(id).empty()) return fail_job(tr("Restore works for apps the store installed."));
     /* Only a zip in the backups (the console's or a USB drive's), never anything else. */
     const std::string mine = g.data + "/backups/" + id + "/";
     const bool on_usb = zip_path.rfind("/mnt/usb", 0) == 0 && zip_path.find("/RecompStore Backups/" + id + "/") != std::string::npos;
     if ((zip_path.rfind(mine, 0) != 0 && !on_usb) || zip_path.find("..") != std::string::npos || zip_path.size() < 5 ||
         zip_path.compare(zip_path.size() - 4, 4, ".zip") != 0)
-        return fail_job("The store only restores backups from its own folder or a USB drive's RecompStore Backups.");
-    set_job("Checking the backup", 0, 0);
+        return fail_job(tr("The store only restores backups from its own folder or a USB drive's RecompStore Backups."));
+    set_job(N_("Checking the backup"), 0, 0);
     std::string manifest, why;
     std::vector<zip::Entry> entries;
     if (!backup::check(zip_path, manifest, entries, [](const char *s, std::uint64_t d, std::uint64_t t) { set_job(s, d, t); }, why))
-        return fail_job("That backup can't be used: " + why + ".");
+        return fail_job(trf("That backup can't be used: {why}.", {{"why", why}}));
     if (backup::json_field(manifest, "app") != id)
     {
         const std::string other = backup::json_field(manifest, "name");
-        return fail_job("That backup is " + (other.empty() ? std::string("another game") : other) + "'s saves, not " + a.name + "'s.");
+        return fail_job(other.empty() ? trf("That backup is another game's saves, not {name}'s.", {{"name", a.name}})
+                                      : trf("That backup is {other}'s saves, not {name}'s.", {{"other", other}, {"name", a.name}}));
     }
     /* The manifest's saves that the catalog still lists: only those come back. */
     Json j;
-    if (!Json::parse(manifest, j) || !j.is_object()) return fail_job("That backup's list of saves can't be read.");
+    if (!Json::parse(manifest, j) || !j.is_object()) return fail_job(tr("That backup's list of saves can't be read."));
     const SavePlan now = save_plan(a);
     std::vector<backup::Save> back;
     for (std::size_t i = 0; i < j["saves"].size(); ++i)
@@ -549,7 +552,7 @@ void run_restore_task(const std::vector<std::string> &args)
                 back.push_back(s);
             }
     }
-    if (back.empty()) return fail_job("That backup has none of the saves " + a.name + " uses now.");
+    if (back.empty()) return fail_job(trf("That backup has none of the saves {name} uses now.", {{"name", a.name}}));
     /* The saves there now, backed up first (when there are any). */
     bool any = false;
     for (const backup::Save &s : now.saves) any = any || exists(s.path);
@@ -561,9 +564,9 @@ void run_restore_task(const std::vector<std::string> &args)
             std::lock_guard<std::mutex> l(g.m);
             w = g.job.error;
         }
-        return fail_job("Your saves now couldn't be backed up first, so nothing was restored. " + w);
+        return fail_job(tr("Your saves now couldn't be backed up first, so nothing was restored.") + std::string(" ") + w);
     }
-    set_job("Restoring your saves", 0, 0);
+    set_job(N_("Restoring your saves"), 0, 0);
     std::string extra;
     for (std::size_t i = 0; i < back.size(); ++i)
         extra += "save" + std::to_string(i) + "=" + back[i].path + "\nas" + std::to_string(i) + "=" + back[i].as + "\ndir" + std::to_string(i) + "=" +
@@ -575,7 +578,7 @@ void run_restore_task(const std::vector<std::string> &args)
         std::size_t files = 0;
         if (!backup::restore(zip_path, entries, back, {}, [](const char *s, std::uint64_t d, std::uint64_t t) { set_job(s, d, t); },
                              [](const std::string &l) { slog("%s", l.c_str()); }, why, files))
-            return fail_job(why + " Your saves are as they were.");
+            return fail_job(why + " " + tr("Your saves are as they were."));
     }
     /* Checked here too: every file of the backup where it belongs now. */
     const int fd = ::open(zip_path.c_str(), O_RDONLY);
@@ -593,7 +596,7 @@ void run_restore_task(const std::vector<std::string> &args)
             if (!zip::file_matches(dst, e.usize, e.crc, &bad))
             {
                 if (fd >= 0) ::close(fd);
-                return fail_job(dst + " isn't right after the restore (" + bad + "). Your saves from before are in the backups.");
+                return fail_job(trf("{file} isn't right after the restore ({why}). Your saves from before are in the backups.", {{"file", dst}, {"why", bad}}));
             }
         }
     if (fd >= 0) ::close(fd);
@@ -601,9 +604,10 @@ void run_restore_task(const std::vector<std::string> &args)
     slog("restore %s: from %s, checked", id.c_str(), zip_path.c_str());
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = "Restored";
-    g.job.note = "Restored " + a.name + "'s saves" + (made.size() >= 10 ? " from " + made.substr(0, 10) : std::string()) + "." +
-                 (before.empty() ? std::string() : " The saves from before are in its backups too.");
+    g.job.step = N_("Restored");
+    g.job.note = (made.size() >= 10 ? trf("Restored {name}'s saves from {date}.", {{"name", a.name}, {"date", made.substr(0, 10)}})
+                                    : trf("Restored {name}'s saves.", {{"name", a.name}})) +
+                 (before.empty() ? std::string() : " " + std::string(tr("The saves from before are in its backups too.")));
 }
 } // namespace
 
@@ -628,7 +632,7 @@ bool run_backup_first(const std::string &app_id)
         std::lock_guard<std::mutex> l(g.m);
         why = g.job.error;
     }
-    fail_job("Your saves couldn't be backed up, so nothing else was done. " + why);
+    fail_job(tr("Your saves couldn't be backed up, so nothing else was done.") + std::string(" ") + why);
     return false;
 }
 
@@ -639,10 +643,10 @@ std::vector<Backup> Engine::backups(const std::string &app_id) const
 {
     std::vector<Backup> out;
     if (!source_id_ok(app_id) && !title_id_ok(app_id)) return out;
-    std::vector<std::pair<std::string, std::string>> dirs{{g.data + "/backups/" + app_id, "Console storage"}};
+    std::vector<std::pair<std::string, std::string>> dirs{{g.data + "/backups/" + app_id, tr("Console storage")}};
     const unsigned mask = usb_seen();
     for (int i = 0; i < 8; ++i)
-        if (mask & (1u << i)) dirs.push_back({"/mnt/usb" + std::to_string(i) + "/RecompStore Backups/" + app_id, "USB drive " + std::to_string(i + 1)});
+        if (mask & (1u << i)) dirs.push_back({"/mnt/usb" + std::to_string(i) + "/RecompStore Backups/" + app_id, trf("USB drive {n}", {{"n", std::to_string(i + 1)}})});
     for (const auto &d : dirs)
     {
         DIR *dir = opendir(d.first.c_str());
@@ -728,12 +732,12 @@ bool start_task(const std::string &task, const std::vector<std::string> &args, c
 
 bool Engine::backup_saves(const std::string &app_id, bool usb)
 {
-    return start_task("backup", {app_id, usb ? "1" : "0"}, app_id, "Backing up your saves");
+    return start_task("backup", {app_id, usb ? "1" : "0"}, app_id, N_("Backing up your saves"));
 }
 
 bool Engine::restore_saves(const std::string &app_id, const std::string &zip)
 {
-    return start_task("restore", {app_id, zip}, app_id, "Checking the backup");
+    return start_task("restore", {app_id, zip}, app_id, N_("Checking the backup"));
 }
 
 bool Engine::delete_backup(const std::string &app_id, const std::string &zip, std::string &why)
@@ -744,13 +748,13 @@ bool Engine::delete_backup(const std::string &app_id, const std::string &zip, st
     if ((zip.rfind(mine, 0) != 0 && !on_usb) || zip.find("..") != std::string::npos || leaf.empty() || leaf[0] == '.' ||
         leaf.size() < 5 || leaf.compare(leaf.size() - 4, 4, ".zip") != 0)
     {
-        why = "The store only deletes its own backups.";
+        why = tr("The store only deletes its own backups.");
         return false;
     }
     std::remove(zip.c_str());
     if (exists(zip))
     {
-        why = "That backup couldn't be deleted.";
+        why = tr("That backup couldn't be deleted.");
         slog("backup: %s couldn't be deleted (errno %d)", zip.c_str(), errno);
         return false;
     }
@@ -822,7 +826,7 @@ bool Engine::clear_downloads_start()
     {
         std::lock_guard<std::mutex> l(g_clear_m);
         g_clear_state = 3;
-        g_clear_why = "The store couldn't start clearing.";
+        g_clear_why = tr("The store couldn't start clearing.");
         return false;
     }
     pthread_detach(t);
@@ -953,7 +957,7 @@ void *net_main(void *)
             {
                 std::lock_guard<std::mutex> l(g_myapps_m);
                 g_myapps_state = 3;
-                g_myapps_why = "Your PS5 isn't online. Connect it and try again.";
+                g_myapps_why = tr("Your PS5 isn't online. Connect it and try again.");
             }
             std::lock_guard<std::mutex> l(g_like_m);
             g_like_due.insert(g_like_due.begin(), due.begin(), due.end()); /* later */
@@ -980,7 +984,7 @@ void *net_main(void *)
             {
                 const Json &x = j["lists"][i];
                 MyAppsList m;
-                m.from = one_line(x["from"].str("A phone"), 60);
+                m.from = one_line(x["from"].str(tr("A phone")), 60);
                 m.made = one_line(x["made"].str(), 32);
                 for (std::size_t k = 0; k < x["apps"].size() && m.apps.size() < 300; ++k)
                 {
@@ -993,7 +997,8 @@ void *net_main(void *)
             std::lock_guard<std::mutex> l(g_myapps_m);
             g_myapps = lists;
             g_myapps_state = ok ? 2 : 3;
-            g_myapps_why = ok ? "" : st < 0 ? "recompstore.com didn't answer. Try again in a moment." : j["error"].str("recompstore.com couldn't give the lists.");
+            g_myapps_why = ok ? std::string() : st < 0 ? std::string(tr("recompstore.com didn't answer. Try again in a moment."))
+                                                       : j["error"].str(tr("recompstore.com couldn't give the lists."));
         }
     }
     return nullptr;
@@ -1071,14 +1076,14 @@ bool Engine::save_my_apps(const std::string &path, std::string &why) const
     const std::size_t slash = path.find_last_of('/');
     if (slash == std::string::npos || !folder_plain(path.substr(0, slash)))
     {
-        why = "The store can't save the list there.";
+        why = tr("The store can't save the list there.");
         return false;
     }
     make_dirs(path.substr(0, slash));
     std::string back;
     if (!write_file(path, text.data(), text.size()) || !read_file(path, back) || back != text)
     {
-        why = "The list couldn't be saved there. Is the drive full, or read-only?";
+        why = tr("The list couldn't be saved there. Is the drive full, or read-only?");
         slog("restore my apps: couldn't save %s", path.c_str());
         return false;
     }
@@ -1093,13 +1098,13 @@ bool Engine::read_my_apps(const std::string &path, MyAppsList &out, std::string 
     std::string text;
     if (stat(path.c_str(), &st) != 0 || st.st_size > (256 << 10) || !read_file(path, text))
     {
-        why = "That file can't be read, or it's too big to be a list of apps.";
+        why = tr("That file can't be read, or it's too big to be a list of apps.");
         return false;
     }
     Json j;
     if (!Json::parse(text, j) || !j.is_object() || j["format"].integer(0) != 1)
     {
-        why = "That isn't a list of apps from Recomp Store.";
+        why = tr("That isn't a list of apps from RecompStore.");
         return false;
     }
     out.made = one_line(j["made"].str(), 32);
@@ -1110,7 +1115,7 @@ bool Engine::read_my_apps(const std::string &path, MyAppsList &out, std::string 
     }
     if (out.apps.empty())
     {
-        why = "That list has no apps in it.";
+        why = tr("That list has no apps in it.");
         return false;
     }
     return true;
@@ -1171,7 +1176,7 @@ void mod_done(const std::string &note)
 {
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = "Done";
+    g.job.step = N_("Done");
     g.job.note = note;
 }
 
@@ -1180,11 +1185,11 @@ void run_mod_task(const std::vector<std::string> &args)
     const std::string id = args.size() > 0 ? args[0] : "", mid = args.size() > 1 ? args[1] : "", what = args.size() > 2 ? args[2] : "";
     bool found = false;
     const App a = app_copy(id, found);
-    if (!found || engine().installed(id).empty()) return fail_job("Mods go in apps the store installed.");
+    if (!found || engine().installed(id).empty()) return fail_job(tr("Mods go in apps the store installed."));
     const App::Mod *m = find_mod(a, mid);
-    if (!m) return fail_job("That mod isn't in the store's list any more.");
+    if (!m) return fail_job(tr("That mod isn't in the store's list any more."));
     const std::string mods = mods_folder(a);
-    if (mods.empty() || !plain_leaf(m->target)) return fail_job("This mod's folder isn't one the store can use.");
+    if (mods.empty() || !plain_leaf(m->target)) return fail_job(tr("This mod's folder isn't one the store can use."));
     const std::string on = mods + "/" + m->target, off = on + ".disabled";
     auto remove_dir = [&](const std::string &p) -> bool {
         if (p.rfind(mods + "/", 0) != 0) return false; /* only inside the mods folder */
@@ -1197,28 +1202,29 @@ void run_mod_task(const std::vector<std::string> &args)
     if (what == "off" || what == "on")
     {
         const std::string &from = what == "off" ? on : off, &to = what == "off" ? off : on;
-        if (!exists(from)) return fail_job(what == "off" ? m->name + " is already off." : m->name + " is already on.");
-        if (exists(to) && !remove_dir(to)) return fail_job("An old copy of " + m->name + " is in the way.");
+        if (!exists(from)) return fail_job(what == "off" ? trf("{name} is already off.", {{"name", m->name}}) : trf("{name} is already on.", {{"name", m->name}}));
+        if (exists(to) && !remove_dir(to)) return fail_job(trf("An old copy of {name} is in the way.", {{"name", m->name}}));
         if (std::rename(from.c_str(), to.c_str()) != 0 || !exists(to) || exists(from))
-            return fail_job(m->name + " couldn't be turned " + what + " (error " + std::to_string(errno) + ").");
-        return mod_done(m->name + (what == "off" ? " is off. Turn it on again any time." : " is on."));
+            return fail_job(what == "off" ? trf("{name} couldn't be turned off (error {error}).", {{"name", m->name}, {"error", std::to_string(errno)}})
+                                          : trf("{name} couldn't be turned on (error {error}).", {{"name", m->name}, {"error", std::to_string(errno)}}));
+        return mod_done(what == "off" ? trf("{name} is off. Turn it on again any time.", {{"name", m->name}}) : trf("{name} is on.", {{"name", m->name}}));
     }
     if (what == "remove")
     {
-        if (!remove_dir(on) || !remove_dir(off)) return fail_job(m->name + " couldn't be removed whole.");
-        return mod_done(m->name + " is removed.");
+        if (!remove_dir(on) || !remove_dir(off)) return fail_job(trf("{name} couldn't be removed whole.", {{"name", m->name}}));
+        return mod_done(trf("{name} is removed.", {{"name", m->name}}));
     }
-    if (what != "install") return fail_job("The store doesn't know that.");
+    if (what != "install") return fail_job(tr("The store doesn't know that."));
     std::string url;
-    if (!mod_url_ok(*m, url) || !lower_hex(m->sha256, 64)) return fail_job("This mod's download isn't one the store trusts.");
+    if (!mod_url_ok(*m, url) || !lower_hex(m->sha256, 64)) return fail_job(tr("This mod's download isn't one the store trusts."));
     /* Downloaded, its SHA-256 and size checked, then put in place beside the old one. */
     const std::string dl = g.data + "/downloads/mod-" + id + "-" + m->id + ".part";
     make_dirs(g.data + "/downloads");
     set_job("Downloading " + m->name, 0, m->size);
     porpoise::http::Session http("mod", "RecompStore/2.3");
-    if (!http.init()) return fail_job("Your PS5 isn't online. Connect it and try again.");
+    if (!http.init()) return fail_job(tr("Your PS5 isn't online. Connect it and try again."));
     std::FILE *f = std::fopen(dl.c_str(), "wb");
-    if (!f) return fail_job("The store couldn't save the download.");
+    if (!f) return fail_job(tr("The store couldn't save the download."));
     Sha256 sha;
     std::uint64_t got = 0;
     bool wrote = true;
@@ -1236,7 +1242,8 @@ void run_mod_task(const std::vector<std::string> &args)
     {
         std::remove(dl.c_str());
         slog("mods: %s: HTTP %d, %llu bytes, sha256 %s (want %s)", url.c_str(), st, (unsigned long long)got, sum.c_str(), m->sha256.c_str());
-        return fail_job(st != 200 ? "The mod couldn't be downloaded (HTTP " + std::to_string(st) + ")." : "The download isn't the mod the store lists (its checksum is wrong). Nothing was changed.");
+        return fail_job(st != 200 ? trf("The mod couldn't be downloaded (HTTP {status}).", {{"status", std::to_string(st)}})
+                                  : std::string(tr("The download isn't the mod the store lists (its checksum is wrong). Nothing was changed.")));
     }
     make_dirs(mods);
     const std::string fresh = on + ".rs-new";
@@ -1250,12 +1257,12 @@ void run_mod_task(const std::vector<std::string> &args)
         bool changed = false;
         std::size_t files = 0;
         make_dirs(fresh);
-        if (!zip::unpack(dl, fresh, [](const char *, std::uint64_t d, std::uint64_t t) { set_job("Installing", d, t); },
+        if (!zip::unpack(dl, fresh, [](const char *, std::uint64_t d, std::uint64_t t) { set_job(N_("Installing"), d, t); },
                          [](const std::string &l) { slog("mods: %s", l.c_str()); }, {}, error, changed, files))
         {
             remove_dir(fresh);
             std::remove(dl.c_str());
-            return fail_job(m->name + " couldn't be unpacked: " + error);
+            return fail_job(trf("{name} couldn't be unpacked: {error}", {{"name", m->name}, {"error", error}}));
         }
     }
     else
@@ -1267,7 +1274,7 @@ void run_mod_task(const std::vector<std::string> &args)
         {
             remove_dir(fresh);
             std::remove(dl.c_str());
-            return fail_job(m->name + " couldn't be copied into the game's mods folder.");
+            return fail_job(trf("{name} couldn't be copied into the game's mods folder.", {{"name", m->name}}));
         }
     }
     std::remove(dl.c_str());
@@ -1275,15 +1282,15 @@ void run_mod_task(const std::vector<std::string> &args)
     if ((exists(on) && !remove_dir(on)) || (exists(off) && !remove_dir(off)))
     {
         remove_dir(fresh);
-        return fail_job("The old copy of " + m->name + " couldn't be replaced.");
+        return fail_job(trf("The old copy of {name} couldn't be replaced.", {{"name", m->name}}));
     }
     if (std::rename(fresh.c_str(), on.c_str()) != 0 || !exists(on))
     {
         remove_dir(fresh);
-        return fail_job(m->name + " couldn't be put in place.");
+        return fail_job(trf("{name} couldn't be put in place.", {{"name", m->name}}));
     }
     slog("mods: %s installed in %s", m->id.c_str(), on.c_str());
-    mod_done(m->name + " is installed and on.");
+    mod_done(trf("{name} is installed and on.", {{"name", m->name}}));
 }
 } // namespace
 
@@ -1300,7 +1307,7 @@ bool Engine::mod_job(const std::string &app_id, const std::string &mod_id, const
 {
     if (what != "install" && what != "off" && what != "on" && what != "remove") return false;
     return start_task("mod", {app_id, mod_id, what}, app_id,
-                      what == "install" ? "Downloading the mod" : what == "remove" ? "Removing the mod" : "Changing the mod");
+                      what == "install" ? N_("Downloading the mod") : what == "remove" ? N_("Removing the mod") : N_("Changing the mod"));
 }
 
 /* ---- Send logs, with what happened ------------------------------------------------- */
@@ -1331,7 +1338,7 @@ void run_task(const std::string &task, const std::vector<std::string> &args)
     if (task == "backup") run_backup_task(args);
     else if (task == "restore") run_restore_task(args);
     else if (task == "mod") run_mod_task(args);
-    else fail_job("The store doesn't know that.");
+    else fail_job(tr("The store doesn't know that."));
 }
 } // namespace recomp
 

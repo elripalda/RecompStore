@@ -70,7 +70,8 @@ That builds the three payloads into `app/assets/payloads/`, then the title into 
 
 1. Raise `kVersion`, the `kVersionMajor/Minor/Patch` numbers and `kBuild` in `app/src/ui_app_common.hpp`, then build.
 2. Zip `app/dist/PPSA92000` (the folder itself, so the zip's top folder is `PPSA92000/`) as `PPSA92000.zip`.
-3. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip` and `app/payload/installer/RecompStore-Installer.elf`.
+3. Commit the source for that version to `main` first, so the tag points at the code that was built.
+4. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip` and `app/payload/installer/RecompStore-Installer.elf`.
 
 Every copy of the store checks this repository's releases when it starts, and every six hours after that. It offers the update at the top of **Latest Updates**.
 

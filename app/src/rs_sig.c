@@ -1,4 +1,4 @@
-/* Recomp Store 2.1: checks signatures from Recomp Store Signer (rs_sig.h). Ed25519 from
+/* RecompStore 2.1: checks signatures from RecompStore Signer (rs_sig.h). Ed25519 from
  * Monocypher 4.0.2 (CC0), vendored beside this file. */
 #include "rs_sig.h"
 #include "rs_sig_keys.h"

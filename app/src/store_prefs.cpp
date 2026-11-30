@@ -1,4 +1,4 @@
-/* Recomp Store - prefs.json, What's new's rules and its text.
+/* RecompStore - prefs.json, What's new's rules and its text.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_prefs.hpp"
@@ -89,9 +89,15 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     p.advanced = j["advanced"].boolean(false);
     p.sounds = j["sounds"].boolean(true);
     p.music = j["music"].boolean(true);
-    p.music_volume = std::clamp(int(j["musicVolume"].integer(40)), 0, 100) / 10 * 10;
+    p.boot_sound = j["bootSound"].boolean(true); /* (2.7) */
+    /* (2.6) The scale changed: 100 now is as loud as 40 was ("musicLevel"). A volume saved the old
+     * way ("musicVolume") is carried over at the same loudness (40 becomes 100). */
+    if (j["musicLevel"].integer(-1) >= 0)
+        p.music_volume = std::clamp(int(j["musicLevel"].integer(100)), 0, 100) / 10 * 10;
+    else
+        p.music_volume = std::min(100, (std::clamp(int(j["musicVolume"].integer(40)), 0, 100) * 25 + 50) / 100 * 10);
     read_list(j["pins"], p.pins, 64, 64);
-    p.icon_colors = std::clamp(int(j["iconColors"].integer(0)), 0, 1);
+    p.icon_colors = 0; /* (2.6) the option is gone: the logo's colour */
     p.tabs_custom = j["tabsCustom"].boolean(false);
     {
         std::vector<std::string> t;
@@ -105,6 +111,8 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     if (!p.tabs_custom) p.tabs.clear();
     p.con_view = std::clamp(int(j["consoleView"].integer(0)), 0, 1);
     p.all_sort = std::clamp(int(j["librarySort"].integer(0)), 0, 3);
+    p.language = std::clamp(int(j["language"].integer(0)), 0, 20); /* (2.6) 0 the PS5's */
+    p.tr_written = j["translateWritten"].boolean(true);
     p.con_sort = std::clamp(int(j["consoleSort"].integer(0)), 0, 3);
     p.con_filter = j["consoleFilter"].str("all");
     if (p.con_filter.empty() || p.con_filter.size() > 64) p.con_filter = "all";
@@ -112,6 +120,8 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     p.auto_all = j["autoAll"].boolean(false);
     read_list(j["autoUpdate"], p.auto_ids, 256, 64);
     read_list(j["seenNews"], p.seen_news, 32, 24);
+    read_list(j["pinDirs"], p.pin_dirs, 12, 600);       /* (2.6) */
+    read_list(j["recentDirs"], p.recent_dirs, 4, 600);
     p.last_root = j["lastRoot"].str();
     if (p.last_root.size() > 64) p.last_root.clear();
     p.last_version = j["lastVersion"].str();
@@ -132,7 +142,8 @@ bool save_prefs_file(const std::string &path, const StorePrefs &p)
     t += std::string(",\"reducedMotion\":") + yes(p.reduced_motion);
     t += std::string(",\"advanced\":") + yes(p.advanced);
     t += std::string(",\"sounds\":") + yes(p.sounds);
-    t += std::string(",\"music\":") + yes(p.music) + ",\"musicVolume\":" + std::to_string(p.music_volume);
+    t += std::string(",\"music\":") + yes(p.music) + ",\"musicLevel\":" + std::to_string(p.music_volume);
+    t += std::string(",\"bootSound\":") + yes(p.boot_sound); /* (2.7) */
     t += ",\"pins\":" + json_list(p.pins);
     t += ",\"iconColors\":" + std::to_string(p.icon_colors);
     t += std::string(",\"tabsCustom\":") + yes(p.tabs_custom);
@@ -140,12 +151,15 @@ bool save_prefs_file(const std::string &path, const StorePrefs &p)
     t += ",\"sourceTabs\":" + json_list(p.source_tabs);
     t += ",\"consoleView\":" + std::to_string(p.con_view);
     t += ",\"librarySort\":" + std::to_string(p.all_sort);
+    t += ",\"language\":" + std::to_string(p.language);
+    t += std::string(",\"translateWritten\":") + yes(p.tr_written);
     t += ",\"consoleSort\":" + std::to_string(p.con_sort);
     t += ",\"consoleFilter\":" + json_text(p.con_filter);
     t += ",\"myFilter\":" + std::to_string(p.my_filter);
     t += std::string(",\"autoAll\":") + yes(p.auto_all);
     t += ",\"autoUpdate\":" + json_list(p.auto_ids);
     t += ",\"seenNews\":" + json_list(p.seen_news);
+    t += ",\"pinDirs\":" + json_list(p.pin_dirs) + ",\"recentDirs\":" + json_list(p.recent_dirs); /* (2.6) */
     t += ",\"lastRoot\":" + json_text(p.last_root);
     t += ",\"lastVersion\":" + json_text(p.last_version);
     t += "}\n";

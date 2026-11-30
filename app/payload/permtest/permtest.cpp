@@ -1,4 +1,4 @@
-/* Recomp Store - permission test payload (GPL-3.0-or-later).
+/* RecompStore - permission test payload (GPL-3.0-or-later).
  *
  * Why Delete is refused a folder a game made itself (Dusklight's userdata): the folder's
  * owner and mode, this payload's own credentials, and whether it can get in - as it was
@@ -150,7 +150,7 @@ int main(int argc, char **argv)
 {
     const std::string target = argc > 1 && argv[1] && argv[1][0] == '/' ? argv[1] : kDefault;
     const pid_t pid = getpid();
-    say("Recomp Store permission test 1 - folder: %s", target.c_str());
+    say("RecompStore permission test 1 - folder: %s", target.c_str());
     creds("as started");
 
     struct stat tst;
@@ -237,7 +237,7 @@ int main(int argc, char **argv)
         close(fd);
         chmod(kReport, 0666);
     }
-    toast(std::string("Recomp Store permission test done") + (saved ? ": /data/recompstore/permtest.txt" : " (couldn't save the report)") +
+    toast(std::string("RecompStore permission test done") + (saved ? ": /data/recompstore/permtest.txt" : " (couldn't save the report)") +
           "\n" + brief);
     return 0;
 }

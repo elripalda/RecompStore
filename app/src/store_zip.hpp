@@ -1,4 +1,4 @@
-/* Recomp Store - unpacking a game's zip into its folder, shared by the store and its
+/* RecompStore - unpacking a game's zip into its folder, shared by the store and its
  * copier payload (the payload does it at the drive's full speed).
  *
  * Every file is written beside its old copy as <name>.new, read back and checked

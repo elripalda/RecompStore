@@ -1,4 +1,4 @@
-/* Recomp Store 2.1 - Versions on an app's page (an older release or beta build to go back to,
+/* RecompStore 2.1 - Versions on an app's page (an older release or beta build to go back to,
  * kept at it until a newer one is installed), a beta's notes for each of its builds, and the
  * question when the place an app downloads from changed.
  * SPDX-License-Identifier: GPL-3.0-or-later */
@@ -33,6 +33,7 @@ bool Store::has_versions(const App &a) const
         return false;
     if (a.beta)
         return !a.url.empty();
+    if (!a.beta_opt.version.empty() && !a.custom) return true; /* (2.7.2) a tester's beta of it */
     return a.source == "github" && !a.repo.empty() && !a.asset.empty();
 }
 
@@ -47,7 +48,7 @@ std::vector<Store::VersionRow> Store::version_rows(const App &a, int &state) con
          * one is the installed one: the current, unless the app is kept at an earlier build. */
         state = 1;
         VersionRow cur;
-        cur.label = a.version.empty() ? std::string("Current build") : a.version.substr(version_start(a.version));
+        cur.label = a.version.empty() ? std::string(tr("Current build")) : a.version.substr(version_start(a.version));
         cur.size = a.size;
         cur.newest = true;
         cur.installed = same(a.version) && kept_at(a).empty();
@@ -66,6 +67,29 @@ std::vector<Store::VersionRow> Store::version_rows(const App &a, int &state) con
         }
         return out;
     }
+    /* (2.7.2) A beta of an app that's out for everyone (the player redeemed a code): its build first. */
+    if (!a.beta_opt.version.empty() && !a.custom)
+    {
+        VersionRow b;
+        b.key = kBetaPick;
+        b.label = trf("Beta {version}", {{"version", a.beta_opt.version.substr(version_start(a.beta_opt.version))}});
+        b.size = a.beta_opt.size;
+        b.pre = true;
+        b.installed = same(a.beta_opt.version);
+        out.push_back(b);
+        if (!(a.source == "github" && !a.repo.empty() && !a.asset.empty()))
+        {
+            /* Not from GitHub: the one everyone gets, after it. */
+            VersionRow cur;
+            cur.label = a.version.empty() ? std::string(tr("Current build")) : a.version.substr(version_start(a.version));
+            cur.size = a.size;
+            cur.newest = true;
+            cur.installed = !b.installed && same(a.version);
+            out.push_back(cur);
+            state = 1;
+            return out;
+        }
+    }
     /* A GitHub app: the releases the store has (newest first) that have its file. */
     std::vector<Release> rel;
     state = a.source == "github" && !a.repo.empty() ? engine().notes(a.repo, rel) : -1;
@@ -81,8 +105,8 @@ std::vector<Store::VersionRow> Store::version_rows(const App &a, int &state) con
         r.label = x.tag.substr(version_start(x.tag));
         r.date = long_date(x.date);
         r.pre = x.prerelease;
-        r.newest = out.empty();
-        r.installed = same(x.tag);
+        r.newest = out.empty() || (out.size() == 1 && out[0].key == kBetaPick); /* (2.7.2) a beta row may come first */
+        r.installed = same(x.tag) && !(out.size() && out[0].key == kBetaPick && out[0].installed);
         out.push_back(r);
     }
     return out;
@@ -180,7 +204,7 @@ bool Store::update_versions(float dt)
             if (!freed_)
             {
                 vers_ = vers_ask_ = false;
-                notice_ = "Recomp Store can't write to /data. Start etaHEN, then open the store again.";
+                notice_ = tr("RecompStore can't write to /data. Start etaHEN, then open the store again.");
                 notice_bad_ = true;
                 play(int(Sfx::Error));
             }
@@ -250,16 +274,16 @@ void Store::draw_versions(Gfx &gfx)
     const float by = (H - bh) / 2;
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, "Versions");
+    gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, tr("Versions"));
     y += 40 + 16;
     gfx.text_mid(Font::SemiBold, 20, bx + pad, y + 15, C(kCyan), Align::Left,
-                 fit(gfx, Font::SemiBold, 20, iw, a->beta ? a->name + " \xC2\xB7 beta builds" : a->name));
+                 fit(gfx, Font::SemiBold, 20, iw, a->beta ? trf("{name} \xC2\xB7 beta builds", {{"name", a->name}}) : a->name));
     y += 30 + 26;
     if (n == 0)
     {
-        const std::string msg = state == 0  ? "Getting its versions from GitHub\xE2\x80\xA6"
-                                : state < 0 ? "GitHub couldn't be reached. Try again once your PS5 is online."
-                                            : "There are no versions to pick from yet.";
+        const std::string msg = state == 0  ? tr("Getting its versions from GitHub\xE2\x80\xA6")
+                                : state < 0 ? tr("GitHub couldn't be reached. Try again once your PS5 is online.")
+                                            : tr("There are no versions to pick from yet.");
         gfx.panel(bx + pad, y, iw, 1.25f, kLine, 1.f, 0);
         gfx.text_mid(Font::Regular, 20, bx + pad + 12, y + kVersRowH / 2, C(kMuted), Align::Left, fit(gfx, Font::Regular, 20, iw - 24, msg));
     }
@@ -287,9 +311,9 @@ void Store::draw_versions(Gfx &gfx)
             gfx.text_mid(Font::Bold, 15, cx + w / 2, cy, fg, Align::Center, t);
             cx -= 10;
         };
-        if (r.newest) chip("Newest", C(kCyan), Color{0, 0, 0, 0}, C(kMidnight));
-        if (r.installed) chip("Installed", C(kGreen, 0.18f), C(kGreen, 0.5f), C(0x9FF0C6));
-        if (r.pre) chip("Pre-release", C(kAmber, 0.16f), C(kAmber, 0.6f), C(0xFFD9A0));
+        if (r.newest) chip(tr("Newest"), C(kCyan), Color{0, 0, 0, 0}, C(kMidnight));
+        if (r.installed) chip(tr("Installed"), C(kGreen, 0.18f), C(kGreen, 0.5f), C(0x9FF0C6));
+        if (r.pre) chip(tr("Pre-release"), C(kAmber, 0.16f), C(kAmber, 0.6f), C(0xFFD9A0));
         std::string meta = r.date;
         if (!r.size.empty()) meta += (meta.empty() ? "" : " \xC2\xB7 ") + r.size;
         const float mx = lx + 230;
@@ -316,12 +340,12 @@ void Store::draw_versions(Gfx &gfx)
     const float cw = 820, cx0 = (W - cw) / 2, cpad = 48, ciw = cw - cpad * 2;
     /* Over an install: what stays. Older than the newest: Update All leaves it (it's kept). */
     const std::string inst = inst_v(a->id);
-    std::string body = !inst.empty() && inst != "?" ? "Your saves and game files stay. Files a newer version added stay too." : "";
+    std::string body = !inst.empty() && inst != "?" ? tr("Your saves and game files stay. Files a newer version added stay too.") : "";
     if (!vers_pick_.newest)
-        body += std::string(body.empty() ? "" : " ") + "Update all skips it until you update it yourself.";
+        body += std::string(body.empty() ? "" : " ") + tr("Update all skips it until you update it yourself.");
     else if (body.empty())
-        body = "It's the newest version.";
-    const auto title = wrap(gfx, Font::ExtraBold, 32, ciw, "Install " + a->name + " " + vers_pick_.label + "?", 2);
+        body = tr("It's the newest version.");
+    const auto title = wrap(gfx, Font::ExtraBold, 32, ciw, trf("Install {name} {version}?", {{"name", a->name}, {"version", vers_pick_.label}}), 2);
     const auto lines = wrap(gfx, Font::Regular, 20, ciw, body, 4);
     const float ch = cpad + 40 * float(title.size()) + 18 + 30 * float(lines.size()) + 36 + 64 + cpad;
     const float cy0 = (H - ch) / 2;
@@ -332,7 +356,7 @@ void Store::draw_versions(Gfx &gfx)
     ty += 40 * float(title.size()) + 18;
     ty += draw_lines(gfx, Font::Regular, 20, cx0 + cpad, ty, 30, C(kSoft), lines) + 36;
     const float gap = 16, w2 = (ciw - gap) / 2;
-    const char *labels[2] = {"Cancel", "Install"};
+    const char *labels[2] = {tr("Cancel"), tr("Install")};
     for (int i = 0; i < 2; ++i)
     {
         const float x = cx0 + cpad + float(i) * (w2 + gap);
@@ -361,7 +385,7 @@ bool Store::update_moved(float dt)
     if (pressed(pad::BtnCircle) || (pressed(pad::BtnCross) && moved_sel_ == 1))
     {
         moved_ = false;
-        notice_ = "Not updated. Nothing on your PS5 was changed.";
+        notice_ = tr("Not updated. Nothing on your PS5 was changed.");
         notice_bad_ = false;
         play(int(Sfx::Back));
     }
@@ -393,8 +417,8 @@ void Store::draw_moved(Gfx &gfx)
     gfx.panel(0, 0, W, H, C(kMidnight, 0.72f * k), 1.f, 0);
     gfx.set_layer(0, (1 - k) * 20, k);
     const float bw = 880, bx = (W - bw) / 2, pad = 48, iw = bw - pad * 2;
-    const auto title = wrap(gfx, Font::ExtraBold, 32, iw, "Where " + a->name + " downloads from changed", 2);
-    const auto lines = wrap(gfx, Font::Regular, 20, iw, "Only update if you trust the new place.", 2);
+    const auto title = wrap(gfx, Font::ExtraBold, 32, iw, trf("Where {name} downloads from changed", {{"name", a->name}}), 2);
+    const auto lines = wrap(gfx, Font::Regular, 20, iw, tr("Only update if you trust the new place."), 2);
     const float row_h = 56;
     const float bh = pad + 40 * float(title.size()) + 22 + row_h * 2 + 22 + 30 * float(lines.size()) + 36 + 64 + pad;
     const float by = (H - bh) / 2;
@@ -404,8 +428,8 @@ void Store::draw_moved(Gfx &gfx)
         gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 40 * (float(i) + 0.5f), C(kFrost), Align::Left, title[i]);
     y += 40 * float(title.size()) + 22;
     /* Before and now, as the page's rows: the old place plain, the new one in cyan. */
-    const std::pair<const char *, std::string> places[2] = {{"Before", "github.com/" + moved_job_.source_old},
-                                                            {"Now", "github.com/" + moved_job_.source_new}};
+    const std::pair<const char *, std::string> places[2] = {{tr("Before"), "github.com/" + moved_job_.source_old},
+                                                            {tr("Now"), "github.com/" + moved_job_.source_new}};
     for (int i = 0; i < 2; ++i)
     {
         gfx.panel(bx + pad, y, iw, 1.25f, kLine, 1.f, 0);
@@ -418,7 +442,7 @@ void Store::draw_moved(Gfx &gfx)
     y += 22;
     y += draw_lines(gfx, Font::Regular, 20, bx + pad, y, 30, C(kSoft), lines) + 36;
     const float gap = 16, w2 = (iw - gap) / 2;
-    const char *labels[2] = {"Update from the new place", "Cancel"};
+    const char *labels[2] = {tr("Update from the new place"), tr("Cancel")};
     for (int i = 0; i < 2; ++i)
     {
         const float x = bx + pad + float(i) * (w2 + gap);

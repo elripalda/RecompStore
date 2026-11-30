@@ -1,4 +1,4 @@
-LZMA SDK (C) - the part Recomp Store uses to read .7z releases (store_7z.cpp).
+LZMA SDK (C) - the part RecompStore uses to read .7z releases (store_7z.cpp).
 
 From Igor Pavlov's 7-Zip, https://github.com/ip7z/7zip, folder C/,
 version 26.04 (commit 9128b80e3a471108678e2b3ec3c985861c8d7b0f).

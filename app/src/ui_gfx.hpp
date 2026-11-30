@@ -12,6 +12,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -121,7 +122,7 @@ struct GfxInit
     /* Japanese, Chinese or Korean: the font in fonts/ the menus fall back to
      * beyond Nunito, and characters to take from the other such fonts when it
      * lacks them (the languages' own names). */
-    std::string cjk_font = "NotoSansJP-Porpoise.ttf";
+    std::string cjk_font = "NotoSansJP-Store.ttf";
     std::string cjk_also;
 };
 
@@ -190,6 +191,12 @@ public:
      * "vt" VT323 (Broadcast). Made on a worker the first time (then cached);
      * Nunito until they're ready, and for anything they lack. */
     void set_theme_fonts(const std::string &set);
+    /* (RecompStore 2.6) The menus read right to left (Arabic): lines with Arabic in them do too. */
+    void set_rtl(bool on)
+    {
+        if (on != rtl_ui_) rtl_lines_.clear();
+        rtl_ui_ = on;
+    }
     bool theme_fonts_busy() const { return theme_job_ != nullptr; }
 
     /* Textures. RGBA8, straight alpha. */
@@ -314,6 +321,9 @@ public:
     float text(Font f, float size, float x, float y, Color c, Align a, const std::string &s,
                float spacing = 0, float weight = 0);
     float measure(Font f, float size, const std::string &s, float spacing = 0) const;
+    /* (RecompStore 2.6) Whether every letter of s has a glyph in the fonts loaded now (none would
+     * show as "?"). */
+    bool can_draw(const std::string &s) const;
     /* Text whose capital letters are centred on cy: what labels inside
      * buttons, tabs and rows need to look centred. */
     float text_mid(Font f, float size, float x, float cy, Color c, Align a, const std::string &s,
@@ -384,6 +394,12 @@ private:
     bool save_atlas_cache(const std::string &path, const FontData *const *fonts, int count,
                           const std::vector<std::uint8_t> &atlas) const;
     const GlyphInfo *find(const FontData &f, std::uint32_t cp) const;
+    float thai_lift(std::uint32_t prev, std::uint32_t cp) const; /* (RecompStore 2.7.3) */
+    /* (RecompStore 2.6) Lines with Arabic, as they're drawn (ui_bidi); rtl_ui_: the menus read
+     * right to left (Arabic), so every line does. */
+    const std::string &visual(const std::string &s) const;
+    mutable std::unordered_map<std::string, std::string> rtl_lines_;
+    bool rtl_ui_ = false;
     void push(Texture *t, const Vertex v[4]);
     void corners_flat(float x, float y, float w, float h, float out[4][4]) const;
     void to_clip(const Corner &c, float out[4]) const;

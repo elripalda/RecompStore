@@ -52,7 +52,7 @@ namespace
 std::mutex g_one_lock;
 std::condition_variable g_one_free;
 bool g_one_busy = false;
-std::atomic<int> g_one_waiting{0}; /* (Recomp Store 2.2.3) */
+std::atomic<int> g_one_waiting{0}; /* (RecompStore 2.2.3) */
 }
 
 bool Session::others_waiting() { return g_one_waiting.load() > 0; }
@@ -77,6 +77,7 @@ bool Session::init()
     if (gs == 0 && state[0] >= 0 && state[0] < 3)
     {
         ps5::debug::mark((std::string(name_) + ": the console is not online").c_str());
+        offline_ = true;
         return false;
     }
     (void)sceNetInit(); /* an error only means it is up already */

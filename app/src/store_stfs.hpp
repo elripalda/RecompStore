@@ -1,4 +1,4 @@
-/* Recomp Store - reading Xbox 360 content packages (STFS: LIVE, PIRS and CON), the way a
+/* RecompStore - reading Xbox 360 content packages (STFS: LIVE, PIRS and CON), the way a
  * Title Update or a piece of DLC comes off the console, and unpacking one into a folder.
  *
  * The layout follows Xenia's xcontent_container_device (Ben Vanik, BSD) as Unleashed
@@ -37,6 +37,9 @@ public:
 
     std::uint32_t title_id() const { return title_id_; }
     std::uint32_t content_type() const { return content_type_; }
+    /* (2.7.1) Which release of the game it's for (its disc's media ID), and its version. */
+    std::uint32_t media_id() const { return media_id_; }
+    std::uint32_t version() const { return version_; }
     const std::string &display_name() const { return display_name_; }
     const std::vector<Entry> &entries() const { return entries_; }
     const Entry *find(const std::string &name) const; /* case-insensitive */
@@ -55,7 +58,7 @@ private:
 
     int fd_ = -1;
     std::uint64_t size_ = 0, base_ = 0;
-    std::uint32_t title_id_ = 0, content_type_ = 0;
+    std::uint32_t title_id_ = 0, content_type_ = 0, media_id_ = 0, version_ = 0;
     std::string display_name_;
     std::vector<Entry> entries_;
 };

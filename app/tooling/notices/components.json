@@ -442,11 +442,11 @@
     },
     {
       "id": "noto-sans-jp",
-      "name": "Noto Sans JP font (Japanese menus)",
+      "name": "Noto Sans JP font (Japanese text)",
       "kind": "asset",
       "always": true,
       "artifacts": [
-        "assets/fonts/NotoSansJP-Porpoise.ttf"
+        "assets/fonts/NotoSansJP-Store.ttf"
       ],
       "licence": "OFL-1.1",
       "copyright": [
@@ -463,15 +463,15 @@
         "path": ".",
         "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
       },
-      "modifications": "Weight 600 instance of the variable font, subset to kana, CJK punctuation and the characters of Porpoise's Japanese menus and language names with fontTools (tools/make-cjk-fonts.py). Upstream: https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/notosansjp."
+      "modifications": "Weight 600 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the characters of the store's Japanese text, the language names and the symbols the store uses, plus kana and CJK punctuation."
     },
     {
       "id": "noto-sans-sc",
-      "name": "Noto Sans SC font (Simplified Chinese menus)",
+      "name": "Noto Sans SC font (Simplified Chinese text)",
       "kind": "asset",
       "always": true,
       "artifacts": [
-        "assets/fonts/NotoSansSC-Porpoise.ttf"
+        "assets/fonts/NotoSansSC-Store.ttf"
       ],
       "licence": "OFL-1.1",
       "copyright": [
@@ -488,15 +488,15 @@
         "path": ".",
         "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
       },
-      "modifications": "Weight 600 instance of the variable font, subset to CJK punctuation and the characters of Porpoise's Simplified Chinese menus and language names with fontTools (tools/make-cjk-fonts.py). Upstream: https://github.com/google/fonts/tree/main/ofl/notosanssc."
+      "modifications": "Weight 600 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the characters of the store's Simplified Chinese text, the language names and the symbols the store uses, plus CJK punctuation."
     },
     {
       "id": "noto-sans-tc",
-      "name": "Noto Sans TC font (Traditional Chinese menus)",
+      "name": "Noto Sans TC font (Traditional Chinese text)",
       "kind": "asset",
       "always": true,
       "artifacts": [
-        "assets/fonts/NotoSansTC-Porpoise.ttf"
+        "assets/fonts/NotoSansTC-Store.ttf"
       ],
       "licence": "OFL-1.1",
       "copyright": [
@@ -513,15 +513,15 @@
         "path": ".",
         "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
       },
-      "modifications": "Weight 600 instance of the variable font, subset to CJK punctuation and the characters of Porpoise's Traditional Chinese menus and language names with fontTools (tools/make-cjk-fonts.py). Upstream: https://github.com/google/fonts/tree/main/ofl/notosanstc."
+      "modifications": "Weight 600 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the characters of the store's Traditional Chinese text, the language names and the symbols the store uses, plus CJK punctuation."
     },
     {
       "id": "noto-sans-kr",
-      "name": "Noto Sans KR font (Korean menus)",
+      "name": "Noto Sans KR font (Korean text)",
       "kind": "asset",
       "always": true,
       "artifacts": [
-        "assets/fonts/NotoSansKR-Porpoise.ttf"
+        "assets/fonts/NotoSansKR-Store.ttf"
       ],
       "licence": "OFL-1.1",
       "copyright": [
@@ -538,7 +538,7 @@
         "path": ".",
         "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
       },
-      "modifications": "Weight 600 instance of the variable font, subset to CJK punctuation and the characters of Porpoise's Korean menus and language names with fontTools (tools/make-cjk-fonts.py). Upstream: https://github.com/google/fonts/tree/main/ofl/notosanskr."
+      "modifications": "Weight 600 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the characters of the store's Korean text, the language names and the symbols the store uses, plus CJK punctuation."
     },
     {
       "id": "jetbrains-mono",
@@ -901,6 +901,84 @@
         "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/third_party/libnfs"
       },
       "modifications": "Altered: a PS5 configuration (ps5/config.h), non-blocking sockets with time limits on the PS5 (lib/socket.c), and its name lookups renamed to Porpoise's at build time; see README.porpoise. Upstream: https://github.com/sahlberg/libnfs (commit 7613236)."
+    },
+    {
+      "id": "noto-sans-arabic",
+      "name": "Noto Sans Arabic font (Arabic text)",
+      "kind": "asset",
+      "always": true,
+      "artifacts": [
+        "assets/fonts/NotoSansArabic-Store.ttf"
+      ],
+      "licence": "OFL-1.1",
+      "copyright": [
+        "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)"
+      ],
+      "texts": [
+        {
+          "from": "assets/fonts/NotoSansArabic-OFL.txt",
+          "to": "OFL-NotoSansArabic.txt"
+        }
+      ],
+      "source": {
+        "kind": "git",
+        "path": ".",
+        "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
+      },
+      "modifications": "Weight 500 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the Arabic letters, their presentation forms (U+FE70-FEFC) and Arabic punctuation."
+    },
+    {
+      "id": "noto-sans-thai",
+      "name": "Noto Sans Thai font (Thai text)",
+      "kind": "asset",
+      "always": true,
+      "artifacts": [
+        "assets/fonts/NotoSansThai-Store.ttf"
+      ],
+      "licence": "OFL-1.1",
+      "copyright": [
+        "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)"
+      ],
+      "texts": [
+        {
+          "from": "assets/fonts/NotoSansThai-OFL.txt",
+          "to": "OFL-NotoSansThai.txt"
+        }
+      ],
+      "source": {
+        "kind": "git",
+        "path": ".",
+        "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
+      },
+      "modifications": "Weight 600 static instance (Google Fonts), subset with fontTools (tools/make-store-fonts.py) to the Thai block (U+0E01-0E5B)."
+    },
+    {
+      "id": "onest",
+      "name": "Onest font (Russian and Vietnamese text)",
+      "kind": "asset",
+      "always": true,
+      "artifacts": [
+        "assets/fonts/Onest-Regular.ttf",
+        "assets/fonts/Onest-SemiBold.ttf",
+        "assets/fonts/Onest-Bold.ttf",
+        "assets/fonts/Onest-ExtraBold.ttf"
+      ],
+      "licence": "OFL-1.1",
+      "copyright": [
+        "Copyright 2021 The Onest Project Authors (https://github.com/googlefonts/onest)"
+      ],
+      "texts": [
+        {
+          "from": "assets/fonts/Onest-OFL.txt",
+          "to": "OFL-Onest.txt"
+        }
+      ],
+      "source": {
+        "kind": "git",
+        "path": ".",
+        "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/tree/{rev}/assets/fonts"
+      },
+      "modifications": "Static instances (Google Fonts) at 400, 600, 700 and 800, subset with fontTools (tools/make-store-fonts.py) to Latin, Cyrillic and Vietnamese."
     }
   ]
 }

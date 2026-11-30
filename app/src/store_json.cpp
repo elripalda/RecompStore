@@ -1,4 +1,4 @@
-/* Recomp Store - a small JSON reader.
+/* RecompStore - a small JSON reader.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_json.hpp"

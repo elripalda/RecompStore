@@ -1,4 +1,4 @@
-/* Recomp Store - deleting a folder and everything in it, safely on the PS5 (see the header).
+/* RecompStore - deleting a folder and everything in it, safely on the PS5 (see the header).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "store_fs.hpp"
 
@@ -331,10 +331,44 @@ struct CopyCtx
     const ActAs &act_as;
     const std::function<void(const std::string &)> &log;
     std::vector<unsigned char> buf;
+    /* (2.6) merge_tree: into a folder that may be there, a file that's there already left as it
+     * is (counted in skipped, its size in skipped_bytes), each new one written beside its place
+     * and renamed in, so a stopped copy never leaves a short file under the right name. skip
+     * hears each path under from (a/b/c) and says to leave it out. */
+    bool merge = false;
+    std::size_t skipped = 0;
+    std::uint64_t skipped_bytes = 0;
+    std::string root;
+    const std::function<bool(const std::string &)> *skip = nullptr;
 };
+
+/* (2.6) Files a PC or another console leaves in a folder that a game never needs. */
+bool junk_name(const std::string &n)
+{
+    return n == ".DS_Store" || n == "Thumbs.db" || n == "desktop.ini" || n.rfind("._", 0) == 0 || n == "$RECYCLE.BIN" ||
+           n == "System Volume Information";
+}
 
 bool copy_file(const std::string &from, const std::string &to, std::uint64_t size, CopyCtx &c)
 {
+    std::string dest = to;
+    if (c.merge)
+    {
+        struct stat there;
+        if (stat(to.c_str(), &there) == 0)
+        {
+            ++c.skipped;
+            c.skipped_bytes += size;
+            if (c.progress && !c.progress(c.bytes + c.skipped_bytes))
+            {
+                c.bad = from;
+                c.err = ECANCELED;
+                return false;
+            }
+            return true;
+        }
+        dest = to + ".store-part";
+    }
     const int in = open(from.c_str(), O_RDONLY);
     if (in < 0)
     {
@@ -342,7 +376,7 @@ bool copy_file(const std::string &from, const std::string &to, std::uint64_t siz
         c.err = errno;
         return false;
     }
-    const int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0777);
+    const int out = open(dest.c_str(), c.merge ? O_WRONLY | O_CREAT | O_TRUNC : O_WRONLY | O_CREAT | O_EXCL, 0777);
     if (out < 0)
     {
         c.bad = to;
@@ -381,7 +415,7 @@ bool copy_file(const std::string &from, const std::string &to, std::uint64_t siz
         if (!ok) break;
         done += std::uint64_t(n);
         c.bytes += std::uint64_t(n);
-        if (c.progress && !c.progress(c.bytes))
+        if (c.progress && !c.progress(c.bytes + c.skipped_bytes))
         {
             c.bad = from;
             c.err = ECANCELED;
@@ -402,6 +436,13 @@ bool copy_file(const std::string &from, const std::string &to, std::uint64_t siz
         c.err = EIO;
         ok = false;
     }
+    if (ok && c.merge && rename(dest.c_str(), to.c_str()) != 0)
+    {
+        c.bad = to;
+        c.err = errno;
+        ok = false;
+    }
+    if (!ok && c.merge) unlink(dest.c_str());
     if (ok)
     {
         chmod(to.c_str(), 0777);
@@ -445,7 +486,7 @@ bool copy_at(const std::string &from, const std::string &to, int depth, const Wh
         return false;
     }
     if (switched && c.log) c.log("reading " + from + " as its owner (uid " + std::to_string(owner.uid) + ")");
-    if (mkdir(to.c_str(), 0777) != 0 && !(depth > 0 && errno == EEXIST))
+    if (mkdir(to.c_str(), 0777) != 0 && !((depth > 0 || c.merge) && errno == EEXIST))
     {
         c.bad = to;
         c.err = errno;
@@ -454,11 +495,23 @@ bool copy_at(const std::string &from, const std::string &to, int depth, const Wh
     }
     chmod(to.c_str(), 0777);
     for (const std::string &n : names)
+    {
+        if (c.merge)
+        {
+            /* (2.6) Left out: what the caller says (the port's own files), and a PC's leftovers. */
+            const std::string p = from + "/" + n, rel = p.substr(c.root.size() + 1);
+            if (junk_name(n) || (n.size() > 11 && n.compare(n.size() - 11, 11, ".store-part") == 0) || (c.skip && (*c.skip)(rel)))
+            {
+                if (c.log) c.log("left out " + rel);
+                continue;
+            }
+        }
         if (!copy_at(from + "/" + n, to + "/" + n, depth + 1, here, c))
         {
             back();
             return false;
         }
+    }
     if (!back())
     {
         c.bad = from;
@@ -543,9 +596,47 @@ bool copy_tree(const std::string &from, const std::string &to, std::uint64_t &by
         err = EEXIST;
         return false;
     }
-    CopyCtx c{bytes, files, bad, err, progress, act_as, log, {}};
+    CopyCtx c{bytes, files, bad, err, progress, act_as, log, {}, false, 0, 0, {}, nullptr};
     c.buf.resize(4u << 20);
     return copy_at(from, to, 0, nullptr, c);
+}
+
+bool merge_tree(const std::string &from, const std::string &to, std::uint64_t &bytes, std::size_t &files, std::size_t &skipped,
+                std::string &bad, int &err, const std::function<bool(std::uint64_t)> &progress,
+                const std::function<bool(const std::string &)> &skip, const ActAs &act_as, const std::function<void(const std::string &)> &log)
+{
+    bytes = 0;
+    files = 0;
+    skipped = 0;
+    bad.clear();
+    err = 0;
+    if (from.empty() || from[0] != '/' || to.empty() || to[0] != '/' || to == from || to.rfind(from + "/", 0) == 0 || from.rfind(to + "/", 0) == 0)
+    {
+        bad = to;
+        err = EINVAL;
+        return false;
+    }
+    struct stat st;
+    if (stat(from.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+    {
+        bad = from;
+        err = ENOTDIR;
+        return false;
+    }
+    if (stat(to.c_str(), &st) == 0 && !S_ISDIR(st.st_mode))
+    {
+        bad = to;
+        err = ENOTDIR;
+        return false;
+    }
+    CopyCtx c{bytes, files, bad, err, progress, act_as, log, {}, false, 0, 0, {}, nullptr};
+    c.buf.resize(4u << 20);
+    c.merge = true;
+    c.root = from;
+    if (skip) c.skip = &skip;
+    const bool ok = copy_at(from, to, 0, nullptr, c);
+    skipped = c.skipped;
+    return ok;
 }
 
 bool same_tree(const std::string &from, const std::string &to, std::string &bad, const ActAs &act_as)

@@ -1,4 +1,4 @@
-/* Recomp Store 2.0 - Settings > Link a phone (a QR code, the code, the linked devices),
+/* RecompStore 2.0 - Settings > Link a phone (a QR code, the code, the linked devices),
  * Settings > Sources (custom GitHub repos and lists), the sheet over the store both use, what
  * linked phones send, and the short notes at the top right.
  * SPDX-License-Identifier: GPL-3.0-or-later */
@@ -48,12 +48,12 @@ std::string ago(const std::string &iso)
     const long long t = iso_seconds(iso);
     if (!t) return std::string();
     const long long s = (long long)std::time(nullptr) - t;
-    if (s < 90) return "just now";
-    if (s < 3600) return std::to_string(s / 60) + " minutes ago";
-    if (s < 7200) return "an hour ago";
-    if (s < 86400) return std::to_string(s / 3600) + " hours ago";
-    if (s < 2 * 86400) return "yesterday";
-    return std::to_string(s / 86400) + " days ago";
+    if (s < 90) return tr("just now");
+    if (s < 3600) return plural(s / 60, "1 minute ago", "{n} minutes ago");
+    if (s < 7200) return tr("an hour ago");
+    if (s < 86400) return plural(s / 3600, "1 hour ago", "{n} hours ago");
+    if (s < 2 * 86400) return tr("yesterday");
+    return plural(s / 86400, "1 day ago", "{n} days ago");
 }
 
 /* A six-letter code as the site shows it: K7Q-4X2. */
@@ -62,10 +62,6 @@ std::string spaced_code(const std::string &c)
     return c.size() == 6 ? c.substr(0, 3) + "-" + c.substr(3) : c;
 }
 
-std::string plural(std::size_t n, const char *one, const char *many)
-{
-    return std::to_string(n) + " " + (n == 1 ? one : many);
-}
 } // namespace
 
 /* ---- A QR code ------------------------------------------------------------------------ */
@@ -108,12 +104,12 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
 {
     const LinkInfo li = engine().link_info();
     float y = top + 48;
-    gfx.text_mid(Font::ExtraBold, 38, cx, y + 24, C(kFrost), Align::Left, "Link a phone");
+    gfx.text_mid(Font::ExtraBold, 38, cx, y + 24, C(kFrost), Align::Left, tr("Link a phone"));
     y += 48 + 20;
     y += draw_lines(gfx, Font::Regular, 21, cx, y, 31.5f, C(0xD9E1EC),
                     wrap(gfx, Font::Regular, 21, std::min(cw, 1080.f),
-                         "Link your phone or PC to this PS5, then send it apps to install, sources to add and finished bug "
-                         "reports from recompstore.com, and see what's on it from anywhere.", 3)) + 30;
+                         tr("Link your phone or PC to this PS5, then send it apps to install, sources to add and finished bug "
+                            "reports from recompstore.com, and see what's on it from anywhere."), 3)) + 30;
 
     /* The code: a QR code to scan, and the same code to type. */
     const float qs = 300;
@@ -126,7 +122,7 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
         if (li.code_state == 3)
         {
             draw_lines(gfx, Font::SemiBold, 19, cx + 28, y + qs / 2 - 40, 28, kWarm,
-                       wrap(gfx, Font::SemiBold, 19, qs - 56, li.error.empty() ? "The site couldn't make a code." : li.error, 4));
+                       wrap(gfx, Font::SemiBold, 19, qs - 56, li.error.empty() ? std::string(tr("The site couldn't make a code.")) : li.error, 4));
         }
         else
         {
@@ -138,13 +134,13 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
                 const float lit = std::fmod(time_ * 1.4f - float(i) / 8.f + 8.f, 1.f);
                 gfx.panel(ccx + std::cos(ang) * 18 - 4, ccy + std::sin(ang) * 18 - 4, 8, 8, C(kCyan, 0.25f + 0.75f * lit), 1.f, 4);
             }
-            gfx.text_mid(Font::Regular, 18, ccx, ccy + 54, C(kMuted), Align::Center, "Getting a code\xE2\x80\xA6");
+            gfx.text_mid(Font::Regular, 18, ccx, ccy + 54, C(kMuted), Align::Center, tr("Getting a code\xE2\x80\xA6"));
         }
     }
     {
         const float tx = cx + qs + 48;
         float ty = y + 8;
-        gfx.text_mid(Font::Bold, 16, tx, ty + 10, C(kCyan), Align::Left, "YOUR CODE", 2);
+        gfx.text_mid(Font::Bold, 16, tx, ty + 10, C(kCyan), Align::Left, tr("YOUR CODE"), 2);
         ty += 30;
         gfx.text_mid(Font::ExtraBold, 68, tx, ty + 40, have ? C(kFrost) : C(kFrost, 0.25f), Align::Left,
                      have ? spaced_code(li.code) : std::string("\xE2\x80\x94\xE2\x80\x94\xE2\x80\x94-\xE2\x80\x94\xE2\x80\x94\xE2\x80\x94"), 3);
@@ -152,15 +148,16 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
         if (have)
         {
             const int m = li.expires_in / 60, s = li.expires_in % 60;
-            char t[64];
-            std::snprintf(t, sizeof t, "Good for %d:%02d. A new one comes when it runs out.", m, s);
-            gfx.text_mid(Font::Regular, 18, tx, ty + 12, C(kMuted), Align::Left, t);
+            char t[32];
+            std::snprintf(t, sizeof t, "%d:%02d", m, s);
+            gfx.text_mid(Font::Regular, 18, tx, ty + 12, C(kMuted), Align::Left,
+                         trf("Good for {time}. A new one comes when it runs out.", {{"time", t}}));
         }
         ty += 40;
         ty += draw_lines(gfx, Font::Regular, 20, tx, ty, 30, C(kSoft),
                          wrap(gfx, Font::Regular, 20, cw - qs - 48,
-                              "Scan it with your phone's camera, or go to recompstore.com/link on any browser and type it.", 3)) + 22;
-        const std::string label = li.code_state == 1 ? "Getting a code\xE2\x80\xA6" : "New code";
+                              tr("Scan it with your phone's camera, or go to recompstore.com/link on any browser and type it."), 3)) + 22;
+        const std::string label = li.code_state == 1 ? tr("Getting a code\xE2\x80\xA6") : tr("New code");
         const float bw = gfx.measure(Font::Bold, 20, label) + 56;
         const bool on = in_section_ && link_row_ == 0;
         gfx.panel(tx, ty, bw, 56, on ? C(kFrost) : C(kFrost, 0.1f), 1.f, 18, on ? Color{0, 0, 0, 0} : kRim, on ? 0.f : 1.25f);
@@ -170,7 +167,7 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
     y += qs + 40;
 
     /* The phones and PCs linked to this console. */
-    gfx.text_mid(Font::Bold, 16, cx, y + 10, C(kCyan), Align::Left, "LINKED TO THIS PS5", 2);
+    gfx.text_mid(Font::Bold, 16, cx, y + 10, C(kCyan), Align::Left, tr("LINKED TO THIS PS5"), 2);
     y += 20 + 14;
     const float rh = 66;
     std::size_t shown = 0;
@@ -178,7 +175,7 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
     {
         if (y + rh > bottom - 24)
         {
-            gfx.text_mid(Font::Regular, 18, cx + 8, y + 16, C(kDim), Align::Left, "and " + plural(li.devices.size() - shown, "more", "more"));
+            gfx.text_mid(Font::Regular, 18, cx + 8, y + 16, C(kDim), Align::Left, plural((long long)(li.devices.size() - shown), "and 1 more", "and {n} more"));
             break;
         }
         const LinkDevice &d = li.devices[i];
@@ -187,14 +184,14 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
         if (on) ring(gfx, cx - 12, y + 5, cw + 24, rh - 10, 16, 1.f, true);
         gfx.text_mid(Font::SemiBold, 21, cx + 8, y + rh / 2, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, cw * 0.45f, d.label));
         std::string when;
-        if (!d.since.empty()) when = "Linked " + long_date(d.since.substr(0, 10));
+        if (!d.since.empty()) when = trf("Linked {date}", {{"date", long_date(d.since.substr(0, 10))}});
         const std::string seen = ago(d.seen);
-        if (!seen.empty()) when += (when.empty() ? "Seen " : " \xC2\xB7 seen ") + seen;
+        if (!seen.empty()) when = when.empty() ? trf("Seen {when}", {{"when", seen}}) : when + " \xC2\xB7 " + trf("seen {when}", {{"when", seen}});
         if (on && link_armed_ == d.id)
-            gfx.text_mid(Font::SemiBold, 19, cx + cw - 8, y + rh / 2, kWarm, Align::Right, "Press X again to unlink it");
+            gfx.text_mid(Font::SemiBold, 19, cx + cw - 8, y + rh / 2, kWarm, Align::Right, tr("Press X again to unlink it"));
         else
             gfx.text_mid(Font::Regular, 18, cx + cw - 8, y + rh / 2, on ? C(kSoft) : C(kMuted), Align::Right,
-                         on ? (when.empty() ? std::string("X: Unlink") : when + "  \xC2\xB7  X: Unlink") : when);
+                         on ? (when.empty() ? std::string(tr("X: Unlink")) : when + "  \xC2\xB7  " + tr("X: Unlink")) : when);
         y += rh;
         ++shown;
     }
@@ -202,12 +199,12 @@ void Store::draw_link(Gfx &gfx, float cx, float top, float cw, float bottom)
     {
         gfx.panel(cx, y, cw, 1.25f, kLine, 1.f, 0);
         gfx.text_mid(Font::Regular, 20, cx + 8, y + 32, C(kDim), Align::Left,
-                     li.known || engine().online() ? "Nothing yet." : "Your PS5 isn't online, so this can't be checked.");
+                     li.known || engine().online() ? tr("Nothing yet.") : tr("Your PS5 isn't online, so this can't be checked."));
         y += 64;
     }
     if (y + 40 < bottom - 10)
         gfx.text_mid(Font::Regular, 17, cx, bottom - 34, C(kDim), Align::Left,
-                     "The site made you a code instead? Enter it in Settings > Redeem a code.");
+                     tr("The site made you a code instead? Enter it in Settings > Redeem a code."));
 }
 
 bool Store::update_link(float dt, bool u, bool d)
@@ -240,7 +237,7 @@ bool Store::update_link(float dt, bool u, bool d)
             if (link_armed_ == dv.id)
             {
                 engine().link_unlink(dv.id);
-                toast("Unlinked " + dv.label);
+                toast(trf("Unlinked {name}", {{"name", dv.label}}));
                 link_armed_.clear();
                 link_row_ = std::max(0, link_row_ - 1);
                 play(int(Sfx::Back));
@@ -260,16 +257,16 @@ void Store::draw_sources(Gfx &gfx, float cx, float top, float cw, float bottom)
 {
     const auto list = engine().sources();
     float y = top + 48;
-    gfx.text_mid(Font::ExtraBold, 38, cx, y + 24, C(kFrost), Align::Left, "Sources");
+    gfx.text_mid(Font::ExtraBold, 38, cx, y + 24, C(kFrost), Align::Left, tr("Sources"));
     y += 48 + 20;
     y += draw_lines(gfx, Font::Regular, 21, cx, y, 31.5f, C(0xD9E1EC),
                     wrap(gfx, Font::Regular, 21, std::min(cw, 1080.f),
-                         "Add apps from a GitHub repo, or from a list of repos someone made. Their apps show up in the store "
-                         "with the others, and update the same way.", 3)) + 16;
+                         tr("Add apps from a GitHub repo, or from a list of repos someone made. Their apps show up in the store "
+                            "with the others, and update the same way."), 3)) + 16;
     {
         /* Not checked: said once, plainly. */
         const auto warn = wrap(gfx, Font::Regular, 19, std::min(cw, 1080.f) - 64,
-                               "Recomp Store doesn't check apps from sources you add. Add only sources you trust.", 2);
+                               tr("RecompStore doesn't check apps from sources you add. Add only sources you trust."), 2);
         const float wh = 22 + 28.5f * float(warn.size()) + 22;
         gfx.panel(cx, y, std::min(cw, 1080.f), wh, C(kAmber, 0.10f), 1.f, 18, C(kAmber, 0.4f), 1.25f);
         gfx.panel(cx + 24, y + wh / 2 - 9, 18, 18, C(kAmber), 1.f, 9);
@@ -278,14 +275,14 @@ void Store::draw_sources(Gfx &gfx, float cx, float top, float cw, float bottom)
         y += wh + 26;
     }
     {
-        const std::string label = "Add a source";
+        const std::string label = tr("Add a source");
         const float bw = gfx.measure(Font::Bold, 22, label) + 64;
         const bool on = in_section_ && src_row_ == 0;
         gfx.panel(cx, y, bw, 64, C(kCyan, on ? 1.f : 0.85f), 1.f, 20);
         ring(gfx, cx, y, bw, 64, 20, on ? 1.f : 0.f, true);
         gfx.text_mid(Font::Bold, 22, cx + bw / 2, y + 32, C(kMidnight), Align::Center, label);
         gfx.text_mid(Font::Regular, 18, cx + bw + 24, y + 32, C(kMuted), Align::Left,
-                     fit(gfx, Font::Regular, 18, cw - bw - 24, "Or send one from your phone: recompstore.com, My PS5."));
+                     fit(gfx, Font::Regular, 18, cw - bw - 24, tr("Or send one from your phone: recompstore.com, My PS5.")));
         y += 64 + 18;
     }
     if (!src_note_.empty())
@@ -294,7 +291,7 @@ void Store::draw_sources(Gfx &gfx, float cx, float top, float cw, float bottom)
         y += 26 + 14;
     }
     y += 10;
-    gfx.text_mid(Font::Bold, 16, cx, y + 10, C(kCyan), Align::Left, "YOUR SOURCES", 2);
+    gfx.text_mid(Font::Bold, 16, cx, y + 10, C(kCyan), Align::Left, tr("YOUR SOURCES"), 2);
     y += 20 + 14;
     const float rh = 82;
     /* As many as fit, the focused one always among them. */
@@ -307,7 +304,7 @@ void Store::draw_sources(Gfx &gfx, float cx, float top, float cw, float bottom)
         const bool on = focus == i;
         gfx.panel(cx, y, cw, 1.25f, kLine, 1.f, 0);
         if (on) ring(gfx, cx - 12, y + 5, cw + 24, rh - 10, 16, 1.f, true);
-        const char *kind = s.kind == "list" ? "LIST" : "REPO";
+        const char *kind = s.kind == "list" ? tr("LIST") : tr("REPO");
         const float kw = gfx.measure(Font::Bold, 13, kind, 1.5f) + 20;
         gfx.panel(cx + 8, y + 18, kw, 24, C(s.kind == "list" ? 0x9B8CFF : kCyan, 0.18f), 1.f, 8);
         gfx.text_mid(Font::Bold, 13, cx + 8 + kw / 2, y + 30, C(s.kind == "list" ? 0xC9C0FF : kCyan), Align::Center, kind, 1.5f);
@@ -315,23 +312,23 @@ void Store::draw_sources(Gfx &gfx, float cx, float top, float cw, float bottom)
         gfx.text_mid(Font::SemiBold, 21, cx + 8 + kw + 14, y + 30, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, cw * 0.55f, name));
         std::string line;
         Color lc = C(kMuted);
-        if (s.state == 0 || s.state == 1) line = "Reading it\xE2\x80\xA6";
-        else if (s.state == 4) { line = "Taken down. " + s.error; lc = kWarm; }
+        if (s.state == 0 || s.state == 1) line = tr("Reading it\xE2\x80\xA6");
+        else if (s.state == 4) { line = trf("Taken down. {why}", {{"why", s.error}}); lc = kWarm; }
         else if (s.state == 3) { line = s.error; lc = kWarm; }
         else
         {
-            line = s.apps ? plural(s.apps, "app", "apps") : std::string("No PS5 apps in it");
-            if (!s.problems.empty()) line += " \xC2\xB7 " + plural(s.problems.size(), "repo couldn't be used", "repos couldn't be used");
+            line = s.apps ? plural(s.apps, "1 app", "{n} apps") : std::string(tr("No PS5 apps in it"));
+            if (!s.problems.empty()) line += " \xC2\xB7 " + plural((long long)s.problems.size(), "1 repo couldn't be used", "{n} repos couldn't be used");
         }
         if (s.name != s.value && !s.name.empty()) line = s.value + "  \xC2\xB7  " + line;
         gfx.text_mid(Font::Regular, 18, cx + 8, y + 60, lc, Align::Left, fit(gfx, Font::Regular, 18, cw - 220, line));
-        gfx.text_mid(Font::Regular, 18, cx + cw - 8, y + rh / 2, on ? C(kSoft) : C(kDim), Align::Right, on ? "X: Choices" : "");
+        gfx.text_mid(Font::Regular, 18, cx + cw - 8, y + rh / 2, on ? C(kSoft) : C(kDim), Align::Right, on ? tr("X: Choices") : "");
         y += rh;
     }
     if (list.empty())
     {
         gfx.panel(cx, y, cw, 1.25f, kLine, 1.f, 0);
-        gfx.text_mid(Font::Regular, 20, cx + 8, y + 32, C(kDim), Align::Left, "None yet.");
+        gfx.text_mid(Font::Regular, 20, cx + 8, y + 32, C(kDim), Align::Left, tr("None yet."));
     }
 }
 
@@ -371,8 +368,9 @@ void Store::report_source(const std::string &value, bool from_page)
 std::string Store::source_line(const App &a) const
 {
     const std::string from = a.source_name.empty() ? a.source_value : a.source_name;
-    return "From " + (from.empty() ? std::string("a source you added") : from) +
-           ". Recomp Store doesn't check apps from sources you add: install only what you trust.";
+    if (from.empty())
+        return tr("From a source you added. RecompStore doesn't check apps from sources you add: install only what you trust.");
+    return trf("From {source}. RecompStore doesn't check apps from sources you add: install only what you trust.", {{"source", from}});
 }
 
 /* ---- The keyboard's modes ------------------------------------------------------------------ */
@@ -401,13 +399,18 @@ void Store::kb_finished()
         play(int(Sfx::Back)); /* (2.3.0) Search: the grid already shows what matches */
         return;
     }
+    if (kb_mode_ == 4)
+    {
+        files_name_done(); /* (2.6) Files: a new name, or a new folder */
+        return;
+    }
     if (kb_mode_ == 1)
     {
         if (src_text_.empty()) { play(int(Sfx::Back)); return; }
         std::string why;
         if (engine().add_source(src_text_, why))
         {
-            src_note_ = "Added. Reading it now\xE2\x80\xA6";
+            src_note_ = tr("Added. Reading it now\xE2\x80\xA6");
             src_note_bad_ = false;
             src_text_.clear();
             src_row_ = int(engine().sources().size()); /* the new one, last */
@@ -429,14 +432,14 @@ void Store::kb_finished()
     bool *bad = src_report_page_ ? &notice_bad_ : &src_note_bad_;
     if (why.size() < 5)
     {
-        *note = "Say a few words about what's wrong with it, then send it again.";
+        *note = tr("Say a few words about what's wrong with it, then send it again.");
         *bad = true;
         play(int(Sfx::Error));
         return;
     }
     if (engine().report_source(src_report_value_, why))
     {
-        *note = "Sending your report\xE2\x80\xA6";
+        *note = tr("Sending your report\xE2\x80\xA6");
         *bad = false;
         src_why_.clear();
         play(int(Sfx::Select));
@@ -467,8 +470,8 @@ bool Store::update_sheet(float dt)
         std::string why;
         if (engine().add_source(sheet_value_, why))
         {
-            toast("Added the source your phone sent");
-            src_note_ = "Added " + sheet_value_ + ". Reading it now\xE2\x80\xA6";
+            toast(tr("Added the source your phone sent"));
+            src_note_ = trf("Added {source}. Reading it now\xE2\x80\xA6", {{"source", sheet_value_}});
             src_note_bad_ = false;
             play(int(Sfx::Complete));
         }
@@ -483,7 +486,7 @@ bool Store::update_sheet(float dt)
         /* (2.2.2) Its own tab, after the parts of the store. */
         const bool on = !source_pinned(sheet_value_);
         pin_source(sheet_value_, on);
-        src_note_ = on ? "Pinned as a tab. Customize > Tabs puts it in order." : "Its tab is gone.";
+        src_note_ = on ? tr("Pinned as a tab. Customize > Tabs puts it in order.") : tr("Its tab is gone.");
         src_note_bad_ = false;
         play(int(Sfx::Select));
     }
@@ -493,7 +496,7 @@ bool Store::update_sheet(float dt)
     {
         pin_source(sheet_value_, false); /* (2.2.2) its tab goes with it */
         engine().remove_source(sheet_value_);
-        src_note_ = "Removed " + sheet_value_ + ". Apps you installed from it stay installed.";
+        src_note_ = trf("Removed {source}. Apps you installed from it stay installed.", {{"source", sheet_value_}});
         src_note_bad_ = false;
         src_row_ = std::max(0, src_row_ - 1);
         play(int(Sfx::Back));
@@ -518,17 +521,18 @@ void Store::draw_sheet(Gfx &gfx)
     std::vector<std::string> extra;
     if (sheet_kind_ == 1)
     {
-        title = "Add this source?";
-        body = "Your phone sent it. Recomp Store doesn't check apps from sources you add, so add it only if you trust it.";
+        title = tr("Add this source?");
+        body = tr("Your phone sent it. RecompStore doesn't check apps from sources you add, so add it only if you trust it.");
     }
     else
     {
         title = src.name.empty() ? sheet_value_ : src.name;
-        body = src.state == 2 ? (src.apps ? plural(src.apps, "app", "apps") + " from it are in the store." : std::string("It has no PS5 apps right now."))
+        body = src.state == 2 ? (src.apps ? plural(src.apps, "1 app from it is in the store.", "{n} apps from it are in the store.")
+                                          : std::string(tr("It has no PS5 apps right now.")))
                : src.state == 3 || src.state == 4 ? src.error
-                                                   : std::string("The store is reading it.");
+                                                   : std::string(tr("The store is reading it."));
         for (std::size_t i = 0; i < src.problems.size() && i < 3; ++i) extra.push_back(src.problems[i]);
-        if (src.problems.size() > 3) extra.push_back("and " + std::to_string(src.problems.size() - 3) + " more");
+        if (src.problems.size() > 3) extra.push_back(plural((long long)(src.problems.size() - 3), "and 1 more", "and {n} more"));
     }
     const auto lines = wrap(gfx, Font::Regular, 20, iw, body, 4);
     const float bh = pad + 40 + 16 + 30 + 18 + 30 * float(lines.size()) + (extra.empty() ? 0.f : 14 + 26 * float(extra.size())) + 34 + 64 + pad;
@@ -550,9 +554,9 @@ void Store::draw_sheet(Gfx &gfx)
         }
     }
     y += 34;
-    std::vector<std::string> labels = sheet_kind_ == 1 ? std::vector<std::string>{"Add it", "Not now"}
-                                                       : std::vector<std::string>{source_pinned(sheet_value_) ? "Unpin tab" : "Pin as a tab",
-                                                                                  "Report it", "Remove", "Close"};
+    std::vector<std::string> labels = sheet_kind_ == 1 ? std::vector<std::string>{tr("Add it"), tr("Not now")}
+                                                       : std::vector<std::string>{source_pinned(sheet_value_) ? tr("Unpin tab") : tr("Pin as a tab"),
+                                                                                  tr("Report it"), tr("Remove"), tr("Close")};
     const float gap = 16, w = (iw - gap * float(labels.size() - 1)) / float(labels.size());
     for (std::size_t i = 0; i < labels.size(); ++i)
     {
@@ -609,7 +613,7 @@ void Store::take_link_actions()
     }
     else if (a.kind == "report")
     {
-        toast("Your report " + spaced_code(a.report) + " is finished. Thanks.");
+        toast(trf("Your report {code} is finished. Thanks.", {{"code", spaced_code(a.report)}}));
         play(int(Sfx::Complete));
     }
     else if (a.kind == "install")
@@ -621,7 +625,7 @@ void Store::take_link_actions()
                 if (x.custom && (x.title_id == a.app || own_id(x.id) == a.app)) app = &x;
         if (!app || app->soon)
         {
-            toast("Your phone sent an app this store doesn't have");
+            toast(tr("Your phone sent an app this store doesn't have"));
             engine().link_result(a.id, a.kind, a.app, "failed", "This store doesn't have that app.");
             play(int(Sfx::Error));
             return;
@@ -633,8 +637,9 @@ void Store::take_link_actions()
         {
             /* (2.1) Kept at an older version the player picked: updated only from its page. */
             const std::string kept = kept_at(*app);
-            toast(!kept.empty() && newer_out(*app) ? app->name + " is kept at " + kept.substr(version_start(kept)) + ". Update it from its page."
-                                                   : app->name + " is already installed");
+            toast(!kept.empty() && newer_out(*app)
+                      ? trf("{name} is kept at {version}. Update it from its page.", {{"name", app->name}, {"version", kept.substr(version_start(kept))}})
+                      : trf("{name} is already installed", {{"name", app->name}}));
             engine().link_result(a.id, a.kind, a.app, "done", app->name + " is already installed.");
             return;
         }
@@ -646,7 +651,8 @@ void Store::take_link_actions()
         engine().link_result(a.id, a.kind, a.app, "done", update ? "Updating on your PS5." : "Installing on your PS5.");
         ++queue_total_;
         queue_fresh_ = true;
-        toast((update ? "Updating " : "Installing ") + app->name + ", sent from your phone");
+        toast(update ? trf("Updating {name}, sent from your phone", {{"name", app->name}})
+                     : trf("Installing {name}, sent from your phone", {{"name", app->name}}));
         play(int(Sfx::Install));
         tick_queue();
     }
@@ -658,7 +664,7 @@ void Store::draw_toast(Gfx &gfx)
     if (toast_.empty() || toast_t_ > 3.2f) return;
     const float in = clamp01(toast_t_ / 0.2f), out = clamp01((3.2f - toast_t_) / 0.4f), a = std::min(in, out);
     const std::string t = fit(gfx, Font::SemiBold, 18, 560, toast_);
-    const float w = gfx.measure(Font::SemiBold, 18, t) + 26 + 16 + 24, h = 44, x = 1920 - 96 - w;
+    const float w = gfx.measure(Font::SemiBold, 18, t) + 26 + 16 + 24, h = 44, x = 1920 - 144 - w; /* (2.7) the grid's edge */
     const float cy = 76 + (downloads_shown() ? 56.f : 0.f) + (refresh_shown_ ? 56.f : 0.f) - (1 - in) * 8; /* (2.2.2) under Downloads */
     glass(gfx, x, cy - h / 2, w, h, h / 2, Color{kGlass.r, kGlass.g, kGlass.b, kGlass.a * a}, a > 0.5f);
     gfx.panel(x + 20, cy - 5, 10, 10, C(kCyan, a), 1.f, 5);

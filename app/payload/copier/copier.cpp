@@ -1,4 +1,4 @@
-/* Recomp Store copier - sets a game up from the player's own disc image.
+/* RecompStore copier - sets a game up from the player's own disc image.
  *
  * A payload: the store sends it to the console's payload loader on port 9021
  * (etaHEN or elfldr), so it runs as its own process. The PS5 lets an app like
@@ -13,7 +13,8 @@
  *     token=  phase=copying|done|failed  done=  total=  error=  seconds=
  * kind=delete (path0=, path1=, ...) deletes a game's folder and the game files set up
  * for it instead; kind=copy copies one file (a disc image the game reads as it is) into
- * the target folder; (2.2) kind=tree copies an app's whole folder (image=) to a new folder
+ * the target folder; (2.6) kind=folder copies a folder of the player's own (image=) into a
+ * game's folder, leaving what's there already; (2.2) kind=tree copies an app's whole folder (image=) to a new folder
  * in another homebrew folder (target=), for the App manager's Move; (2.3.0) kind=backup makes a
  * game's save backup (target= the zip, manifest=, save<i>=, as<i>=, dir<i>=, usb= a copy's folder)
  * and kind=restore puts one back (image= the zip, target= the game's folder, the same save lines).
@@ -136,6 +137,7 @@ struct Status
     double last_write = 0;
     int changed = 0;          /* unzip: some old file had already been replaced */
     unsigned long long files = 0;
+    unsigned long long skipped = 0; /* (2.6) folder: files the game's folder had already, left as they were */
 };
 Status g_status;
 
@@ -147,9 +149,9 @@ void write_status(bool force = false)
         return;
     g_status.last_write = t;
     char text[2048];
-    std::snprintf(text, sizeof text, "token=%s\nphase=%s\ndone=%llu\ntotal=%llu\nseconds=%.1f\nchanged=%d\nfiles=%llu\nerror=%s\n",
+    std::snprintf(text, sizeof text, "token=%s\nphase=%s\ndone=%llu\ntotal=%llu\nseconds=%.1f\nchanged=%d\nfiles=%llu\nskipped=%llu\nerror=%s\n",
                   g_status.token.c_str(), g_status.phase.c_str(), g_status.done, g_status.total, g_status.seconds,
-                  g_status.changed, g_status.files, g_status.error.c_str());
+                  g_status.changed, g_status.files, g_status.skipped, g_status.error.c_str());
     const std::string tmp = kJobDir + "/status.tmp", fin = kJobDir + "/status.txt";
     if (std::FILE *f = std::fopen(tmp.c_str(), "wb"))
     {
@@ -319,6 +321,18 @@ int unzip_job(const std::string &zip_path, const std::string &root, const std::s
     g_status.phase = "done";
     write_status(true);
     log_line("install done: %zu files in %.1f s", files, now_s() - t0);
+    {
+        /* (2.6.1) The folder as the copier sees it, beside the store's own view in its log: a
+         * different device or inode there means the store's sandbox sees another folder. */
+        const std::string parent = root.substr(0, root.find_last_of('/'));
+        for (const std::string &p : {parent, root})
+        {
+            struct stat st;
+            if (stat(p.c_str(), &st) == 0)
+                log_line("install: %s as the copier sees it: mode %o uid %u dev %llu ino %llu", p.c_str(), unsigned(st.st_mode & 07777),
+                         unsigned(st.st_uid), (unsigned long long)st.st_dev, (unsigned long long)st.st_ino);
+        }
+    }
     unlink((kJobDir + "/running").c_str());
     return 0;
 }
@@ -593,7 +607,7 @@ int delete_job(const std::string &job)
 
 
 /* (2.2) A folder directly inside a homebrew folder the store knows (the console's, the M.2
- * SSD's, extended storage's, a USB drive's), never Recomp Store's own: what kind "tree" copies
+ * SSD's, extended storage's, a USB drive's), never RecompStore's own: what kind "tree" copies
  * from and to. */
 bool homebrew_child(const std::string &p)
 {
@@ -675,6 +689,65 @@ int tree_job(const std::string &from, const std::string &to)
     g_status.phase = "done";
     write_status(true);
     log_line("move: copied %zu files, %llu MB in %.1f s, all checked", files, (unsigned long long)(bytes >> 20), now_s() - t0);
+    unlink((kJobDir + "/running").c_str());
+    return 0;
+}
+
+/* kind "folder" (2.6): a folder of the player's own (image=, a game's data folder from a PC,
+ * on a drive or the console) copied with everything in it into a game's folder (target=), which
+ * may have files already: those stay as they are (the port's own settings), so a stopped copy
+ * carries on when it's set up again. Never the port's own eboot.bin, sce_sys or sce_module. */
+int folder_job(const std::string &from, const std::string &to)
+{
+#ifdef RECOMP_TEST_ROOT
+    const bool where = from.rfind(RECOMP_TEST_ROOT, 0) == 0;
+#else
+    const bool where = from.rfind("/data/", 0) == 0 || from.rfind("/mnt/", 0) == 0;
+#endif
+    if (!where || from.find("/../") != std::string::npos || from.find("/./") != std::string::npos || from.find("//") != std::string::npos)
+        return fail("Your folder isn't somewhere the copier reads from.");
+    if (from == to || to.rfind(from + "/", 0) == 0 || from.rfind(to + "/", 0) == 0)
+        return fail("Your folder and the game's folder are the same place.");
+    log_line("folder started (pid %d): %s -> %s", int(getpid()), from.c_str(), to.c_str());
+    const double t0 = now_s();
+    std::uint64_t total = 0;
+    std::size_t nfiles = 0;
+    recomp::fs::tree_size(from, total, nfiles, act_as);
+    g_status.phase = "copying";
+    g_status.total = total;
+    write_status(true);
+    std::uint64_t bytes = 0;
+    std::size_t files = 0, skipped = 0;
+    std::string bad;
+    int err = 0;
+    double last_log = t0;
+    const bool ok = recomp::fs::merge_tree(
+        from, to, bytes, files, skipped, bad, err,
+        [&](std::uint64_t so_far) {
+            g_status.done = so_far;
+            g_status.seconds = now_s() - t0;
+            write_status();
+            if (now_s() - last_log > 5)
+            {
+                last_log = now_s();
+                log_line("%llu MB of %llu MB in %.0f s", (unsigned long long)(so_far >> 20), (unsigned long long)(total >> 20), now_s() - t0);
+            }
+            return !cancelled();
+        },
+        [](const std::string &rel) { return protected_name(rel); }, act_as, [](const std::string &line) { log_line("%s", line.c_str()); });
+    if (!ok)
+    {
+        const char *why = err == ENOSPC ? "the drive is full" : err == ECANCELED ? "stopped" : err == EACCES || err == EPERM ? "the console refused" : "error";
+        return fail(bad + " couldn't be copied (" + why + ", error " + std::to_string(err) + "). Set it up again to carry on.");
+    }
+    sync();
+    g_status.files = files;
+    g_status.skipped = skipped;
+    g_status.done = total;
+    g_status.seconds = now_s() - t0;
+    g_status.phase = "done";
+    write_status(true);
+    log_line("folder: copied %zu files (%llu MB), %zu there already, in %.1f s", files, (unsigned long long)(bytes >> 20), skipped, now_s() - t0);
     unlink((kJobDir + "/running").c_str());
     return 0;
 }
@@ -858,6 +931,8 @@ int main()
         return copy_job(image, target);
     if (kind == "tree")
         return tree_job(image, target);
+    if (kind == "folder")
+        return folder_job(image, target); /* (2.6) */
     if (kind == "backup")
         return backup_job(target, job); /* (2.3.0) */
     if (kind == "restore")

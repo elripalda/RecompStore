@@ -1,13 +1,14 @@
-/* Recomp Store installer - puts Recomp Store on a PS5, or updates it.
+/* RecompStore installer - puts RecompStore on a PS5, or updates it.
  *
  * A payload: send RecompStore-Installer.elf to the console's payload loader on
- * port 9021 (etaHEN, elfldr, or any other). It takes the newest Recomp Store
+ * port 9021 (etaHEN, elfldr, or any other). It takes the newest RecompStore
  * release from GitHub (elripalda/RecompStore, the PPSA92000.zip on it) when the
  * console lets a payload use HTTPS, and otherwise the copy of the store built
  * into it (RS_EMBEDDED). It checks it (GitHub's SHA-256, then every file's
  * CRC-32 as it is unpacked and read back), and unpacks it into the store's folder:
- * wherever a folder under /data/homebrew already holds PPSA92000, else
- * /data/homebrew/PPSA92000. Then it asks ShadowMountPlus (its API on
+ * every folder in a homebrew folder (the console's, an M.2 drive's or a USB drive's)
+ * that already holds PPSA92000, else /data/homebrew/PPSA92000. Then it asks
+ * ShadowMountPlus (its API on
  * 127.0.0.1:10101) to look for new games, so the store shows up on the home
  * screen. A toast says how it went.
  *
@@ -61,7 +62,7 @@
 #ifdef RS_EMBEDDED_VERSION
 #define INSTALLER_VERSION RS_EMBEDDED_VERSION
 #else
-#define INSTALLER_VERSION "2.5.1"
+#define INSTALLER_VERSION "2.6.0"
 #endif
 
 #ifdef RECOMP_DESKTOP_TEST
@@ -221,30 +222,52 @@ void toast(const std::string &text)
     log_line("toast: %s", text.c_str());
 }
 
-/* Where the store already is: a folder under the homebrew folder whose param.json
- * says PPSA92000; else a new one named after it. */
-std::string store_folder()
+/* (2.7.1) The homebrew folders the store can be in: the console's, the extended storage
+ * drives' and the USB drives'. */
+std::vector<std::string> homebrew_roots()
 {
-    if (DIR *d = opendir(HOMEBREW_DIR))
+    std::vector<std::string> r{HOMEBREW_DIR, "/mnt/ext0/homebrew", "/mnt/ext1/homebrew"};
+    for (int i = 0; i < 8; ++i) r.push_back("/mnt/usb" + std::to_string(i) + "/homebrew");
+    return r;
+}
+
+/* Where the store already is: every folder in a homebrew folder whose param.json says
+ * PPSA92000, on any drive (people keep it on their M.2 or a USB drive too); else a new one
+ * in the console's homebrew folder. All of them get the update, so the copy the home
+ * screen opens is always the new one. */
+std::vector<std::string> store_folders()
+{
+    std::vector<std::string> found;
+    for (const std::string &root : homebrew_roots())
     {
-        std::string found;
+        DIR *d = opendir(root.c_str());
+        if (!d) continue;
         while (dirent *e = readdir(d))
         {
             if (e->d_name[0] == '.') continue;
-            const std::string dir = std::string(HOMEBREW_DIR) + "/" + e->d_name;
+            const std::string dir = root + "/" + e->d_name;
+            struct stat st;
+            if (stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) continue;
             std::string text;
             recomp::Json pj;
             if (read_file(dir + "/sce_sys/param.json", text) && recomp::Json::parse(text, pj) && pj["titleId"].str() == STORE_TITLE)
-            {
-                found = dir;
-                if (std::string(e->d_name) == STORE_TITLE) break; /* its own name wins */
-            }
+                found.push_back(dir);
         }
         closedir(d);
-        if (!found.empty()) return found;
     }
-    return std::string(HOMEBREW_DIR) + "/" STORE_TITLE;
+    if (found.empty()) found.push_back(std::string(HOMEBREW_DIR) + "/" STORE_TITLE);
+    return found;
 }
+
+#ifdef RS_EMBEDDED
+/* A copy's version (param.json's contentVersion, fixed-width, so it compares as text). */
+std::string content_version(const std::string &dir)
+{
+    std::string text;
+    recomp::Json pj;
+    return read_file(dir + "/sce_sys/param.json", text) && recomp::Json::parse(text, pj) ? pj["contentVersion"].str() : std::string();
+}
+#endif
 
 /* ShadowMountPlus 1.7's API (HTTP on 127.0.0.1:10101): one JSON object POSTed, its answer's JSON
  * object back. true when something answered. */
@@ -328,20 +351,20 @@ bool store_on_home()
  * really is on the home screen, up to three minutes, saying why when it isn't. */
 void wait_for_home(const std::string &version)
 {
-    const std::string v = version.empty() ? "" : version; /* "Recomp Store 2.2.3 is installed", or no number */
+    const std::string v = version.empty() ? "" : version; /* "RecompStore 2.2.3 is installed", or no number */
     bool deferred = false;
     if (!smp_rescan(true, &deferred))
     {
-        toast("Recomp Store " + (v.empty() ? "" : v + " ") + "is installed. Start ShadowMountPlus to add it to your home screen.");
+        toast("RecompStore " + (v.empty() ? "" : v + " ") + "is installed. Start ShadowMountPlus to add it to your home screen.");
         return;
     }
     if (store_on_home())
     {
         log_line("the store is on the home screen");
-        toast("Recomp Store " + (v.empty() ? "" : v + " ") + "is installed and on your home screen.");
+        toast("RecompStore " + (v.empty() ? "" : v + " ") + "is installed and on your home screen.");
         return;
     }
-    const std::string who = "Recomp Store " + (v.empty() ? "" : v + " ");
+    const std::string who = "RecompStore " + (v.empty() ? "" : v + " ");
     toast(deferred ? who + "is installed. Close the app that's still open (Options > Close Application) and it appears on your home screen."
                    : who + "is installed. Adding it to your home screen...");
     bool told_open = deferred;
@@ -351,7 +374,7 @@ void wait_for_home(const std::string &version)
         if (store_on_home())
         {
             log_line("the store is on the home screen after %d s", t + 3);
-            toast("Recomp Store is on your home screen.");
+            toast("RecompStore is on your home screen.");
             return;
         }
         if ((t + 3) % 15 == 0)
@@ -361,12 +384,12 @@ void wait_for_home(const std::string &version)
             if (d && !told_open)
             {
                 told_open = true;
-                toast("Close the app that's still open (Options > Close Application). Recomp Store appears on your home screen right after.");
+                toast("Close the app that's still open (Options > Close Application). RecompStore appears on your home screen right after.");
             }
         }
     }
     log_line("the store still isn't on the home screen after 3 minutes");
-    toast("Recomp Store is installed but didn't reach your home screen. Restart the PS5, load ShadowMountPlus, and it shows up.");
+    toast("RecompStore is installed but didn't reach your home screen. Restart the PS5, load ShadowMountPlus, and it shows up.");
 }
 
 int open_store()
@@ -409,7 +432,7 @@ struct Release
     std::uint64_t size = 0;
 };
 
-/* (2.1) A store zip signed on the owner's PC (Recomp Store Signer, rs_sig.h), with one of the
+/* (2.1) A store zip signed on the owner's PC (RecompStore Signer, rs_sig.h), with one of the
  * keys built into this installer. */
 bool signed_store(const std::string &sigtext, const std::string &sha_hex)
 {
@@ -471,7 +494,7 @@ bool newest_release(porpoise::http::Session &http, Release &out, std::string &wh
     if (have) out = have_stable ? stable : pre;
     if (!have || !own_release_url(out.url) || !own_release_url(out.sig_url))
     {
-        why = "There's no Recomp Store release on GitHub yet.";
+        why = "There's no RecompStore release on GitHub yet.";
         return false;
     }
     return true;
@@ -519,7 +542,7 @@ bool download(porpoise::http::Session &http, const Release &rel, const std::stri
         {
             std::remove(part.c_str());
             log_line("signature %s: HTTP %d, doesn't check out", rel.sig_url.c_str(), st);
-            why = "GitHub's newest Recomp Store isn't signed by its developer, so nothing was installed.";
+            why = "GitHub's newest RecompStore isn't signed by its developer, so nothing was installed.";
             return false;
         }
     }
@@ -583,7 +606,7 @@ int main()
     make_dirs(kDir + "/logs");
     make_dirs(kJobDir);
     make_dirs(kDir + "/downloads");
-    log_line("Recomp Store installer %s started", INSTALLER_VERSION);
+    log_line("RecompStore installer %s started", INSTALLER_VERSION);
 
     /* One installer at a time (a lock older than 15 minutes is from one that died). */
     const std::string lock = kJobDir + "/installer.lock";
@@ -649,13 +672,13 @@ int main()
             /* Never over a store that's still open. */
             log_line("the store is still open after 10 s; not updating");
             write_file(kJobDir + "/status.txt", "token=" + token + "\nphase=failed\nerror=The store didn't close.\n");
-            toast("Recomp Store didn't close, so it wasn't updated. Try again from Latest Updates.");
+            toast("RecompStore didn't close, so it wasn't updated. Try again from Latest Updates.");
             sleep(3);
             finish(2);
         }
         usleep(300 * 1000);
     }
-    toast(updating ? "Recomp Store: updating\xE2\x80\xA6" : "Recomp Store: installing\xE2\x80\xA6");
+    toast(updating ? "RecompStore: updating\xE2\x80\xA6" : "RecompStore: installing\xE2\x80\xA6");
 
     std::string why, installed, newer;
     bool ok = false, own_copy = false;
@@ -709,11 +732,15 @@ int main()
          * fixed-width, so it compares as text). */
         if (!have)
         {
-            std::string text, cv;
-            recomp::Json pj;
-            if (read_file(store_folder() + "/sce_sys/param.json", text) && recomp::Json::parse(text, pj))
-                cv = pj["contentVersion"].str();
-            if (!cv.empty() && cv > RS_EMBEDDED_CONTENT)
+            /* Only when every copy on the console is newer than the one built in. */
+            std::string cv;
+            for (const std::string &dir : store_folders())
+            {
+                const std::string c = content_version(dir);
+                if (c.empty() || c <= RS_EMBEDDED_CONTENT) { cv.clear(); break; }
+                if (cv.empty() || c < cv) cv = c;
+            }
+            if (!cv.empty())
             {
                 newer = cv;
                 log_line("the store on the console (%s) is newer than this installer's copy (%s); nothing changed", cv.c_str(),
@@ -739,28 +766,50 @@ int main()
 #endif
         if (have)
         {
-            const std::string root = store_folder();
-            log_line("installing %s into %s", tag.c_str(), root.c_str());
-            std::string error;
-            bool changed = false;
-            std::size_t files = 0;
-            int last_tenth = -1;
-            ok = recomp::zip::unpack(
-                zip, root,
-                [&](const char *step, std::uint64_t d, std::uint64_t n) {
-                    const int tenth = n ? int(d * 10 / n) : 0;
-                    if (tenth != last_tenth) { last_tenth = tenth; log_line("%s %d%%", step, tenth * 10); }
-                },
-                [](const std::string &l) { log_line("%s", l.c_str()); }, nullptr, error, changed, files);
+            const std::vector<std::string> roots = store_folders();
+            if (roots.size() > 1) log_line("RecompStore is in %zu folders; updating each", roots.size());
+            std::size_t good = 0;
+            for (const std::string &root : roots)
+            {
+#ifdef RS_EMBEDDED
+                /* The copy built in never goes over a newer one. */
+                const std::string c = content_version(root);
+                if (own_copy && !c.empty() && c > RS_EMBEDDED_CONTENT)
+                {
+                    log_line("%s already has a newer store (%s); left as it is", root.c_str(), c.c_str());
+                    continue;
+                }
+#endif
+                log_line("installing %s into %s", tag.c_str(), root.c_str());
+                std::string error;
+                bool changed = false;
+                std::size_t files = 0;
+                int last_tenth = -1;
+                const bool one = recomp::zip::unpack(
+                    zip, root,
+                    [&](const char *step, std::uint64_t d, std::uint64_t n) {
+                        const int tenth = n ? int(d * 10 / n) : 0;
+                        if (tenth != last_tenth) { last_tenth = tenth; log_line("%s %d%%", step, tenth * 10); }
+                    },
+                    [](const std::string &l) { log_line("%s", l.c_str()); }, nullptr, error, changed, files);
+                if (one)
+                {
+                    ++good;
+                    log_line("installed RecompStore %s: %zu files in %s", tag.c_str(), files, root.c_str());
+                }
+                else
+                {
+                    if (why.empty()) why = error.empty() ? "Unpacking the store failed." : error;
+                    log_line("unpacking into %s failed (%s): %s", root.c_str(), changed ? "some files were replaced" : "nothing was changed",
+                             error.empty() ? "unknown" : error.c_str());
+                }
+            }
+            ok = good > 0;
             if (ok)
             {
                 installed = tag;
-                log_line("installed Recomp Store %s: %zu files in %s", tag.c_str(), files, root.c_str());
-            }
-            else
-            {
-                why = error.empty() ? "Unpacking the store failed." : error;
-                log_line("unpacking failed (%s): %s", changed ? "some files were replaced" : "nothing was changed", why.c_str());
+                if (good < roots.size()) log_line("%zu of %zu copies updated", good, roots.size());
+                why.clear();
             }
             std::remove(zip.c_str()); /* the download, or this installer's copy of it */
             (void)from_store;
@@ -784,7 +833,7 @@ int main()
         if (updating)
         {
             smp_rescan(false);
-            toast("Recomp Store updated to " + v + ".");
+            toast("RecompStore updated to " + v + ".");
         }
         else
             wait_for_home(v);
@@ -794,14 +843,14 @@ int main()
         /* (2.2.3 hotfix) Nothing to install, but it may be missing from the home screen. */
         log_line("nothing installed; making sure the store %s is on the home screen", newer.c_str());
         if (store_on_home())
-            toast("Recomp Store is already installed, and it's newer than this installer. Update it from Latest Updates.");
+            toast("RecompStore is already installed, and it's newer than this installer. Update it from Latest Updates.");
         else
             wait_for_home("");
     }
     else
     {
         log_line("failed: %s", why.c_str());
-        toast("Recomp Store couldn't be " + std::string(updating ? "updated" : "installed") + ". " + why);
+        toast("RecompStore couldn't be " + std::string(updating ? "updated" : "installed") + ". " + why);
     }
     if (updating)
     {
