@@ -1,0 +1,5986 @@
+[
+ {
+  "en": "This .7z is packed in a way the store can't unpack. Ask its developer for a .zip.",
+  "where": "src/store_7z.cpp:96"
+ },
+ {
+  "en": "This .7z has a password, so the store can't unpack it. Ask its developer for a .zip.",
+  "where": "src/store_7z.cpp:97"
+ },
+ {
+  "en": "Your PS5 doesn't have the memory free to unpack this .7z.",
+  "where": "src/store_7z.cpp:525"
+ },
+ {
+  "en": "The download couldn't be read. Try again.",
+  "where": "src/store_7z.cpp:526"
+ },
+ {
+  "en": "The download couldn't be opened.",
+  "where": "src/store_7z.cpp:651"
+ },
+ {
+  "en": "The download isn't a .7z the store can read.",
+  "where": "src/store_7z.cpp:658"
+ },
+ {
+  "en": "The .7z has a file with an unsafe name, so it wasn't installed.",
+  "where": "src/store_7z.cpp:682"
+ },
+ {
+  "en": "Unpacking {file} failed its check. Nothing was changed.",
+  "where": "src/store_7z.cpp:724"
+ },
+ {
+  "en": "Writing {file} failed. Nothing was changed.",
+  "where": "src/store_7z.cpp:731"
+ },
+ {
+  "en": "Installing",
+  "where": "src/store_7z.cpp:802"
+ },
+ {
+  "en": "Stopped. Nothing was changed.",
+  "where": "src/store_7z.cpp:878"
+ },
+ {
+  "en": "Unpacking the .7z failed its check. Nothing was changed.",
+  "where": "src/store_7z.cpp:886"
+ },
+ {
+  "en": "Favorites",
+  "where": "src/store_app.cpp:302"
+ },
+ {
+  "en": "Latest games",
+  "where": "src/store_app.cpp:307"
+ },
+ {
+  "en": "Coming soon",
+  "where": "src/store_app.cpp:308"
+ },
+ {
+  "en": "From your sources",
+  "where": "src/store_app.cpp:386"
+ },
+ {
+  "en": "Needs RecompStore {version}",
+  "where": "src/store_app.cpp:427"
+ },
+ {
+  "en": "Not installed",
+  "where": "src/store_app.cpp:429"
+ },
+ {
+  "en": "On your PS5 · not managed yet",
+  "where": "src/store_app.cpp:432"
+ },
+ {
+  "en": "Kept at {version}",
+  "where": "src/store_app.cpp:439"
+ },
+ {
+  "en": "Update {version} ready",
+  "where": "src/store_app.cpp:442"
+ },
+ {
+  "en": "Installed",
+  "where": "src/store_app.cpp:444"
+ },
+ {
+  "en": "Coming Soon",
+  "where": "src/store_app.cpp:452"
+ },
+ {
+  "en": "Update ready",
+  "where": "src/store_app.cpp:456"
+ },
+ {
+  "en": "Game",
+  "where": "src/store_app.cpp:460"
+ },
+ {
+  "en": "Emulator",
+  "where": "src/store_app.cpp:460"
+ },
+ {
+  "en": "App",
+  "where": "src/store_app.cpp:460"
+ },
+ {
+  "en": "Tool",
+  "where": "src/store_app.cpp:460"
+ },
+ {
+  "en": "{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+  "where": "src/store_app.cpp:714"
+ },
+ {
+  "en": "RecompStore now looks after {name}. Version {version} is on your PS5; {newest} is ready to install.",
+  "where": "src/store_app.cpp:732"
+ },
+ {
+  "en": "RecompStore now looks after {name}. Its updates will show up here.",
+  "where": "src/store_app.cpp:734"
+ },
+ {
+  "en": "Couldn't take over {name}. Its folder may have moved.",
+  "where": "src/store_app.cpp:740"
+ },
+ {
+  "en": "RecompStore can't write to /data. Start etaHEN, then open the store again.",
+  "where": "src/store_app.cpp:750"
+ },
+ {
+  "en": "Set up the game files below first.",
+  "where": "src/store_app.cpp:767"
+ },
+ {
+  "en": "Wait for {name} to finish first.",
+  "where": "src/store_app.cpp:776"
+ },
+ {
+  "en": "Wait for the current job to finish first.",
+  "where": "src/store_app.cpp:776"
+ },
+ {
+  "en": "Opening an app closes the store.",
+  "where": "src/store_app.cpp:777"
+ },
+ {
+  "en": "Couldn't open {name}.",
+  "where": "src/store_app.cpp:785"
+ },
+ {
+  "en": "Opening {name}…",
+  "where": "src/store_app.cpp:795"
+ },
+ {
+  "en": "Wait for the current install or setup to finish first.",
+  "where": "src/store_app.cpp:806"
+ },
+ {
+  "en": "Use this folder",
+  "where": "src/store_app.cpp:936"
+ },
+ {
+  "en": "Back to {name}",
+  "where": "src/store_app.cpp:968"
+ },
+ {
+  "en": "Upload from your phone",
+  "where": "src/store_app.cpp:976"
+ },
+ {
+  "en": "ShadowMountPlus set. When it isn't running, the store starts it as it closes to open a game or refresh your home screen.",
+  "where": "src/store_app.cpp:1080"
+ },
+ {
+  "en": "The launcher didn't start, so nothing happened. Check that your payload loader (etaHEN or elfldr) is running, then try again.",
+  "where": "src/store_app.cpp:1273"
+ },
+ {
+  "en": "The launcher didn't start, so the game wasn't opened. Check that your payload loader (etaHEN or elfldr) is running, then try again.",
+  "where": "src/store_app.cpp:1276"
+ },
+ {
+  "en": "The installer didn't start, so nothing changed. Check that your payload loader is running, then try again.",
+  "where": "src/store_app.cpp:1303"
+ },
+ {
+  "en": "Getting the newest version, {version}, for you. The store closes, updates itself and opens again.",
+  "where": "src/store_app.cpp:1330"
+ },
+ {
+  "en": "{name} didn't open ({code}), and ShadowMountPlus didn't add it to your home screen in time. Press Refresh home screen, then try again.",
+  "where": "src/store_app.cpp:1360"
+ },
+ {
+  "en": "{name} didn't open ({code}), and ShadowMountPlus didn't add it to your home screen in time. Press Open to try again, or close the store and look for its tile.",
+  "where": "src/store_app.cpp:1377"
+ },
+ {
+  "en": "{name} didn't open ({code}), and ShadowMountPlus wasn't running to add it to your home screen in time. Press Open to try again, or close the store and look for its tile.",
+  "where": "src/store_app.cpp:1380"
+ },
+ {
+  "en": "{name} didn't open ({code}).",
+  "where": "src/store_app.cpp:1383"
+ },
+ {
+  "en": "ShadowMountPlus isn't running, and no file is chosen to start it.",
+  "where": "src/store_app.cpp:1384"
+ },
+ {
+  "en": "ShadowMountPlus isn't running. Choose its file in Settings > General, and the store starts it when you press Open.",
+  "where": "src/store_app.cpp:1385"
+ },
+ {
+  "en": "Downloaded. The store closes, updates itself and opens again.",
+  "where": "src/store_app.cpp:1431"
+ },
+ {
+  "en": "Closing the store for a moment while it starts…",
+  "where": "src/store_app.cpp:1456"
+ },
+ {
+  "en": "Installed {version}",
+  "where": "src/store_app.cpp:1476"
+ },
+ {
+  "en": "Game files are ready.",
+  "where": "src/store_app.cpp:1477"
+ },
+ {
+  "en": "Installed.",
+  "where": "src/store_app.cpp:1477"
+ },
+ {
+  "en": "Deleted. Its folder and everything in it are gone, and ShadowMountPlus took it off your home screen.",
+  "where": "src/store_app.cpp:1481"
+ },
+ {
+  "en": "Deleted. Its folder and everything in it are gone. Its tile comes off your home screen once the store closes.",
+  "where": "src/store_app.cpp:1482"
+ },
+ {
+  "en": "Deleted. Its folder and everything in it are gone. If its tile is still on your home screen, delete it there.",
+  "where": "src/store_app.cpp:1483"
+ },
+ {
+  "en": "There's one more step before it plays: see Not plug and play.",
+  "where": "src/store_app.cpp:1486"
+ },
+ {
+  "en": "Press Open: the store closes, ShadowMountPlus puts it on your home screen, and it opens.",
+  "where": "src/store_app.cpp:1490"
+ },
+ {
+  "en": "Start ShadowMountPlus to see it on your home screen, or choose its file in Settings > General and the store starts it.",
+  "where": "src/store_app.cpp:1492"
+ },
+ {
+  "en": "Needs your answer: another app has its title ID",
+  "where": "src/store_app.cpp:1521"
+ },
+ {
+  "en": "Needs your answer: where it downloads from changed",
+  "where": "src/store_app.cpp:1521"
+ },
+ {
+  "en": "{name} needs your answer. Options shows it.",
+  "where": "src/store_app.cpp:1524"
+ },
+ {
+  "en": "Cancelled {name}",
+  "where": "src/store_app.cpp:1578"
+ },
+ {
+  "en": "Cancelled",
+  "where": "src/store_app.cpp:1579"
+ },
+ {
+  "en": "Linked {device}",
+  "where": "src/store_app.cpp:1652"
+ },
+ {
+  "en": "You like {name}",
+  "where": "src/store_app.cpp:1944"
+ },
+ {
+  "en": "Like taken back",
+  "where": "src/store_app.cpp:1944"
+ },
+ {
+  "en": "Showing testers-only apps",
+  "where": "src/store_app.cpp:2258"
+ },
+ {
+  "en": "Showing what everyone sees",
+  "where": "src/store_app.cpp:2258"
+ },
+ {
+  "en": "RecompStore needs etaHEN to install games",
+  "where": "src/store_app.cpp:2847"
+ },
+ {
+  "en": "Couldn't reach recompstore.com. Check your connection.",
+  "where": "src/store_app.cpp:2848"
+ },
+ {
+  "en": "LOADING YOUR LIBRARY",
+  "where": "src/store_app.cpp:2849"
+ },
+ {
+  "en": "SOON",
+  "where": "src/store_app.cpp:2888"
+ },
+ {
+  "en": "badge|Update",
+  "where": "src/store_app.cpp:2894"
+ },
+ {
+  "en": "Update",
+  "where": "src/store_app.cpp:2894"
+ },
+ {
+  "en": "BETA",
+  "where": "src/store_app.cpp:2901"
+ },
+ {
+  "en": "TESTING",
+  "where": "src/store_app.cpp:2901"
+ },
+ {
+  "en": "MANUAL",
+  "where": "src/store_app.cpp:2909"
+ },
+ {
+  "en": "UPDATE AVAILABLE",
+  "where": "src/store_app.cpp:3046"
+ },
+ {
+  "en": "INSTALLED",
+  "where": "src/store_app.cpp:3046"
+ },
+ {
+  "en": "NEW ON RECOMPSTORE",
+  "where": "src/store_app.cpp:3046"
+ },
+ {
+  "en": "SPOTLIGHT",
+  "where": "src/store_app.cpp:3103"
+ },
+ {
+  "en": "FEATURED",
+  "where": "src/store_app.cpp:3111"
+ },
+ {
+  "en": "GAMES",
+  "where": "src/store_app.cpp:3269"
+ },
+ {
+  "en": "EMULATORS",
+  "where": "src/store_app.cpp:3269"
+ },
+ {
+  "en": "APPS",
+  "where": "src/store_app.cpp:3269"
+ },
+ {
+  "en": "TOOLS",
+  "where": "src/store_app.cpp:3269"
+ },
+ {
+  "en": "RecompStore doesn't have full access right now. Close it, check that your jailbreak (kstuff) is running, and open it again.",
+  "where": "src/store_app.cpp:3328"
+ },
+ {
+  "en": "No games in the catalog yet.",
+  "where": "src/store_app.cpp:3329"
+ },
+ {
+  "en": "Your PS5 isn't connected to the internet. Connect it in Settings > Network, then press Triangle to try again.",
+  "where": "src/store_app.cpp:3330"
+ },
+ {
+  "en": "RecompStore couldn't start your PS5's network. Restart your PS5, run your jailbreak, and open RecompStore before any other payloads.",
+  "where": "src/store_app.cpp:3331"
+ },
+ {
+  "en": "recompstore.com didn't answer (error {code}). Check that your DNS or blocklist lets recompstore.com through and that your PS5's date and time are right, then press Triangle to try again.",
+  "where": "src/store_app.cpp:3332"
+ },
+ {
+  "en": "recompstore.com answered with an error ({code}). Press Triangle to try again in a few minutes.",
+  "where": "src/store_app.cpp:3333"
+ },
+ {
+  "en": "Connect your PS5 to the internet to load the catalog.",
+  "where": "src/store_app.cpp:3334"
+ },
+ {
+  "en": "Still stuck? Settings > Storage > Repair RecompStore downloads its list and pictures again.",
+  "where": "src/store_app.cpp:3337"
+ },
+ {
+  "en": "General",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Adding your game",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Redeem a code",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "About",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Customize",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Link a phone",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Sources",
+  "where": "src/store_app.cpp:3522"
+ },
+ {
+  "en": "Storage",
+  "where": "src/store_app.cpp:3523"
+ },
+ {
+  "en": "Sounds, updates, refresh",
+  "where": "src/store_app.cpp:3524"
+ },
+ {
+  "en": "How to set a game up",
+  "where": "src/store_app.cpp:3524"
+ },
+ {
+  "en": "Unlock a game in testing",
+  "where": "src/store_app.cpp:3524"
+ },
+ {
+  "en": "What's new, legal, credits",
+  "where": "src/store_app.cpp:3525"
+ },
+ {
+  "en": "Tabs, layout, favorites",
+  "where": "src/store_app.cpp:3525"
+ },
+ {
+  "en": "Send things from your phone",
+  "where": "src/store_app.cpp:3525"
+ },
+ {
+  "en": "Add apps from GitHub",
+  "where": "src/store_app.cpp:3526"
+ },
+ {
+  "en": "Space and the download cache",
+  "where": "src/store_app.cpp:3526"
+ },
+ {
+  "en": "Get it, reload it",
+  "where": "src/store_app.cpp:3526"
+ },
+ {
+  "en": "Language",
+  "where": "src/store_app.cpp:3574"
+ },
+ {
+  "en": "The store's text. Cross picks another.",
+  "where": "src/store_app.cpp:3574"
+ },
+ {
+  "en": "Menu sounds",
+  "where": "src/store_app.cpp:3581"
+ },
+ {
+  "en": "Soft clicks for moving, opening pages and installing.",
+  "where": "src/store_app.cpp:3581"
+ },
+ {
+  "en": "Menu music",
+  "where": "src/store_app.cpp:3585"
+ },
+ {
+  "en": "Plays while you browse. Left and Right change the volume.",
+  "where": "src/store_app.cpp:3585"
+ },
+ {
+  "en": "Off",
+  "where": "src/store_app.cpp:3588"
+ },
+ {
+  "en": "Boot sound",
+  "where": "src/store_app.cpp:3599"
+ },
+ {
+  "en": "A soft hum and chime while the store starts.",
+  "where": "src/store_app.cpp:3599"
+ },
+ {
+  "en": "Update everything automatically",
+  "where": "src/store_app.cpp:3604"
+ },
+ {
+  "en": "Updates download on their own after each check. Apps kept at an older version are left alone.",
+  "where": "src/store_app.cpp:3604"
+ },
+ {
+  "en": "Everything is up to date.",
+  "where": "src/store_app.cpp:3623"
+ },
+ {
+  "en": "RecompStore {version} is ready: see Updates.",
+  "where": "src/store_app.cpp:3625"
+ },
+ {
+  "en": "1 game has an update: see Updates.",
+  "where": "src/store_app.cpp:3627"
+ },
+ {
+  "en": "{n} games have updates: see Updates.",
+  "where": "src/store_app.cpp:3627"
+ },
+ {
+  "en": "RecompStore {version} and 1 game have updates: see Updates.",
+  "where": "src/store_app.cpp:3629"
+ },
+ {
+  "en": "RecompStore {version} and {n} games have updates: see Updates.",
+  "where": "src/store_app.cpp:3630"
+ },
+ {
+  "en": "Refresh",
+  "where": "src/store_app.cpp:3635"
+ },
+ {
+  "en": "Reading the catalog and asking GitHub about the store and your games…",
+  "where": "src/store_app.cpp:3636"
+ },
+ {
+  "en": "GitHub couldn't be reached. Check your connection and try again.",
+  "where": "src/store_app.cpp:3637"
+ },
+ {
+  "en": "Reads the catalog again, looks for updates and finds apps installed while the store was open.",
+  "where": "src/store_app.cpp:3639"
+ },
+ {
+  "en": "Refreshing…",
+  "where": "src/store_app.cpp:3641"
+ },
+ {
+  "en": "Refresh now",
+  "where": "src/store_app.cpp:3641"
+ },
+ {
+  "en": "Testers-only apps",
+  "where": "src/store_app.cpp:3649"
+ },
+ {
+  "en": "Shown, marked Testing. Turn off to see the store as everyone else does.",
+  "where": "src/store_app.cpp:3649"
+ },
+ {
+  "en": "Hidden: you see what everyone else sees.",
+  "where": "src/store_app.cpp:3650"
+ },
+ {
+  "en": "Apps install to",
+  "where": "src/store_app.cpp:3669"
+ },
+ {
+  "en": "<title ID>",
+  "where": "src/store_app.cpp:3669"
+ },
+ {
+  "en": "Needs",
+  "where": "src/store_app.cpp:3670"
+ },
+ {
+  "en": "etaHEN or elfldr, kstuff, ShadowMountPlus {version}+",
+  "where": "src/store_app.cpp:3670"
+ },
+ {
+  "en": "Display",
+  "where": "src/store_app.cpp:3673"
+ },
+ {
+  "en": "Every game here needs your own copy. The store installs the port, then copies the game's files out of your disc image.",
+  "where": "src/store_app.cpp:3682"
+ },
+ {
+  "en": "Install the game from the store",
+  "where": "src/store_app.cpp:3683"
+ },
+ {
+  "en": "Make a disc image of your own copy",
+  "where": "src/store_app.cpp:3683"
+ },
+ {
+  "en": "Put the ISO on your PS5",
+  "where": "src/store_app.cpp:3684"
+ },
+ {
+  "en": "Set up your game files",
+  "where": "src/store_app.cpp:3684"
+ },
+ {
+  "en": "Open its page and press Install. The port goes in /data/homebrew/<title ID>.",
+  "where": "src/store_app.cpp:3685"
+ },
+ {
+  "en": "Rip your own disc to an .iso. RecompStore never downloads games.",
+  "where": "src/store_app.cpp:3686"
+ },
+ {
+  "en": "Anywhere on the console over FTP, or on a USB drive.",
+  "where": "src/store_app.cpp:3687"
+ },
+ {
+  "en": "On the game's page, under Your game files, choose the ISO and press Set up game files. You do this once: updates keep your game files and saves.",
+  "where": "src/store_app.cpp:3688"
+ },
+ {
+  "en": "Community games may set up differently; their page in the store says what they need.",
+  "where": "src/store_app.cpp:3699"
+ },
+ {
+  "en": "Got a code to test a game before it's out? Enter it here. The game goes in your Library and stays on this console for as long as RecompStore is installed.",
+  "where": "src/store_app.cpp:3709"
+ },
+ {
+  "en": "Checking your code…",
+  "where": "src/store_app.cpp:3715"
+ },
+ {
+  "en": "Enter a code",
+  "where": "src/store_app.cpp:3715"
+ },
+ {
+  "en": "BETA GAMES ON THIS CONSOLE",
+  "where": "src/store_app.cpp:3728"
+ },
+ {
+  "en": "None yet.",
+  "where": "src/store_app.cpp:3749"
+ },
+ {
+  "en": "Version {version} (build {build})",
+  "where": "src/store_app.cpp:3766"
+ },
+ {
+  "en": "Console ID {id}",
+  "where": "src/store_app.cpp:3769"
+ },
+ {
+  "en": "Tester",
+  "where": "src/store_app.cpp:3770"
+ },
+ {
+  "en": "What's new in {version}",
+  "where": "src/store_app.cpp:3774"
+ },
+ {
+  "en": "RecompStore doesn't host any game files or copyrighted game content, and neither do the GitHub repositories it links to. They hold only the ports and their tools. Every game needs your own legally obtained copy, which you set up yourself. Title Updates the store downloads for you come from XboxUnity's community archive; RecompStore doesn't host them either.",
+  "where": "src/store_app.cpp:3784"
+ },
+ {
+  "en": "RecompStore and the games listed in it aren't affiliated with or endorsed by Sony Interactive Entertainment, Microsoft, or any game's publisher or developer. All trademarks belong to their owners.",
+  "where": "src/store_app.cpp:3789"
+ },
+ {
+  "en": "BRING YOUR OWN DISC",
+  "where": "src/store_app.cpp:3793"
+ },
+ {
+  "en": "Made by elripalda. Each game's page credits the people whose work it builds on.",
+  "where": "src/store_app.cpp:3799"
+ },
+ {
+  "en": "Found a bug? Report it at",
+  "where": "src/store_app.cpp:3803"
+ },
+ {
+  "en": "help",
+  "where": "src/store_app.cpp:3809"
+ },
+ {
+  "en": "Pre-release",
+  "where": "src/store_app.cpp:3896"
+ },
+ {
+  "en": "No notes for this release.",
+  "where": "src/store_app.cpp:3942"
+ },
+ {
+  "en": "PATCH NOTES",
+  "where": "src/store_app.cpp:3975"
+ },
+ {
+  "en": "Beta builds",
+  "where": "src/store_app.cpp:3978"
+ },
+ {
+  "en": "From GitHub · {repo}",
+  "where": "src/store_app.cpp:3978"
+ },
+ {
+  "en": "Loading the notes from GitHub…",
+  "where": "src/store_app.cpp:3987"
+ },
+ {
+  "en": "GitHub's notes couldn't be loaded right now. Check back when the PS5 is online.",
+  "where": "src/store_app.cpp:3988"
+ },
+ {
+  "en": "Store",
+  "where": "src/store_app.cpp:4053"
+ },
+ {
+  "en": "By {author}",
+  "where": "src/store_app.cpp:4070"
+ },
+ {
+  "en": "It isn't out yet. When it is, it shows up in Discover and you can install it from here, as any other game.",
+  "where": "src/store_app.cpp:4091"
+ },
+ {
+  "en": "Coming {date}",
+  "where": "src/store_app.cpp:4104"
+ },
+ {
+  "en": "Follow it",
+  "where": "src/store_app.cpp:4111"
+ },
+ {
+  "en": "Beta",
+  "where": "src/store_app.cpp:4188"
+ },
+ {
+  "en": "Testing",
+  "where": "src/store_app.cpp:4189"
+ },
+ {
+  "en": "From a source you added",
+  "where": "src/store_app.cpp:4190"
+ },
+ {
+  "en": "Needs your own game",
+  "where": "src/store_app.cpp:4197"
+ },
+ {
+  "en": "Needs your {thing}",
+  "where": "src/store_app.cpp:4197"
+ },
+ {
+  "en": "See every release's notes.",
+  "where": "src/store_app.cpp:4218"
+ },
+ {
+  "en": "Getting its notes from GitHub…",
+  "where": "src/store_app.cpp:4219"
+ },
+ {
+  "en": "BRING YOUR OWN GAMES",
+  "where": "src/store_app.cpp:4225"
+ },
+ {
+  "en": "RecompStore doesn't host any games, and neither does this emulator's GitHub repository. Play your own legally obtained copies.",
+  "where": "src/store_app.cpp:4226"
+ },
+ {
+  "en": "RecompStore and this game's GitHub repository don't host any game files. Set it up from your own legally obtained copy.",
+  "where": "src/store_app.cpp:4229"
+ },
+ {
+  "en": "RecompStore doesn't host any game files. Set it up from your own legally obtained copy.",
+  "where": "src/store_app.cpp:4231"
+ },
+ {
+  "en": "Translated automatically",
+  "where": "src/store_app.cpp:4302"
+ },
+ {
+  "en": "WHAT'S NEW",
+  "where": "src/store_app.cpp:4313"
+ },
+ {
+  "en": "All patch notes",
+  "where": "src/store_app.cpp:4317"
+ },
+ {
+  "en": "NOT PLUG AND PLAY",
+  "where": "src/store_app.cpp:4346"
+ },
+ {
+  "en": "{done} of {total}",
+  "where": "src/store_app.cpp:4368"
+ },
+ {
+  "en": "After installing, there's a step you do yourself: see Not plug and play.",
+  "where": "src/store_app.cpp:4395"
+ },
+ {
+  "en": "1 console",
+  "where": "src/store_app.cpp:4424"
+ },
+ {
+  "en": "{n} consoles",
+  "where": "src/store_app.cpp:4424"
+ },
+ {
+  "en": "1 star on GitHub",
+  "where": "src/store_app.cpp:4425"
+ },
+ {
+  "en": "{n} stars on GitHub",
+  "where": "src/store_app.cpp:4425"
+ },
+ {
+  "en": "{id} ({old} was taken on this PS5)",
+  "where": "src/store_app.cpp:4428"
+ },
+ {
+  "en": "Read when it's installed",
+  "where": "src/store_app.cpp:4432"
+ },
+ {
+  "en": "Version",
+  "where": "src/store_app.cpp:4437"
+ },
+ {
+  "en": "Category",
+  "where": "src/store_app.cpp:4438"
+ },
+ {
+  "en": "size|Download",
+  "where": "src/store_app.cpp:4439"
+ },
+ {
+  "en": "Download",
+  "where": "src/store_app.cpp:4439"
+ },
+ {
+  "en": "Installs to",
+  "where": "src/store_app.cpp:4440"
+ },
+ {
+  "en": "<its title ID>",
+  "where": "src/store_app.cpp:4441"
+ },
+ {
+  "en": "Title ID",
+  "where": "src/store_app.cpp:4443"
+ },
+ {
+  "en": "You bring",
+  "where": "src/store_app.cpp:4445"
+ },
+ {
+  "en": "Your {thing}",
+  "where": "src/store_app.cpp:4445"
+ },
+ {
+  "en": "Your own game",
+  "where": "src/store_app.cpp:4445"
+ },
+ {
+  "en": "Source",
+  "where": "src/store_app.cpp:4446"
+ },
+ {
+  "en": "Added from",
+  "where": "src/store_app.cpp:4447"
+ },
+ {
+  "en": "Popularity",
+  "where": "src/store_app.cpp:4448"
+ },
+ {
+  "en": "Updates replace only the app. Your game install, saves, DLC and mods stay where they are.",
+  "where": "src/store_app.cpp:4460"
+ },
+ {
+  "en": "Updates replace only the app's own files. Anything else in its folder stays as it is.",
+  "where": "src/store_app.cpp:4461"
+ },
+ {
+  "en": "Downloading — you can keep browsing",
+  "where": "src/store_app.cpp:4490"
+ },
+ {
+  "en": "Installing — you can keep browsing",
+  "where": "src/store_app.cpp:4491"
+ },
+ {
+  "en": "Deleting…",
+  "where": "src/store_app.cpp:4513"
+ },
+ {
+  "en": "Downloading…",
+  "where": "src/store_app.cpp:4522"
+ },
+ {
+  "en": "Checking…",
+  "where": "src/store_app.cpp:4522"
+ },
+ {
+  "en": "Installing…",
+  "where": "src/store_app.cpp:4522"
+ },
+ {
+  "en": "Updating…",
+  "where": "src/store_app.cpp:4522"
+ },
+ {
+  "en": "Setting up game files…",
+  "where": "src/store_app.cpp:4529"
+ },
+ {
+  "en": "Queued ({place})",
+  "where": "src/store_app.cpp:4542"
+ },
+ {
+  "en": "Install",
+  "where": "src/store_app.cpp:4548"
+ },
+ {
+  "en": "Manage with RecompStore",
+  "where": "src/store_app.cpp:4551"
+ },
+ {
+  "en": "Update to {version}",
+  "where": "src/store_app.cpp:4556"
+ },
+ {
+  "en": "Open",
+  "where": "src/store_app.cpp:4560"
+ },
+ {
+  "en": "Set up the game files below",
+  "where": "src/store_app.cpp:4563"
+ },
+ {
+  "en": "YOUR GAME FILES",
+  "where": "src/store_app.cpp:4599"
+ },
+ {
+  "en": "In place",
+  "where": "src/store_app.cpp:4617"
+ },
+ {
+  "en": "Not something this version of the store sets up",
+  "where": "src/store_app.cpp:4617"
+ },
+ {
+  "en": "Downloaded when you set up",
+  "where": "src/store_app.cpp:4618"
+ },
+ {
+  "en": "1 package in place",
+  "where": "src/store_app.cpp:4626"
+ },
+ {
+  "en": "{n} packages in place",
+  "where": "src/store_app.cpp:4626"
+ },
+ {
+  "en": "Ready",
+  "where": "src/store_app.cpp:4631"
+ },
+ {
+  "en": "Ready · downloaded",
+  "where": "src/store_app.cpp:4631"
+ },
+ {
+  "en": "Ready · from {file}",
+  "where": "src/store_app.cpp:4632"
+ },
+ {
+  "en": "Not set up yet · the store can download it",
+  "where": "src/store_app.cpp:4634"
+ },
+ {
+  "en": "Not set up · optional · the store can download it",
+  "where": "src/store_app.cpp:4634"
+ },
+ {
+  "en": "Not set up yet",
+  "where": "src/store_app.cpp:4635"
+ },
+ {
+  "en": "Not set up · optional",
+  "where": "src/store_app.cpp:4635"
+ },
+ {
+  "en": "Later",
+  "where": "src/store_app.cpp:4636"
+ },
+ {
+  "en": "Add",
+  "where": "src/store_app.cpp:4637"
+ },
+ {
+  "en": "Change",
+  "where": "src/store_app.cpp:4637"
+ },
+ {
+  "en": "Choose…",
+  "where": "src/store_app.cpp:4639"
+ },
+ {
+  "en": "Checking the copied files…",
+  "where": "src/store_app.cpp:4655"
+ },
+ {
+  "en": "Copying the game's files…",
+  "where": "src/store_app.cpp:4658"
+ },
+ {
+  "en": "Set up game files",
+  "where": "src/store_app.cpp:4661"
+ },
+ {
+  "en": "Game files are ready",
+  "where": "src/store_app.cpp:4667"
+ },
+ {
+  "en": "Choose the files above first",
+  "where": "src/store_app.cpp:4672"
+ },
+ {
+  "en": "Choose your disc image first",
+  "where": "src/store_app.cpp:4672"
+ },
+ {
+  "en": "Delete game",
+  "where": "src/store_app.cpp:4713"
+ },
+ {
+  "en": "Delete app",
+  "where": "src/store_app.cpp:4713"
+ },
+ {
+  "en": "Report source",
+  "where": "src/store_app.cpp:4714"
+ },
+ {
+  "en": "Feedback",
+  "where": "src/store_app.cpp:4714"
+ },
+ {
+  "en": "Send logs",
+  "where": "src/store_app.cpp:4714"
+ },
+ {
+  "en": "Versions",
+  "where": "src/store_app.cpp:4715"
+ },
+ {
+  "en": "Liked",
+  "where": "src/store_app.cpp:4719"
+ },
+ {
+  "en": "Like",
+  "where": "src/store_app.cpp:4719"
+ },
+ {
+  "en": "Auto-update",
+  "where": "src/store_app.cpp:4757"
+ },
+ {
+  "en": "On for every app, in Settings",
+  "where": "src/store_app.cpp:4758"
+ },
+ {
+  "en": "New versions install on their own",
+  "where": "src/store_app.cpp:4758"
+ },
+ {
+  "en": "You update it yourself",
+  "where": "src/store_app.cpp:4758"
+ },
+ {
+  "en": "Saves",
+  "where": "src/store_app.cpp:4770"
+ },
+ {
+  "en": "Back up, restore, or keep them on your phone",
+  "where": "src/store_app.cpp:4772"
+ },
+ {
+  "en": "Mods",
+  "where": "src/store_app.cpp:4785"
+ },
+ {
+  "en": "{on} of {total} on",
+  "where": "src/store_app.cpp:4787"
+ },
+ {
+  "en": "Verified developer",
+  "where": "src/store_app.cpp:4805"
+ },
+ {
+  "en": "Developer",
+  "where": "src/store_app.cpp:4805"
+ },
+ {
+  "en": "Their page",
+  "where": "src/store_app.cpp:4806"
+ },
+ {
+  "en": "Files",
+  "where": "src/store_app.cpp:4844"
+ },
+ {
+  "en": "Your files on the console and your drives",
+  "where": "src/store_app.cpp:4845"
+ },
+ {
+  "en": "Choose: {name}",
+  "where": "src/store_app.cpp:4849"
+ },
+ {
+  "en": "Your shadowmountplus.elf, wherever you keep your payloads",
+  "where": "src/store_app.cpp:4850"
+ },
+ {
+  "en": "Any one of your DLC files from the console: every pack in that folder is set up",
+  "where": "src/store_app.cpp:4859"
+ },
+ {
+  "en": "Your Title Update from the console: the file whose name starts with TU_",
+  "where": "src/store_app.cpp:4860"
+ },
+ {
+  "en": "The game's own file from the console, in its 000D0000 folder",
+  "where": "src/store_app.cpp:4862"
+ },
+ {
+  "en": "Your own {name} disc image (.iso, .gcm or .ciso)",
+  "where": "src/store_app.cpp:4865"
+ },
+ {
+  "en": "Your own {name} disc image, {disc} (.iso, .gcm or .ciso)",
+  "where": "src/store_app.cpp:4866"
+ },
+ {
+  "en": "Your own {thing}: open it, then choose Use this folder. Everything in it is copied.",
+  "where": "src/store_app.cpp:4871"
+ },
+ {
+  "en": "The folder with {file} in it: open it, then choose Use this folder. Everything in it is copied.",
+  "where": "src/store_app.cpp:4872"
+ },
+ {
+  "en": "Your own {name} ROM (.z64, .n64 or .v64): the store checks it and turns it into a .z64",
+  "where": "src/store_app.cpp:4877"
+ },
+ {
+  "en": "Your {file}",
+  "where": "src/store_app.cpp:4878"
+ },
+ {
+  "en": "Your {file}: the files that go with it, from the same folder, are copied too",
+  "where": "src/store_app.cpp:4879"
+ },
+ {
+  "en": "Your own {thing}",
+  "where": "src/store_app.cpp:4880"
+ },
+ {
+  "en": "Your own {thing} ({ext})",
+  "where": "src/store_app.cpp:4881"
+ },
+ {
+  "en": "Your own Xbox 360 disc image (.iso)",
+  "where": "src/store_app.cpp:4886"
+ },
+ {
+  "en": "Your own {name} disc image (.iso)",
+  "where": "src/store_app.cpp:4886"
+ },
+ {
+  "en": "LOOK IN",
+  "where": "src/store_app.cpp:4901"
+ },
+ {
+  "en": "PINNED",
+  "where": "src/store_app.cpp:4932"
+ },
+ {
+  "en": "RECENT",
+  "where": "src/store_app.cpp:4932"
+ },
+ {
+  "en": "Back",
+  "where": "src/store_app.cpp:4953"
+ },
+ {
+  "en": "This folder can't be opened.",
+  "where": "src/store_app.cpp:4981"
+ },
+ {
+  "en": "Nothing in this folder. Options makes a new one or pastes here.",
+  "where": "src/store_app.cpp:4983"
+ },
+ {
+  "en": "No .elf files or folders here.",
+  "where": "src/store_app.cpp:4986"
+ },
+ {
+  "en": "No disc images or folders here.",
+  "where": "src/store_app.cpp:4987"
+ },
+ {
+  "en": "No Xbox 360 packages or folders here.",
+  "where": "src/store_app.cpp:4988"
+ },
+ {
+  "en": "Up",
+  "where": "src/store_app.cpp:5003"
+ },
+ {
+  "en": "Use this",
+  "where": "src/store_app.cpp:5014"
+ },
+ {
+  "en": "Not this one",
+  "where": "src/store_app.cpp:5014"
+ },
+ {
+  "en": "Everything in it is copied",
+  "where": "src/store_app.cpp:5016"
+ },
+ {
+  "en": "Everything in {folder} is copied",
+  "where": "src/store_app.cpp:5016"
+ },
+ {
+  "en": "No {file} here: open the right folder",
+  "where": "src/store_app.cpp:5017"
+ },
+ {
+  "en": "marker",
+  "where": "src/store_app.cpp:5017"
+ },
+ {
+  "en": "Use this folder: {folder}",
+  "where": "src/store_app.cpp:5019"
+ },
+ {
+  "en": "Same Wi-Fi",
+  "where": "src/store_app.cpp:5041"
+ },
+ {
+  "en": "Moving",
+  "where": "src/store_app.cpp:5054"
+ },
+ {
+  "en": "Copying",
+  "where": "src/store_app.cpp:5054"
+ },
+ {
+  "en": "Delete",
+  "where": "src/store_app.cpp:5076"
+ },
+ {
+  "en": "Redeem",
+  "where": "src/store_app.cpp:5076"
+ },
+ {
+  "en": "A code is 8 numbers, like 12-345-678.",
+  "where": "src/store_app.cpp:5099"
+ },
+ {
+  "en": "Unlocked",
+  "where": "src/store_app.cpp:5213"
+ },
+ {
+  "en": "Open it",
+  "where": "src/store_app.cpp:5218"
+ },
+ {
+  "en": "Done",
+  "where": "src/store_app.cpp:5218"
+ },
+ {
+  "en": "Enter the 8 numbers of your code.",
+  "where": "src/store_app.cpp:5238"
+ },
+ {
+  "en": "Checking your code once the download that's running is done…",
+  "where": "src/store_app.cpp:5270"
+ },
+ {
+  "en": "Checking your code with recompstore.com…",
+  "where": "src/store_app.cpp:5271"
+ },
+ {
+  "en": "Shift",
+  "where": "src/store_app.cpp:5310"
+ },
+ {
+  "en": "Space",
+  "where": "src/store_app.cpp:5310"
+ },
+ {
+  "en": "Tells the maker how this build runs on your PS5. Your logs go with it, so they can see what happened.",
+  "where": "src/store_app.cpp:5534"
+ },
+ {
+  "en": "Tells the maker how this build ({version}) runs on your PS5. Your logs go with it, so they can see what happened.",
+  "where": "src/store_app.cpp:5535"
+ },
+ {
+  "en": "Sends the store's log to RecompStore, so we can see what went wrong. Your saves and game files aren't sent.",
+  "where": "src/store_app.cpp:5537"
+ },
+ {
+  "en": "Sends the store's log and {name}'s log file to RecompStore, so we can see what went wrong. Your saves and game files aren't sent.",
+  "where": "src/store_app.cpp:5539"
+ },
+ {
+  "en": "Sends the store's log and {name}'s log files to RecompStore, so we can see what went wrong. Your saves and game files aren't sent.",
+  "where": "src/store_app.cpp:5541"
+ },
+ {
+  "en": "and 1 more",
+  "where": "src/store_app.cpp:5547"
+ },
+ {
+  "en": "and {n} more",
+  "where": "src/store_app.cpp:5547"
+ },
+ {
+  "en": "Sending once the download that's running is done…",
+  "where": "src/store_app.cpp:5553"
+ },
+ {
+  "en": "Your logs go straight to {name}, and to RecompStore.",
+  "where": "src/store_app.cpp:5569"
+ },
+ {
+  "en": "Tester feedback",
+  "where": "src/store_app.cpp:5576"
+ },
+ {
+  "en": "FROM A VERIFIED DEVELOPER",
+  "where": "src/store_app.cpp:5583"
+ },
+ {
+  "en": "HOW THIS BUILD RUNS",
+  "where": "src/store_app.cpp:5597"
+ },
+ {
+  "en": "WHAT HAPPENED",
+  "where": "src/store_app.cpp:5597"
+ },
+ {
+  "en": "Bug",
+  "where": "src/store_app.cpp:5599"
+ },
+ {
+  "en": "Crash",
+  "where": "src/store_app.cpp:5599"
+ },
+ {
+  "en": "Won't install",
+  "where": "src/store_app.cpp:5599"
+ },
+ {
+  "en": "Slow",
+  "where": "src/store_app.cpp:5599"
+ },
+ {
+  "en": "Other",
+  "where": "src/store_app.cpp:5599"
+ },
+ {
+  "en": "Works",
+  "where": "src/store_app.cpp:5600"
+ },
+ {
+  "en": "Crashes",
+  "where": "src/store_app.cpp:5600"
+ },
+ {
+  "en": "YOUR MESSAGE",
+  "where": "src/store_app.cpp:5613"
+ },
+ {
+  "en": "What were you doing when it went wrong?",
+  "where": "src/store_app.cpp:5621"
+ },
+ {
+  "en": "Pick what happened and write a few words",
+  "where": "src/store_app.cpp:5629"
+ },
+ {
+  "en": "ADD PICTURES FROM YOUR PHONE",
+  "where": "src/store_app.cpp:5643"
+ },
+ {
+  "en": "Scan this to tell us more and add screenshots or photos. Or go to recompstore.com/r and type:",
+  "where": "src/store_app.cpp:5646"
+ },
+ {
+  "en": "Cancel",
+  "where": "src/store_app.cpp:5662"
+ },
+ {
+  "en": "Sending…",
+  "where": "src/store_app.cpp:5662"
+ },
+ {
+  "en": "Try again",
+  "where": "src/store_app.cpp:5662"
+ },
+ {
+  "en": "Send",
+  "where": "src/store_app.cpp:5662"
+ },
+ {
+  "en": "A GitHub repo, or a list's address",
+  "where": "src/store_app.cpp:5692"
+ },
+ {
+  "en": "What's wrong with this source?",
+  "where": "src/store_app.cpp:5692"
+ },
+ {
+  "en": "Search the store",
+  "where": "src/store_app.cpp:5693"
+ },
+ {
+  "en": "Rename to",
+  "where": "src/store_app.cpp:5693"
+ },
+ {
+  "en": "The new folder's name",
+  "where": "src/store_app.cpp:5693"
+ },
+ {
+  "en": "Your message",
+  "where": "src/store_app.cpp:5694"
+ },
+ {
+  "en": "owner/name, or https://…",
+  "where": "src/store_app.cpp:5695"
+ },
+ {
+  "en": "It's broken, it isn't what it says, or it shouldn't be here…",
+  "where": "src/store_app.cpp:5696"
+ },
+ {
+  "en": "A name, a maker or a label",
+  "where": "src/store_app.cpp:5697"
+ },
+ {
+  "en": "A name",
+  "where": "src/store_app.cpp:5698"
+ },
+ {
+  "en": "Done shows the results",
+  "where": "src/store_app.cpp:5703"
+ },
+ {
+  "en": "Or type it on your phone: My PS5 > Type on your PS5",
+  "where": "src/store_app.cpp:5704"
+ },
+ {
+  "en": "OK",
+  "where": "src/store_app.cpp:5807"
+ },
+ {
+  "en": "This deletes {folder}: the game, the files from your disc and your mods.",
+  "where": "src/store_app.cpp:5825"
+ },
+ {
+  "en": "This deletes {folder} and everything in it: the game, the files from your disc, your saves and mods.",
+  "where": "src/store_app.cpp:5826"
+ },
+ {
+  "en": "The game files the store set up in {folder} go too.",
+  "where": "src/store_app.cpp:5828"
+ },
+ {
+  "en": "Keep my saves leaves your saves ({saves}) where they are, so installing it again picks up where you left off.",
+  "where": "src/store_app.cpp:5833"
+ },
+ {
+  "en": "Delete everything takes them too, and that can't be undone.",
+  "where": "src/store_app.cpp:5834"
+ },
+ {
+  "en": "It can't be undone.",
+  "where": "src/store_app.cpp:5837"
+ },
+ {
+  "en": "Delete {name}?",
+  "where": "src/store_app.cpp:5838"
+ },
+ {
+  "en": "Back up saves first",
+  "where": "src/store_app.cpp:5852"
+ },
+ {
+  "en": "Triangle turns it on or off",
+  "where": "src/store_app.cpp:5854"
+ },
+ {
+  "en": "Keep my saves",
+  "where": "src/store_app.cpp:5861"
+ },
+ {
+  "en": "Delete everything",
+  "where": "src/store_app.cpp:5861"
+ },
+ {
+  "en": "Not installed. Nothing on your PS5 was changed.",
+  "where": "src/store_app.cpp:5915"
+ },
+ {
+  "en": "Another app",
+  "where": "src/store_app.cpp:5942"
+ },
+ {
+  "en": "{other} is installed on your PS5 as a package with {name}'s title ID, {id}. Two apps can't share one.",
+  "where": "src/store_app.cpp:5949"
+ },
+ {
+  "en": "{other} already uses {name}'s title ID, {id}, on your PS5. Installing {name} as it is would write over it.",
+  "where": "src/store_app.cpp:5952"
+ },
+ {
+  "en": "Keep both installs {name} as its own app under {new_id}. Its updates go there too, and {other} stays as it is.",
+  "where": "src/store_app.cpp:5955"
+ },
+ {
+  "en": "the other app",
+  "where": "src/store_app.cpp:5957"
+ },
+ {
+  "en": "{name} has to keep its own title ID, so delete the other app first, then install it.",
+  "where": "src/store_app.cpp:5959"
+ },
+ {
+  "en": "{name} has to keep its own title ID, so delete the other app first, or install over it.",
+  "where": "src/store_app.cpp:5961"
+ },
+ {
+  "en": "Install over it only if it's an older copy of {name}.",
+  "where": "src/store_app.cpp:5963"
+ },
+ {
+  "en": "Another app has this title ID",
+  "where": "src/store_app.cpp:5964"
+ },
+ {
+  "en": "Keep both",
+  "where": "src/store_app.cpp:6000"
+ },
+ {
+  "en": "Install over it",
+  "where": "src/store_app.cpp:6000"
+ },
+ {
+  "en": "Adding it to your home screen",
+  "where": "src/store_app.cpp:6045"
+ },
+ {
+  "en": "Opening…",
+  "where": "src/store_app.cpp:6045"
+ },
+ {
+  "en": "The store closes, and it opens on its own in a few seconds.",
+  "where": "src/store_app.cpp:6056"
+ },
+ {
+  "en": "The store closes, and it opens in a moment.",
+  "where": "src/store_app.cpp:6057"
+ },
+ {
+  "en": "Couldn't reach GitHub",
+  "where": "src/store_app.cpp:6069"
+ },
+ {
+  "en": "Up to date",
+  "where": "src/store_app.cpp:6069"
+ },
+ {
+  "en": "Close",
+  "where": "src/store_app.cpp:6120"
+ },
+ {
+  "en": "Hold to move",
+  "where": "src/store_app.cpp:6123"
+ },
+ {
+  "en": "Type",
+  "where": "src/store_app.cpp:6129"
+ },
+ {
+  "en": "Choose",
+  "where": "src/store_app.cpp:6135"
+ },
+ {
+  "en": "Press",
+  "where": "src/store_app.cpp:6141"
+ },
+ {
+  "en": "Patch notes",
+  "where": "src/store_app.cpp:6184"
+ },
+ {
+  "en": "Remove favorite",
+  "where": "src/store_app.cpp:6199"
+ },
+ {
+  "en": "Favorite",
+  "where": "src/store_app.cpp:6199"
+ },
+ {
+  "en": "Options",
+  "where": "src/store_app.cpp:6211"
+ },
+ {
+  "en": "Unpin",
+  "where": "src/store_app.cpp:6218"
+ },
+ {
+  "en": "Pin",
+  "where": "src/store_app.cpp:6218"
+ },
+ {
+  "en": "Unpin folder",
+  "where": "src/store_app.cpp:6220"
+ },
+ {
+  "en": "Pin folder",
+  "where": "src/store_app.cpp:6220"
+ },
+ {
+  "en": "Unpin this folder",
+  "where": "src/store_app.cpp:6223"
+ },
+ {
+  "en": "Pin this folder",
+  "where": "src/store_app.cpp:6223"
+ },
+ {
+  "en": "Select",
+  "where": "src/store_app.cpp:6231"
+ },
+ {
+  "en": "Downloads",
+  "where": "src/store_app.cpp:6248"
+ },
+ {
+  "en": "The store's text. App names and what developers write stay as they are.",
+  "where": "src/store_app.cpp:6448"
+ },
+ {
+  "en": "Translate descriptions and patch notes",
+  "where": "src/store_app.cpp:6465"
+ },
+ {
+  "en": "By recompstore.com, when it can. Notes in another language come out in yours.",
+  "where": "src/store_app.cpp:6467"
+ },
+ {
+  "en": "short month|Jan",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "Jan",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "short month|Feb",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "Feb",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "short month|Mar",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "Mar",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "short month|Apr",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "Apr",
+  "where": "src/store_app_23.cpp:49"
+ },
+ {
+  "en": "short month|May",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "May",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "short month|Jun",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "Jun",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "short month|Jul",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "Jul",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "short month|Aug",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "Aug",
+  "where": "src/store_app_23.cpp:50"
+ },
+ {
+  "en": "short month|Sep",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "Sep",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "short month|Oct",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "Oct",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "short month|Nov",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "Nov",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "short month|Dec",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "Dec",
+  "where": "src/store_app_23.cpp:51"
+ },
+ {
+  "en": "{month} {day}, {year}",
+  "where": "src/store_app_23.cpp:54"
+ },
+ {
+  "en": "{file} came from your phone. Press Set up game files once what's running is done.",
+  "where": "src/store_app_23.cpp:147"
+ },
+ {
+  "en": "Got a list of 1 app from your phone.",
+  "where": "src/store_app_23.cpp:158"
+ },
+ {
+  "en": "Got a list of {n} apps from your phone.",
+  "where": "src/store_app_23.cpp:158"
+ },
+ {
+  "en": "Got {file}",
+  "where": "src/store_app_23.cpp:162"
+ },
+ {
+  "en": "Back up to your phone",
+  "where": "src/store_app_23.cpp:180"
+ },
+ {
+  "en": "Send your list from your phone",
+  "where": "src/store_app_23.cpp:180"
+ },
+ {
+  "en": ".iso, .gcm or .ciso",
+  "where": "src/store_app_23.cpp:187"
+ },
+ {
+  "en": "Your own {file} for {name}. It's set up as soon as it arrives.",
+  "where": "src/store_app_23.cpp:188"
+ },
+ {
+  "en": "Your own {file} ({ext}) for {name}. It's set up as soon as it arrives.",
+  "where": "src/store_app_23.cpp:189"
+ },
+ {
+  "en": "Download {name}'s backups to your phone, or send one back to restore it here.",
+  "where": "src/store_app_23.cpp:192"
+ },
+ {
+  "en": "Send the my-apps.json you saved, and the store shows what it can put back.",
+  "where": "src/store_app_23.cpp:194"
+ },
+ {
+  "en": "Files land in Uploads, which the file chooser shows. Your save backups can be downloaded too.",
+  "where": "src/store_app_23.cpp:196"
+ },
+ {
+  "en": "Starting…",
+  "where": "src/store_app_23.cpp:212"
+ },
+ {
+  "en": "The store is starting a small receiver on this PS5. It runs only while this is open.",
+  "where": "src/store_app_23.cpp:214"
+ },
+ {
+  "en": "This PS5's address isn't known. Find it in Settings > Network > Connection status.",
+  "where": "src/store_app_23.cpp:227"
+ },
+ {
+  "en": "Connect your phone to the same Wi-Fi as this PS5.",
+  "where": "src/store_app_23.cpp:235"
+ },
+ {
+  "en": "On your phone, go to http://<the PS5's address>:{port}",
+  "where": "src/store_app_23.cpp:236"
+ },
+ {
+  "en": "Scan the code with your phone's camera, or go to",
+  "where": "src/store_app_23.cpp:237"
+ },
+ {
+  "en": "Enter this code:",
+  "where": "src/store_app_23.cpp:243"
+ },
+ {
+  "en": "Receiving {file}",
+  "where": "src/store_app_23.cpp:255"
+ },
+ {
+  "en": "Sending {file}",
+  "where": "src/store_app_23.cpp:255"
+ },
+ {
+  "en": "{done} of {size}",
+  "where": "src/store_app_23.cpp:256"
+ },
+ {
+  "en": "{n} MB/s",
+  "where": "src/store_app_23.cpp:258"
+ },
+ {
+  "en": "Got {file}. Find it in the file chooser under Uploads.",
+  "where": "src/store_app_23.cpp:273"
+ },
+ {
+  "en": "Got {file}.",
+  "where": "src/store_app_23.cpp:274"
+ },
+ {
+  "en": "Waiting for your phone…",
+  "where": "src/store_app_23.cpp:278"
+ },
+ {
+  "en": "Back up now",
+  "where": "src/store_app_23.cpp:307"
+ },
+ {
+  "en": "Back up to USB too",
+  "where": "src/store_app_23.cpp:308"
+ },
+ {
+  "en": "Your phone",
+  "where": "src/store_app_23.cpp:309"
+ },
+ {
+  "en": "Deleted that backup.",
+  "where": "src/store_app_23.cpp:333"
+ },
+ {
+  "en": "Restoring…",
+  "where": "src/store_app_23.cpp:340"
+ },
+ {
+  "en": "Something else is running. Try again once it's done.",
+  "where": "src/store_app_23.cpp:344"
+ },
+ {
+  "en": "Backing up…",
+  "where": "src/store_app_23.cpp:369"
+ },
+ {
+  "en": "{name} saves",
+  "where": "src/store_app_23.cpp:394"
+ },
+ {
+  "en": "Backs up its saves as one zip you can open anywhere.",
+  "where": "src/store_app_23.cpp:401"
+ },
+ {
+  "en": "Backs up {where} as one zip you can open anywhere.",
+  "where": "src/store_app_23.cpp:402"
+ },
+ {
+  "en": "BACKUPS",
+  "where": "src/store_app_23.cpp:413"
+ },
+ {
+  "en": "before a restore",
+  "where": "src/store_app_23.cpp:425"
+ },
+ {
+  "en": "made with {version}",
+  "where": "src/store_app_23.cpp:429"
+ },
+ {
+  "en": "not checked yet (from your phone?)",
+  "where": "src/store_app_23.cpp:429"
+ },
+ {
+  "en": "Delete this backup?",
+  "where": "src/store_app_23.cpp:444"
+ },
+ {
+  "en": "Restore these saves?",
+  "where": "src/store_app_23.cpp:444"
+ },
+ {
+  "en": "This backup",
+  "where": "src/store_app_23.cpp:444"
+ },
+ {
+  "en": "Your saves now are backed up first, then these replace them. From {date}.",
+  "where": "src/store_app_23.cpp:447"
+ },
+ {
+  "en": "Restore",
+  "where": "src/store_app_23.cpp:450"
+ },
+ {
+  "en": "Your phone took {name} out of the downloads",
+  "where": "src/store_app_23.cpp:477"
+ },
+ {
+  "en": "Typed from your phone",
+  "where": "src/store_app_23.cpp:500"
+ },
+ {
+  "en": "Your phone asks to delete {name}. Its folder and everything in it go, saves too.",
+  "where": "src/store_app_23.cpp:595"
+ },
+ {
+  "en": "Your phone asks to move {name} to {drive}. Nothing happens unless you say so here.",
+  "where": "src/store_app_23.cpp:596"
+ },
+ {
+  "en": "Delete it?",
+  "where": "src/store_app_23.cpp:598"
+ },
+ {
+  "en": "Move it?",
+  "where": "src/store_app_23.cpp:598"
+ },
+ {
+  "en": "Move",
+  "where": "src/store_app_23.cpp:605"
+ },
+ {
+  "en": "Ignore",
+  "where": "src/store_app_23.cpp:605"
+ },
+ {
+  "en": "Clearing the download cache…",
+  "where": "src/store_app_23.cpp:664"
+ },
+ {
+  "en": "Clearing the download cache… {done} of {n} files",
+  "where": "src/store_app_23.cpp:679"
+ },
+ {
+  "en": "Cleared {size} from the download cache.",
+  "where": "src/store_app_23.cpp:684"
+ },
+ {
+  "en": "The download cache is empty already.",
+  "where": "src/store_app_23.cpp:685"
+ },
+ {
+  "en": "Payload loader",
+  "where": "src/store_app_23.cpp:705"
+ },
+ {
+  "en": "Nothing answers on port 9021. Load etaHEN or elfldr.",
+  "where": "src/store_app_23.cpp:705"
+ },
+ {
+  "en": "Looking…",
+  "where": "src/store_app_23.cpp:705"
+ },
+ {
+  "en": "ShadowMountPlus {version} or newer",
+  "where": "src/store_app_23.cpp:711"
+ },
+ {
+  "en": "Yours is {version}. Get a newer one in Settings.",
+  "where": "src/store_app_23.cpp:713"
+ },
+ {
+  "en": "Not running. Start it, or set its file in Settings.",
+  "where": "src/store_app_23.cpp:714"
+ },
+ {
+  "en": "Free space",
+  "where": "src/store_app_23.cpp:732"
+ },
+ {
+  "en": "Can't be told right now.",
+  "where": "src/store_app_23.cpp:732"
+ },
+ {
+  "en": "It needs {size} where it installs.",
+  "where": "src/store_app_23.cpp:732"
+ },
+ {
+  "en": "Not set up yet.",
+  "where": "src/store_app_23.cpp:737"
+ },
+ {
+  "en": "A step you do yourself",
+  "where": "src/store_app_23.cpp:739"
+ },
+ {
+  "en": "see below",
+  "where": "src/store_app_23.cpp:739"
+ },
+ {
+  "en": "Internet",
+  "where": "src/store_app_23.cpp:740"
+ },
+ {
+  "en": "A USB drive",
+  "where": "src/store_app_23.cpp:740"
+ },
+ {
+  "en": "Your PS5 isn't online.",
+  "where": "src/store_app_23.cpp:745"
+ },
+ {
+  "en": "Plug one in.",
+  "where": "src/store_app_23.cpp:746"
+ },
+ {
+  "en": "Needed: {name}",
+  "where": "src/store_app_23.cpp:747"
+ },
+ {
+  "en": "Manual setup",
+  "where": "src/store_app_23.cpp:757"
+ },
+ {
+  "en": "Bring your files",
+  "where": "src/store_app_23.cpp:758"
+ },
+ {
+  "en": "Plug and play",
+  "where": "src/store_app_23.cpp:759"
+ },
+ {
+  "en": "READY TO PLAY",
+  "where": "src/store_app_23.cpp:782"
+ },
+ {
+  "en": "{done} of {all}",
+  "where": "src/store_app_23.cpp:784"
+ },
+ {
+  "en": "Installing 1 app from {title}",
+  "where": "src/store_app_23.cpp:828"
+ },
+ {
+  "en": "Installing {n} apps from {title}",
+  "where": "src/store_app_23.cpp:829"
+ },
+ {
+  "en": "Everything in {title} is installed already",
+  "where": "src/store_app_23.cpp:830"
+ },
+ {
+  "en": "1 app",
+  "where": "src/store_app_23.cpp:880"
+ },
+ {
+  "en": "{n} apps",
+  "where": "src/store_app_23.cpp:880"
+ },
+ {
+  "en": "WHERE TO INSTALL THEM",
+  "where": "src/store_app_23.cpp:889"
+ },
+ {
+  "en": "{free} free",
+  "where": "src/store_app_23.cpp:896"
+ },
+ {
+  "en": "Install all ({n})",
+  "where": "src/store_app_23.cpp:904"
+ },
+ {
+  "en": "Everything's installed",
+  "where": "src/store_app_23.cpp:904"
+ },
+ {
+  "en": "From your linked phone",
+  "where": "src/store_app_23.cpp:960"
+ },
+ {
+  "en": "From a USB drive",
+  "where": "src/store_app_23.cpp:960"
+ },
+ {
+  "en": "Send it from your phone",
+  "where": "src/store_app_23.cpp:960"
+ },
+ {
+  "en": "Save my list to the USB drive",
+  "where": "src/store_app_23.cpp:961"
+ },
+ {
+  "en": "Your linked phones have no list yet. Link one, open RecompStore on a PS5 that has your apps, and try again.",
+  "where": "src/store_app_23.cpp:988"
+ },
+ {
+  "en": "Putting back 1 app",
+  "where": "src/store_app_23.cpp:1007"
+ },
+ {
+  "en": "Putting back {n} apps",
+  "where": "src/store_app_23.cpp:1007"
+ },
+ {
+  "en": "Everything on that list is here already",
+  "where": "src/store_app_23.cpp:1007"
+ },
+ {
+  "en": "Asking recompstore.com for your lists…",
+  "where": "src/store_app_23.cpp:1023"
+ },
+ {
+  "en": "There's no USB drive in.",
+  "where": "src/store_app_23.cpp:1030"
+ },
+ {
+  "en": "Saved RecompStore Backups/my-apps.json on the USB drive.",
+  "where": "src/store_app_23.cpp:1036"
+ },
+ {
+  "en": "USB drive",
+  "where": "src/store_app_23.cpp:1042"
+ },
+ {
+  "en": "No list on the USB drive (RecompStore Backups/my-apps.json). {why}",
+  "where": "src/store_app_23.cpp:1043"
+ },
+ {
+  "en": "Restore my apps",
+  "where": "src/store_app_23.cpp:1058"
+ },
+ {
+  "en": "1 app on the list",
+  "where": "src/store_app_23.cpp:1066"
+ },
+ {
+  "en": "{n} apps on the list",
+  "where": "src/store_app_23.cpp:1066"
+ },
+ {
+  "en": "1 app on the list, from {from}",
+  "where": "src/store_app_23.cpp:1067"
+ },
+ {
+  "en": "{n} apps on the list, from {from}",
+  "where": "src/store_app_23.cpp:1068"
+ },
+ {
+  "en": "Not in the store now",
+  "where": "src/store_app_23.cpp:1078"
+ },
+ {
+  "en": "Comes back",
+  "where": "src/store_app_23.cpp:1078"
+ },
+ {
+  "en": "Here already",
+  "where": "src/store_app_23.cpp:1078"
+ },
+ {
+  "en": "Install the {n} missing",
+  "where": "src/store_app_23.cpp:1088"
+ },
+ {
+  "en": "Nothing's missing",
+  "where": "src/store_app_23.cpp:1088"
+ },
+ {
+  "en": "Put back the apps you had: from the list a linked phone keeps, a my-apps.json on a USB drive, or one sent from your phone.",
+  "where": "src/store_app_23.cpp:1096"
+ },
+ {
+  "en": "Turn off",
+  "where": "src/store_app_23.cpp:1124"
+ },
+ {
+  "en": "Install again",
+  "where": "src/store_app_23.cpp:1124"
+ },
+ {
+  "en": "Remove",
+  "where": "src/store_app_23.cpp:1124"
+ },
+ {
+  "en": "Turn on",
+  "where": "src/store_app_23.cpp:1125"
+ },
+ {
+  "en": "{name} mods",
+  "where": "src/store_app_23.cpp:1174"
+ },
+ {
+  "en": "Each one is checked against its SHA-256 before it goes in the game's {folder} folder.",
+  "where": "src/store_app_23.cpp:1178"
+ },
+ {
+  "en": "On",
+  "where": "src/store_app_23.cpp:1194"
+ },
+ {
+  "en": "Website",
+  "where": "src/store_app_272.cpp:59"
+ },
+ {
+  "en": "Support",
+  "where": "src/store_app_272.cpp:60"
+ },
+ {
+  "en": "1 app in RecompStore",
+  "where": "src/store_app_272.cpp:280"
+ },
+ {
+  "en": "{n} apps in RecompStore",
+  "where": "src/store_app_272.cpp:280"
+ },
+ {
+  "en": "APPS BY {name}",
+  "where": "src/store_app_272.cpp:309"
+ },
+ {
+  "en": "Nothing listed right now.",
+  "where": "src/store_app_272.cpp:314"
+ },
+ {
+  "en": "Copy",
+  "where": "src/store_app_files.cpp:32"
+ },
+ {
+  "en": "Paste here",
+  "where": "src/store_app_files.cpp:34"
+ },
+ {
+  "en": "Duplicate",
+  "where": "src/store_app_files.cpp:35"
+ },
+ {
+  "en": "Rename",
+  "where": "src/store_app_files.cpp:36"
+ },
+ {
+  "en": "New folder",
+  "where": "src/store_app_files.cpp:37"
+ },
+ {
+  "en": "Unpin from Look in",
+  "where": "src/store_app_files.cpp:38"
+ },
+ {
+  "en": "Pin to Look in",
+  "where": "src/store_app_files.cpp:38"
+ },
+ {
+  "en": "Stop",
+  "where": "src/store_app_files.cpp:40"
+ },
+ {
+  "en": "Deleting",
+  "where": "src/store_app_files.cpp:46"
+ },
+ {
+  "en": "Unpinned {name} from Look in.",
+  "where": "src/store_app_files.cpp:97"
+ },
+ {
+  "en": "Look in holds 12 pinned folders. Unpin one first.",
+  "where": "src/store_app_files.cpp:101"
+ },
+ {
+  "en": "Pinned {name} to Look in.",
+  "where": "src/store_app_files.cpp:104"
+ },
+ {
+  "en": "That can't be done here.",
+  "where": "src/store_app_files.cpp:220"
+ },
+ {
+  "en": "Wait for what's going to finish first.",
+  "where": "src/store_app_files.cpp:249"
+ },
+ {
+  "en": "Stopping…",
+  "where": "src/store_app_files.cpp:275"
+ },
+ {
+  "en": "Renamed to {name}.",
+  "where": "src/store_app_files.cpp:307"
+ },
+ {
+  "en": "Type a name first.",
+  "where": "src/store_app_files.cpp:307"
+ },
+ {
+  "en": "Made {name}.",
+  "where": "src/store_app_files.cpp:313"
+ },
+ {
+  "en": "{step} {name}",
+  "where": "src/store_app_files.cpp:357"
+ },
+ {
+  "en": "1 file",
+  "where": "src/store_app_files.cpp:359"
+ },
+ {
+  "en": "{n} files",
+  "where": "src/store_app_files.cpp:359"
+ },
+ {
+  "en": "Options to stop",
+  "where": "src/store_app_files.cpp:361"
+ },
+ {
+  "en": "Moving {name}: open the folder it goes in, then Options > Paste here.",
+  "where": "src/store_app_files.cpp:371"
+ },
+ {
+  "en": "Copying {name}: open the folder it goes in, then Options > Paste here.",
+  "where": "src/store_app_files.cpp:372"
+ },
+ {
+  "en": "Options copies, moves, renames or deletes. Square pins a folder to Look in.",
+  "where": "src/store_app_files.cpp:377"
+ },
+ {
+  "en": "The folder and everything in it go. It can't be undone.",
+  "where": "src/store_app_files.cpp:384"
+ },
+ {
+  "en": "This folder",
+  "where": "src/store_app_files.cpp:386"
+ },
+ {
+  "en": "Folder",
+  "where": "src/store_app_files.cpp:386"
+ },
+ {
+  "en": "Moving {name}: pick where it goes, open that folder, then Options > Paste here.",
+  "where": "src/store_app_files.cpp:504"
+ },
+ {
+  "en": "Copying {name}: pick where it goes, open that folder, then Options > Paste here.",
+  "where": "src/store_app_files.cpp:505"
+ },
+ {
+  "en": "Deleting {name}…",
+  "where": "src/store_app_files.cpp:521"
+ },
+ {
+  "en": "That can't be deleted here.",
+  "where": "src/store_app_files.cpp:527"
+ },
+ {
+  "en": "File",
+  "where": "src/store_app_files.cpp:550"
+ },
+ {
+  "en": "Open in Files",
+  "where": "src/store_app_files.cpp:556"
+ },
+ {
+  "en": "Show in Files",
+  "where": "src/store_app_files.cpp:556"
+ },
+ {
+  "en": "Copy to…",
+  "where": "src/store_app_files.cpp:556"
+ },
+ {
+  "en": "Move to…",
+  "where": "src/store_app_files.cpp:557"
+ },
+ {
+  "en": "Discover",
+  "where": "src/store_app_library.cpp:63"
+ },
+ {
+  "en": "Games",
+  "where": "src/store_app_library.cpp:64"
+ },
+ {
+  "en": "Emulators",
+  "where": "src/store_app_library.cpp:65"
+ },
+ {
+  "en": "Apps",
+  "where": "src/store_app_library.cpp:66"
+ },
+ {
+  "en": "Tools",
+  "where": "src/store_app_library.cpp:67"
+ },
+ {
+  "en": "My Apps",
+  "where": "src/store_app_library.cpp:68"
+ },
+ {
+  "en": "Updates",
+  "where": "src/store_app_library.cpp:69"
+ },
+ {
+  "en": "Library",
+  "where": "src/store_app_library.cpp:70"
+ },
+ {
+  "en": "Settings",
+  "where": "src/store_app_library.cpp:71"
+ },
+ {
+  "en": "Removed {name} from favorites",
+  "where": "src/store_app_library.cpp:181"
+ },
+ {
+  "en": "Added {name} to favorites",
+  "where": "src/store_app_library.cpp:187"
+ },
+ {
+  "en": "All",
+  "where": "src/store_app_library.cpp:272"
+ },
+ {
+  "en": "Stopping after this one.",
+  "where": "src/store_app_library.cpp:386"
+ },
+ {
+  "en": "Installed or updated 1 app.",
+  "where": "src/store_app_library.cpp:442"
+ },
+ {
+  "en": "Installed or updated {n} apps.",
+  "where": "src/store_app_library.cpp:442"
+ },
+ {
+  "en": "Updated 1 app.",
+  "where": "src/store_app_library.cpp:443"
+ },
+ {
+  "en": "Updated {n} apps.",
+  "where": "src/store_app_library.cpp:443"
+ },
+ {
+  "en": "Installed or updated {n} of {all}. Didn't finish: {names}. Open it to see why.",
+  "where": "src/store_app_library.cpp:452"
+ },
+ {
+  "en": "Updated {n} of {all}. Didn't finish: {names}. Open it to see why.",
+  "where": "src/store_app_library.cpp:454"
+ },
+ {
+  "en": "1 folder on this PS5",
+  "where": "src/store_app_library.cpp:662"
+ },
+ {
+  "en": "{n} folders on this PS5",
+  "where": "src/store_app_library.cpp:662"
+ },
+ {
+  "en": "{shown} of 1 folder on this PS5",
+  "where": "src/store_app_library.cpp:664"
+ },
+ {
+  "en": "{shown} of {n} folders on this PS5",
+  "where": "src/store_app_library.cpp:665"
+ },
+ {
+  "en": "at least {size}",
+  "where": "src/store_app_library.cpp:668"
+ },
+ {
+  "en": "Can't see the console's storage",
+  "where": "src/store_app_library.cpp:669"
+ },
+ {
+  "en": "1 drive",
+  "where": "src/store_app_library.cpp:675"
+ },
+ {
+  "en": "{n} drives",
+  "where": "src/store_app_library.cpp:675"
+ },
+ {
+  "en": "1 app installed",
+  "where": "src/store_app_library.cpp:678"
+ },
+ {
+  "en": "{n} apps installed",
+  "where": "src/store_app_library.cpp:678"
+ },
+ {
+  "en": "Betas",
+  "where": "src/store_app_library.cpp:682"
+ },
+ {
+  "en": "On this PS5",
+  "where": "src/store_app_library.cpp:682"
+ },
+ {
+  "en": "Drives",
+  "where": "src/store_app_library.cpp:682"
+ },
+ {
+  "en": "No favorites installed. Square on an app adds it to your favorites.",
+  "where": "src/store_app_library.cpp:757"
+ },
+ {
+  "en": "Nothing installed yet. Find something in Discover, and it shows up here with its updates.",
+  "where": "src/store_app_library.cpp:758"
+ },
+ {
+  "en": "Queued",
+  "where": "src/store_app_library.cpp:793"
+ },
+ {
+  "en": "button|Update",
+  "where": "src/store_app_library.cpp:793"
+ },
+ {
+  "en": "button|Open",
+  "where": "src/store_app_library.cpp:793"
+ },
+ {
+  "en": "Unlocked on this PS5 · not installed yet",
+  "where": "src/store_app_library.cpp:815"
+ },
+ {
+  "en": "Got a code for a game in testing? It unlocks here.",
+  "where": "src/store_app_library.cpp:827"
+ },
+ {
+  "en": "1 game",
+  "where": "src/store_app_library.cpp:926"
+ },
+ {
+  "en": "{n} games",
+  "where": "src/store_app_library.cpp:926"
+ },
+ {
+  "en": "1 emulator",
+  "where": "src/store_app_library.cpp:927"
+ },
+ {
+  "en": "{n} emulators",
+  "where": "src/store_app_library.cpp:927"
+ },
+ {
+  "en": "1 tool",
+  "where": "src/store_app_library.cpp:928"
+ },
+ {
+  "en": "{n} tools",
+  "where": "src/store_app_library.cpp:928"
+ },
+ {
+  "en": "Name",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "Popular",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "sort|New",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "New",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "sort|Updated",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "Updated",
+  "where": "src/store_app_library.cpp:935"
+ },
+ {
+  "en": "Sort: {sort}",
+  "where": "src/store_app_library.cpp:936"
+ },
+ {
+  "en": "Search",
+  "where": "src/store_app_library.cpp:944"
+ },
+ {
+  "en": "Search: {search}",
+  "where": "src/store_app_library.cpp:944"
+ },
+ {
+  "en": "Nothing here yet.",
+  "where": "src/store_app_library.cpp:976"
+ },
+ {
+  "en": "Nothing matches \"{search}\". Square on Search clears it.",
+  "where": "src/store_app_library.cpp:977"
+ },
+ {
+  "en": "TABS",
+  "where": "src/store_app_library.cpp:1014"
+ },
+ {
+  "en": "LOOK",
+  "where": "src/store_app_library.cpp:1015"
+ },
+ {
+  "en": "DISCOVER",
+  "where": "src/store_app_library.cpp:1016"
+ },
+ {
+  "en": "MOTION",
+  "where": "src/store_app_library.cpp:1017"
+ },
+ {
+  "en": "ADVANCED",
+  "where": "src/store_app_library.cpp:1018"
+ },
+ {
+  "en": "Recently installed",
+  "where": "src/store_app_library.cpp:1082"
+ },
+ {
+  "en": "Updates first",
+  "where": "src/store_app_library.cpp:1082"
+ },
+ {
+  "en": "As the store sets them",
+  "where": "src/store_app_library.cpp:1089"
+ },
+ {
+  "en": "No extra tabs",
+  "where": "src/store_app_library.cpp:1094"
+ },
+ {
+  "en": "1 extra tab",
+  "where": "src/store_app_library.cpp:1094"
+ },
+ {
+  "en": "{n} extra tabs",
+  "where": "src/store_app_library.cpp:1094"
+ },
+ {
+  "en": "Start on",
+  "where": "src/store_app_library.cpp:1097"
+ },
+ {
+  "en": "The tab the store opens on.",
+  "where": "src/store_app_library.cpp:1097"
+ },
+ {
+  "en": "Tabs",
+  "where": "src/store_app_library.cpp:1098"
+ },
+ {
+  "en": "Give Games, Emulators, Apps or Tools a tab of their own.",
+  "where": "src/store_app_library.cpp:1098"
+ },
+ {
+  "en": "My Apps view",
+  "where": "src/store_app_library.cpp:1099"
+ },
+ {
+  "en": "A grid, or a list with more about each app.",
+  "where": "src/store_app_library.cpp:1099"
+ },
+ {
+  "en": "Grid",
+  "where": "src/store_app_library.cpp:1099"
+ },
+ {
+  "en": "List",
+  "where": "src/store_app_library.cpp:1099"
+ },
+ {
+  "en": "My Apps order",
+  "where": "src/store_app_library.cpp:1100"
+ },
+ {
+  "en": "Favorites always come first.",
+  "where": "src/store_app_library.cpp:1100"
+ },
+ {
+  "en": "Favorites on Discover",
+  "where": "src/store_app_library.cpp:1101"
+ },
+ {
+  "en": "A row of your favorites at the top of Discover. Square adds an app.",
+  "where": "src/store_app_library.cpp:1101"
+ },
+ {
+  "en": "Icon colors",
+  "where": "src/store_app_library.cpp:1102"
+ },
+ {
+  "en": "The icons for Games, Emulators, Apps and Tools.",
+  "where": "src/store_app_library.cpp:1102"
+ },
+ {
+  "en": "Match the logo",
+  "where": "src/store_app_library.cpp:1102"
+ },
+ {
+  "en": "Colorful",
+  "where": "src/store_app_library.cpp:1102"
+ },
+ {
+  "en": "Background",
+  "where": "src/store_app_library.cpp:1103"
+ },
+ {
+  "en": "The focused app's art and color behind everything, or a calm gradient.",
+  "where": "src/store_app_library.cpp:1103"
+ },
+ {
+  "en": "App art",
+  "where": "src/store_app_library.cpp:1103"
+ },
+ {
+  "en": "Calm",
+  "where": "src/store_app_library.cpp:1103"
+ },
+ {
+  "en": "Reduce motion",
+  "where": "src/store_app_library.cpp:1104"
+ },
+ {
+  "en": "Less movement: no shimmer, no easing, no sliding.",
+  "where": "src/store_app_library.cpp:1104"
+ },
+ {
+  "en": "Advanced mode",
+  "where": "src/store_app_library.cpp:1105"
+ },
+ {
+  "en": "Shows title IDs and folders, and where new apps install.",
+  "where": "src/store_app_library.cpp:1105"
+ },
+ {
+  "en": "Install new apps to",
+  "where": "src/store_app_library.cpp:1106"
+ },
+ {
+  "en": "Updates go where each app already is. ShadowMountPlus finds apps in all of these.",
+  "where": "src/store_app_library.cpp:1106"
+ },
+ {
+  "en": "{drive} (not connected)",
+  "where": "src/store_app_library.cpp:1181"
+ },
+ {
+  "en": "Console storage",
+  "where": "src/store_app_library.cpp:1181"
+ },
+ {
+  "en": "Hide notes",
+  "where": "src/store_app_library.cpp:1208"
+ },
+ {
+  "en": "List view",
+  "where": "src/store_app_library.cpp:1210"
+ },
+ {
+  "en": "Grid view",
+  "where": "src/store_app_library.cpp:1210"
+ },
+ {
+  "en": "Its apps",
+  "where": "src/store_app_library.cpp:1212"
+ },
+ {
+  "en": "Mark",
+  "where": "src/store_app_library.cpp:1225"
+ },
+ {
+  "en": "Manage",
+  "where": "src/store_app_library.cpp:1226"
+ },
+ {
+  "en": "What's new",
+  "where": "src/store_app_library.cpp:1233"
+ },
+ {
+  "en": "See all",
+  "where": "src/store_app_library.cpp:1234"
+ },
+ {
+  "en": "There's more in its patch notes, on its page.",
+  "where": "src/store_app_library.cpp:1346"
+ },
+ {
+  "en": "1 update",
+  "where": "src/store_app_library.cpp:1437"
+ },
+ {
+  "en": "{n} updates",
+  "where": "src/store_app_library.cpp:1437"
+ },
+ {
+  "en": "Everything is up to date. Triangle looks again.",
+  "where": "src/store_app_library.cpp:1449"
+ },
+ {
+  "en": "Getting its patch notes from GitHub…",
+  "where": "src/store_app_library.cpp:1502"
+ },
+ {
+  "en": "No patch notes for this update.",
+  "where": "src/store_app_library.cpp:1502"
+ },
+ {
+  "en": "You have {version}",
+  "where": "src/store_app_library.cpp:1512"
+ },
+ {
+  "en": "Waiting",
+  "where": "src/store_app_library.cpp:1514"
+ },
+ {
+  "en": "Updating {n} of {all}",
+  "where": "src/store_app_library.cpp:1530"
+ },
+ {
+  "en": "Update all",
+  "where": "src/store_app_library.cpp:1531"
+ },
+ {
+  "en": "1 update, one after another. Your saves and game files stay as they are.",
+  "where": "src/store_app_library.cpp:1538"
+ },
+ {
+  "en": "{n} updates, one after another. Your saves and game files stay as they are.",
+  "where": "src/store_app_library.cpp:1538"
+ },
+ {
+  "en": "Stop after this",
+  "where": "src/store_app_library.cpp:1540"
+ },
+ {
+  "en": "Downloading {done} of {size}",
+  "where": "src/store_app_library.cpp:1571"
+ },
+ {
+  "en": "Getting the download ready…",
+  "where": "src/store_app_library.cpp:1572"
+ },
+ {
+  "en": "A new version of the store. It downloads, closes, updates itself and opens again.",
+  "where": "src/store_app_library.cpp:1573"
+ },
+ {
+  "en": "just now",
+  "where": "src/store_app_link.cpp:51"
+ },
+ {
+  "en": "1 minute ago",
+  "where": "src/store_app_link.cpp:52"
+ },
+ {
+  "en": "{n} minutes ago",
+  "where": "src/store_app_link.cpp:52"
+ },
+ {
+  "en": "an hour ago",
+  "where": "src/store_app_link.cpp:53"
+ },
+ {
+  "en": "1 hour ago",
+  "where": "src/store_app_link.cpp:54"
+ },
+ {
+  "en": "{n} hours ago",
+  "where": "src/store_app_link.cpp:54"
+ },
+ {
+  "en": "yesterday",
+  "where": "src/store_app_link.cpp:55"
+ },
+ {
+  "en": "1 day ago",
+  "where": "src/store_app_link.cpp:56"
+ },
+ {
+  "en": "{n} days ago",
+  "where": "src/store_app_link.cpp:56"
+ },
+ {
+  "en": "Link your phone or PC to this PS5, then send it apps to install, sources to add and finished bug reports from recompstore.com, and see what's on it from anywhere.",
+  "where": "src/store_app_link.cpp:111"
+ },
+ {
+  "en": "The site couldn't make a code.",
+  "where": "src/store_app_link.cpp:125"
+ },
+ {
+  "en": "Getting a code…",
+  "where": "src/store_app_link.cpp:137"
+ },
+ {
+  "en": "YOUR CODE",
+  "where": "src/store_app_link.cpp:143"
+ },
+ {
+  "en": "Good for {time}. A new one comes when it runs out.",
+  "where": "src/store_app_link.cpp:154"
+ },
+ {
+  "en": "Scan it with your phone's camera, or go to recompstore.com/link on any browser and type it.",
+  "where": "src/store_app_link.cpp:159"
+ },
+ {
+  "en": "New code",
+  "where": "src/store_app_link.cpp:160"
+ },
+ {
+  "en": "LINKED TO THIS PS5",
+  "where": "src/store_app_link.cpp:170"
+ },
+ {
+  "en": "Linked {date}",
+  "where": "src/store_app_link.cpp:187"
+ },
+ {
+  "en": "Seen {when}",
+  "where": "src/store_app_link.cpp:189"
+ },
+ {
+  "en": "seen {when}",
+  "where": "src/store_app_link.cpp:189"
+ },
+ {
+  "en": "Press X again to unlink it",
+  "where": "src/store_app_link.cpp:191"
+ },
+ {
+  "en": "X: Unlink",
+  "where": "src/store_app_link.cpp:194"
+ },
+ {
+  "en": "Nothing yet.",
+  "where": "src/store_app_link.cpp:202"
+ },
+ {
+  "en": "Your PS5 isn't online, so this can't be checked.",
+  "where": "src/store_app_link.cpp:202"
+ },
+ {
+  "en": "The site made you a code instead? Enter it in Settings > Redeem a code.",
+  "where": "src/store_app_link.cpp:207"
+ },
+ {
+  "en": "Unlinked {name}",
+  "where": "src/store_app_link.cpp:240"
+ },
+ {
+  "en": "Add apps from a GitHub repo, or from a list of repos someone made. Their apps show up in the store with the others, and update the same way.",
+  "where": "src/store_app_link.cpp:264"
+ },
+ {
+  "en": "RecompStore doesn't check apps from sources you add. Add only sources you trust.",
+  "where": "src/store_app_link.cpp:269"
+ },
+ {
+  "en": "Add a source",
+  "where": "src/store_app_link.cpp:278"
+ },
+ {
+  "en": "Or send one from your phone: recompstore.com, My PS5.",
+  "where": "src/store_app_link.cpp:285"
+ },
+ {
+  "en": "YOUR SOURCES",
+  "where": "src/store_app_link.cpp:294"
+ },
+ {
+  "en": "LIST",
+  "where": "src/store_app_link.cpp:307"
+ },
+ {
+  "en": "REPO",
+  "where": "src/store_app_link.cpp:307"
+ },
+ {
+  "en": "Reading it…",
+  "where": "src/store_app_link.cpp:315"
+ },
+ {
+  "en": "Taken down. {why}",
+  "where": "src/store_app_link.cpp:316"
+ },
+ {
+  "en": "No PS5 apps in it",
+  "where": "src/store_app_link.cpp:320"
+ },
+ {
+  "en": "1 repo couldn't be used",
+  "where": "src/store_app_link.cpp:321"
+ },
+ {
+  "en": "{n} repos couldn't be used",
+  "where": "src/store_app_link.cpp:321"
+ },
+ {
+  "en": "X: Choices",
+  "where": "src/store_app_link.cpp:325"
+ },
+ {
+  "en": "From a source you added. RecompStore doesn't check apps from sources you add: install only what you trust.",
+  "where": "src/store_app_link.cpp:372"
+ },
+ {
+  "en": "From {source}. RecompStore doesn't check apps from sources you add: install only what you trust.",
+  "where": "src/store_app_link.cpp:373"
+ },
+ {
+  "en": "Added. Reading it now…",
+  "where": "src/store_app_link.cpp:413"
+ },
+ {
+  "en": "Say a few words about what's wrong with it, then send it again.",
+  "where": "src/store_app_link.cpp:435"
+ },
+ {
+  "en": "Sending your report…",
+  "where": "src/store_app_link.cpp:442"
+ },
+ {
+  "en": "Added the source your phone sent",
+  "where": "src/store_app_link.cpp:473"
+ },
+ {
+  "en": "Added {source}. Reading it now…",
+  "where": "src/store_app_link.cpp:474"
+ },
+ {
+  "en": "Pinned as a tab. Customize > Tabs puts it in order.",
+  "where": "src/store_app_link.cpp:489"
+ },
+ {
+  "en": "Its tab is gone.",
+  "where": "src/store_app_link.cpp:489"
+ },
+ {
+  "en": "Removed {source}. Apps you installed from it stay installed.",
+  "where": "src/store_app_link.cpp:499"
+ },
+ {
+  "en": "Add this source?",
+  "where": "src/store_app_link.cpp:524"
+ },
+ {
+  "en": "Your phone sent it. RecompStore doesn't check apps from sources you add, so add it only if you trust it.",
+  "where": "src/store_app_link.cpp:525"
+ },
+ {
+  "en": "1 app from it is in the store.",
+  "where": "src/store_app_link.cpp:530"
+ },
+ {
+  "en": "{n} apps from it are in the store.",
+  "where": "src/store_app_link.cpp:530"
+ },
+ {
+  "en": "It has no PS5 apps right now.",
+  "where": "src/store_app_link.cpp:531"
+ },
+ {
+  "en": "The store is reading it.",
+  "where": "src/store_app_link.cpp:533"
+ },
+ {
+  "en": "Add it",
+  "where": "src/store_app_link.cpp:557"
+ },
+ {
+  "en": "Not now",
+  "where": "src/store_app_link.cpp:557"
+ },
+ {
+  "en": "Unpin tab",
+  "where": "src/store_app_link.cpp:558"
+ },
+ {
+  "en": "Pin as a tab",
+  "where": "src/store_app_link.cpp:558"
+ },
+ {
+  "en": "Report it",
+  "where": "src/store_app_link.cpp:559"
+ },
+ {
+  "en": "Your report {code} is finished. Thanks.",
+  "where": "src/store_app_link.cpp:616"
+ },
+ {
+  "en": "Your phone sent an app this store doesn't have",
+  "where": "src/store_app_link.cpp:628"
+ },
+ {
+  "en": "{name} is kept at {version}. Update it from its page.",
+  "where": "src/store_app_link.cpp:641"
+ },
+ {
+  "en": "{name} is already installed",
+  "where": "src/store_app_link.cpp:642"
+ },
+ {
+  "en": "Updating {name}, sent from your phone",
+  "where": "src/store_app_link.cpp:654"
+ },
+ {
+  "en": "Installing {name}, sent from your phone",
+  "where": "src/store_app_link.cpp:655"
+ },
+ {
+  "en": "Biggest",
+  "where": "src/store_app_manager.cpp:51"
+ },
+ {
+  "en": "Newest",
+  "where": "src/store_app_manager.cpp:51"
+ },
+ {
+  "en": "Location",
+  "where": "src/store_app_manager.cpp:51"
+ },
+ {
+  "en": "Sort: {order}",
+  "where": "src/store_app_manager.cpp:52"
+ },
+ {
+  "en": "From RecompStore",
+  "where": "src/store_app_manager.cpp:123"
+ },
+ {
+  "en": "Not from the store",
+  "where": "src/store_app_manager.cpp:124"
+ },
+ {
+  "en": "USB drive {n}",
+  "where": "src/store_app_manager.cpp:129"
+ },
+ {
+  "en": "Delete {n}",
+  "where": "src/store_app_manager.cpp:145"
+ },
+ {
+  "en": "Select none",
+  "where": "src/store_app_manager.cpp:146"
+ },
+ {
+  "en": "Select all",
+  "where": "src/store_app_manager.cpp:146"
+ },
+ {
+  "en": "Show: {filter}",
+  "where": "src/store_app_manager.cpp:149"
+ },
+ {
+  "en": "Refresh home screen",
+  "where": "src/store_app_manager.cpp:150"
+ },
+ {
+  "en": "Reload ShadowMountPlus",
+  "where": "src/store_app_manager.cpp:150"
+ },
+ {
+  "en": "Mark the apps to delete first",
+  "where": "src/store_app_manager.cpp:161"
+ },
+ {
+  "en": "Couldn't refresh your home screen. {why}",
+  "where": "src/store_app_manager.cpp:270"
+ },
+ {
+  "en": "Closing the store for a moment…",
+  "where": "src/store_app_manager.cpp:280"
+ },
+ {
+  "en": "Choose your ShadowMountPlus file in Settings > ShadowMountPlus first.",
+  "where": "src/store_app_manager.cpp:298"
+ },
+ {
+  "en": "Couldn't reload ShadowMountPlus. {why}",
+  "where": "src/store_app_manager.cpp:315"
+ },
+ {
+  "en": "RecompStore can't be deleted from here",
+  "where": "src/store_app_manager.cpp:390"
+ },
+ {
+  "en": "Working…",
+  "where": "src/store_app_manager.cpp:429"
+ },
+ {
+  "en": "THIS STORE",
+  "where": "src/store_app_manager.cpp:443"
+ },
+ {
+  "en": "RECOMPSTORE",
+  "where": "src/store_app_manager.cpp:443"
+ },
+ {
+  "en": "{percent}%",
+  "where": "src/store_app_manager.cpp:450"
+ },
+ {
+  "en": "No title ID",
+  "where": "src/store_app_manager.cpp:454"
+ },
+ {
+  "en": "Not an app: no eboot.bin",
+  "where": "src/store_app_manager.cpp:454"
+ },
+ {
+  "en": "Size…",
+  "where": "src/store_app_manager.cpp:456"
+ },
+ {
+  "en": "Not an app",
+  "where": "src/store_app_manager.cpp:523"
+ },
+ {
+  "en": "Cross marks an app",
+  "where": "src/store_app_manager.cpp:546"
+ },
+ {
+  "en": "1 marked",
+  "where": "src/store_app_manager.cpp:546"
+ },
+ {
+  "en": "{n} marked",
+  "where": "src/store_app_manager.cpp:546"
+ },
+ {
+  "en": "ShadowMountPlus is running",
+  "where": "src/store_app_manager.cpp:547"
+ },
+ {
+  "en": "ShadowMountPlus {version} is running",
+  "where": "src/store_app_manager.cpp:547"
+ },
+ {
+  "en": "ShadowMountPlus isn't running",
+  "where": "src/store_app_manager.cpp:548"
+ },
+ {
+  "en": "Looking in your homebrew folders…",
+  "where": "src/store_app_manager.cpp:599"
+ },
+ {
+  "en": "Nothing in your homebrew folders.",
+  "where": "src/store_app_manager.cpp:600"
+ },
+ {
+  "en": "Nothing here. Show: All lists everything.",
+  "where": "src/store_app_manager.cpp:600"
+ },
+ {
+  "en": "New ID",
+  "where": "src/store_app_manager.cpp:636"
+ },
+ {
+  "en": "Give it {title_id}",
+  "where": "src/store_app_manager.cpp:645"
+ },
+ {
+  "en": "Couldn't open {name}. {why}",
+  "where": "src/store_app_manager.cpp:706"
+ },
+ {
+  "en": "There's no free title ID left to give it.",
+  "where": "src/store_app_manager.cpp:740"
+ },
+ {
+  "en": "Moving {name} to {place}…",
+  "where": "src/store_app_manager.cpp:771"
+ },
+ {
+  "en": "Giving {name} {title_id}…",
+  "where": "src/store_app_manager.cpp:776"
+ },
+ {
+  "en": "The store is busy. Try again in a moment.",
+  "where": "src/store_app_manager.cpp:799"
+ },
+ {
+  "en": "its size isn't worked out yet",
+  "where": "src/store_app_manager.cpp:815"
+ },
+ {
+  "en": "This is RecompStore itself. It isn't moved, renamed or deleted from here.",
+  "where": "src/store_app_manager.cpp:824"
+ },
+ {
+  "en": "This folder has no eboot.bin, so it isn't an app: something left behind. {place}, {size}.",
+  "where": "src/store_app_manager.cpp:826"
+ },
+ {
+  "en": "Version {version}.",
+  "where": "src/store_app_manager.cpp:828"
+ },
+ {
+  "en": "{place}, {size}.",
+  "where": "src/store_app_manager.cpp:829"
+ },
+ {
+  "en": "Put there some other way than RecompStore.",
+  "where": "src/store_app_manager.cpp:830"
+ },
+ {
+  "en": "Installed by RecompStore.",
+  "where": "src/store_app_manager.cpp:830"
+ },
+ {
+  "en": "Move {name}",
+  "where": "src/store_app_manager.cpp:833"
+ },
+ {
+  "en": "From {place}",
+  "where": "src/store_app_manager.cpp:834"
+ },
+ {
+  "en": "There's nowhere else to move it. Connect a USB drive or an M.2 SSD, then try again.",
+  "where": "src/store_app_manager.cpp:835"
+ },
+ {
+  "en": "It's copied there, every file is checked, then the copy here is deleted. Its tile follows it once the store closes.",
+  "where": "src/store_app_manager.cpp:836"
+ },
+ {
+  "en": "Give {name} a new title ID?",
+  "where": "src/store_app_manager.cpp:839"
+ },
+ {
+  "en": "From {old_id} to {new_id}",
+  "where": "src/store_app_manager.cpp:840"
+ },
+ {
+  "en": "Its param.json and its folder change to {new_id}, and its tile changes once the store closes. Saves it made as {old_id} stay with {old_id}.",
+  "where": "src/store_app_manager.cpp:841"
+ },
+ {
+  "en": "RecompStore keeps updating it under the new ID.",
+  "where": "src/store_app_manager.cpp:843"
+ },
+ {
+  "en": "Everything in its folder goes ({size}), saves kept there too. Its tile comes off your home screen once the store closes.",
+  "where": "src/store_app_manager.cpp:848"
+ },
+ {
+  "en": "Everything in its folder goes ({size}). Keep my saves leaves its save folders. Its tile comes off your home screen once the store closes.",
+  "where": "src/store_app_manager.cpp:850"
+ },
+ {
+  "en": "Deleted it.",
+  "where": "src/store_app_manager.cpp:916"
+ },
+ {
+  "en": "Deleted {name}.",
+  "where": "src/store_app_manager.cpp:916"
+ },
+ {
+  "en": "Its tile comes off your home screen once the store closes.",
+  "where": "src/store_app_manager.cpp:918"
+ },
+ {
+  "en": "ShadowMountPlus took its tile off your home screen.",
+  "where": "src/store_app_manager.cpp:919"
+ },
+ {
+  "en": "Looking at your drives…",
+  "where": "src/store_app_manager.cpp:1002"
+ },
+ {
+  "en": "{free} free of {total}",
+  "where": "src/store_app_manager.cpp:1035"
+ },
+ {
+  "en": "Size unknown",
+  "where": "src/store_app_manager.cpp:1035"
+ },
+ {
+  "en": "Nothing at its top.",
+  "where": "src/store_app_manager.cpp:1071"
+ },
+ {
+  "en": "APPS ON IT",
+  "where": "src/store_app_manager.cpp:1078"
+ },
+ {
+  "en": "WHAT'S ON IT",
+  "where": "src/store_app_manager.cpp:1078"
+ },
+ {
+  "en": "USB drive {n} connected",
+  "where": "src/store_app_manager.cpp:1143"
+ },
+ {
+  "en": "USB drive {n} removed",
+  "where": "src/store_app_manager.cpp:1143"
+ },
+ {
+  "en": "{n} TB",
+  "where": "src/store_app_more.cpp:51"
+ },
+ {
+  "en": "Downloading",
+  "where": "src/store_app_more.cpp:62"
+ },
+ {
+  "en": "{n}th",
+  "where": "src/store_app_more.cpp:85"
+ },
+ {
+  "en": "{n}st",
+  "where": "src/store_app_more.cpp:86"
+ },
+ {
+  "en": "{n}nd",
+  "where": "src/store_app_more.cpp:87"
+ },
+ {
+  "en": "{n}rd",
+  "where": "src/store_app_more.cpp:88"
+ },
+ {
+  "en": "{name} is in Downloads already",
+  "where": "src/store_app_more.cpp:122"
+ },
+ {
+  "en": "Queued {name} ({place})",
+  "where": "src/store_app_more.cpp:130"
+ },
+ {
+  "en": "Starting",
+  "where": "src/store_app_more.cpp:168"
+ },
+ {
+  "en": "Checking",
+  "where": "src/store_app_more.cpp:172"
+ },
+ {
+  "en": "Next",
+  "where": "src/store_app_more.cpp:179"
+ },
+ {
+  "en": "Needs your answer",
+  "where": "src/store_app_more.cpp:182"
+ },
+ {
+  "en": "Install here",
+  "where": "src/store_app_more.cpp:329"
+ },
+ {
+  "en": "Got it",
+  "where": "src/store_app_more.cpp:330"
+ },
+ {
+  "en": "On or off",
+  "where": "src/store_app_more.cpp:331"
+ },
+ {
+  "en": "Cancelling {name}…",
+  "where": "src/store_app_more.cpp:388"
+ },
+ {
+  "en": "{name} is past its download: it finishes now",
+  "where": "src/store_app_more.cpp:389"
+ },
+ {
+  "en": "Took {name} out of Downloads",
+  "where": "src/store_app_more.cpp:396"
+ },
+ {
+  "en": "{name} is downloading, {n} waiting. One at a time.",
+  "where": "src/store_app_more.cpp:453"
+ },
+ {
+  "en": "{name} is downloading. One at a time.",
+  "where": "src/store_app_more.cpp:454"
+ },
+ {
+  "en": "{name} is installing, {n} waiting. One at a time.",
+  "where": "src/store_app_more.cpp:456"
+ },
+ {
+  "en": "{name} is installing. One at a time.",
+  "where": "src/store_app_more.cpp:457"
+ },
+ {
+  "en": "1 waiting. One at a time.",
+  "where": "src/store_app_more.cpp:460"
+ },
+ {
+  "en": "{n} waiting. One at a time.",
+  "where": "src/store_app_more.cpp:460"
+ },
+ {
+  "en": "Nothing downloading.",
+  "where": "src/store_app_more.cpp:462"
+ },
+ {
+  "en": "Install, Update and Update all add apps here.",
+  "where": "src/store_app_more.cpp:467"
+ },
+ {
+  "en": "Waiting, {place} in line",
+  "where": "src/store_app_more.cpp:501"
+ },
+ {
+  "en": "an update",
+  "where": "src/store_app_more.cpp:502"
+ },
+ {
+  "en": "Answer",
+  "where": "src/store_app_more.cpp:510"
+ },
+ {
+  "en": "Not enough room on {drive}",
+  "where": "src/store_app_more.cpp:576"
+ },
+ {
+  "en": "Install {name} to",
+  "where": "src/store_app_more.cpp:598"
+ },
+ {
+  "en": "The download is {size}. ShadowMountPlus finds it in any of these.",
+  "where": "src/store_app_more.cpp:602"
+ },
+ {
+  "en": "ShadowMountPlus finds it in any of these.",
+  "where": "src/store_app_more.cpp:603"
+ },
+ {
+  "en": "Settings' choice",
+  "where": "src/store_app_more.cpp:619"
+ },
+ {
+  "en": "Free space unknown",
+  "where": "src/store_app_more.cpp:622"
+ },
+ {
+  "en": "not enough room",
+  "where": "src/store_app_more.cpp:623"
+ },
+ {
+  "en": "Download cache",
+  "where": "src/store_app_more.cpp:703"
+ },
+ {
+  "en": "Everything else",
+  "where": "src/store_app_more.cpp:703"
+ },
+ {
+  "en": "Free",
+  "where": "src/store_app_more.cpp:703"
+ },
+ {
+  "en": "THE BIGGEST FOLDERS",
+  "where": "src/store_app_more.cpp:754"
+ },
+ {
+  "en": "Working out the sizes…",
+  "where": "src/store_app_more.cpp:757"
+ },
+ {
+  "en": "Clear download cache",
+  "where": "src/store_app_more.cpp:768"
+ },
+ {
+  "en": "Download cache is empty",
+  "where": "src/store_app_more.cpp:768"
+ },
+ {
+  "en": "RECOMPSTORE {version} · BUILD {build}",
+  "where": "src/store_app_more.cpp:886"
+ },
+ {
+  "en": "Getting the notes from GitHub…",
+  "where": "src/store_app_more.cpp:890"
+ },
+ {
+  "en": "No notes for this version yet.",
+  "where": "src/store_app_more.cpp:890"
+ },
+ {
+  "en": "Tabs are back to the default",
+  "where": "src/store_app_more.cpp:1012"
+ },
+ {
+  "en": "Discover, Library and Settings always stay.",
+  "where": "src/store_app_more.cpp:1035"
+ },
+ {
+  "en": "To move a tab, hold Square and press Up or Down.",
+  "where": "src/store_app_more.cpp:1035"
+ },
+ {
+  "en": "Back to the default",
+  "where": "src/store_app_more.cpp:1047"
+ },
+ {
+  "en": "Deleting 1 app…",
+  "where": "src/store_app_more.cpp:1141"
+ },
+ {
+  "en": "Deleting {n} apps…",
+  "where": "src/store_app_more.cpp:1141"
+ },
+ {
+  "en": "Everything in their folders goes, saves kept there too. Their tiles come off your home screen once the store closes. Apps from RecompStore go as from their page.",
+  "where": "src/store_app_more.cpp:1164"
+ },
+ {
+  "en": "Everything in their folders goes, saves kept there too. Their tiles come off your home screen once the store closes.",
+  "where": "src/store_app_more.cpp:1165"
+ },
+ {
+  "en": "Delete 1 app?",
+  "where": "src/store_app_more.cpp:1172"
+ },
+ {
+  "en": "Delete {n} apps?",
+  "where": "src/store_app_more.cpp:1172"
+ },
+ {
+  "en": "{size} in all",
+  "where": "src/store_app_more.cpp:1176"
+ },
+ {
+  "en": "At least {size} in all",
+  "where": "src/store_app_more.cpp:1176"
+ },
+ {
+  "en": "ShadowMountPlus isn't answering, and no file is chosen. Get it below.",
+  "where": "src/store_app_more.cpp:1215"
+ },
+ {
+  "en": "ShadowMountPlus isn't answering. Reload starts your file.",
+  "where": "src/store_app_more.cpp:1216"
+ },
+ {
+  "en": "Your ShadowMountPlus ({version}) is older than {needed}, which the store needs. Get a newer one below.",
+  "where": "src/store_app_more.cpp:1218"
+ },
+ {
+  "en": "Getting ShadowMountPlus {version} from GitHub…",
+  "where": "src/store_app_more.cpp:1252"
+ },
+ {
+  "en": "Running",
+  "where": "src/store_app_more.cpp:1278"
+ },
+ {
+  "en": "Running {version}",
+  "where": "src/store_app_more.cpp:1278"
+ },
+ {
+  "en": "Not answering",
+  "where": "src/store_app_more.cpp:1279"
+ },
+ {
+  "en": "RecompStore doesn't offer a download right now.",
+  "where": "src/store_app_more.cpp:1282"
+ },
+ {
+  "en": "RecompStore offers {version}, from drakmor's GitHub releases.",
+  "where": "src/store_app_more.cpp:1283"
+ },
+ {
+  "en": "That's the one RecompStore offers.",
+  "where": "src/store_app_more.cpp:1284"
+ },
+ {
+  "en": "Get ShadowMountPlus {version}",
+  "where": "src/store_app_more.cpp:1299"
+ },
+ {
+  "en": "Downloaded, checked and chosen as your file, then loaded: the store closes for a moment.",
+  "where": "src/store_app_more.cpp:1300"
+ },
+ {
+  "en": "Get",
+  "where": "src/store_app_more.cpp:1302"
+ },
+ {
+  "en": "Your ShadowMountPlus file",
+  "where": "src/store_app_more.cpp:1308"
+ },
+ {
+  "en": "What Reload and Refresh home screen start when it isn't running.",
+  "where": "src/store_app_more.cpp:1309"
+ },
+ {
+  "en": "Choose its file…",
+  "where": "src/store_app_more.cpp:1310"
+ },
+ {
+  "en": "Sends your file again. The store closes for a moment while it restarts.",
+  "where": "src/store_app_more.cpp:1316"
+ },
+ {
+  "en": "Closing…",
+  "where": "src/store_app_more.cpp:1317"
+ },
+ {
+  "en": "Reload",
+  "where": "src/store_app_more.cpp:1317"
+ },
+ {
+  "en": "The store closes for a moment while ShadowMountPlus adds new apps, then opens again.",
+  "where": "src/store_app_more.cpp:1322"
+ },
+ {
+  "en": "If your jailbreak loads ShadowMountPlus at boot, update that copy too.",
+  "where": "src/store_app_more.cpp:1341"
+ },
+ {
+  "en": "Repairing: RecompStore is downloading its list and pictures again. Your apps and saves stay as they are.",
+  "where": "src/store_app_more.cpp:1362"
+ },
+ {
+  "en": "Downloads the store keeps while it installs. What an install or the queue is using stays.",
+  "where": "src/store_app_more.cpp:1380"
+ },
+ {
+  "en": "Clearing…",
+  "where": "src/store_app_more.cpp:1381"
+ },
+ {
+  "en": "{size} in 1 file",
+  "where": "src/store_app_more.cpp:1382"
+ },
+ {
+  "en": "{size} in {n} files",
+  "where": "src/store_app_more.cpp:1383"
+ },
+ {
+  "en": "Empty",
+  "where": "src/store_app_more.cpp:1384"
+ },
+ {
+  "en": "See what's using space",
+  "where": "src/store_app_more.cpp:1385"
+ },
+ {
+  "en": "Each drive, the apps on it, and the biggest folders.",
+  "where": "src/store_app_more.cpp:1385"
+ },
+ {
+  "en": "Send files from a phone on the same Wi-Fi. They land in Uploads.",
+  "where": "src/store_app_more.cpp:1386"
+ },
+ {
+  "en": "Put back the apps you had, from a linked phone, a USB drive or your phone.",
+  "where": "src/store_app_more.cpp:1387"
+ },
+ {
+  "en": "Repair RecompStore",
+  "where": "src/store_app_more.cpp:1388"
+ },
+ {
+  "en": "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.",
+  "where": "src/store_app_more.cpp:1388"
+ },
+ {
+  "en": "button|Repair",
+  "where": "src/store_app_more.cpp:1388"
+ },
+ {
+  "en": "Repair",
+  "where": "src/store_app_more.cpp:1388"
+ },
+ {
+  "en": "Off for {name}, but Update everything automatically is on",
+  "where": "src/store_app_more.cpp:1424"
+ },
+ {
+  "en": "Auto-update off for {name}",
+  "where": "src/store_app_more.cpp:1425"
+ },
+ {
+  "en": "Auto-update on for {name}",
+  "where": "src/store_app_more.cpp:1430"
+ },
+ {
+  "en": "Updating {name} on its own",
+  "where": "src/store_app_more.cpp:1455"
+ },
+ {
+  "en": "Updating {n} apps on their own",
+  "where": "src/store_app_more.cpp:1455"
+ },
+ {
+  "en": "More like this",
+  "where": "src/store_app_more.cpp:1503"
+ },
+ {
+  "en": "People also installed",
+  "where": "src/store_app_more.cpp:1507"
+ },
+ {
+  "en": "More from {name}",
+  "where": "src/store_app_more.cpp:1512"
+ },
+ {
+  "en": "Current build",
+  "where": "src/store_app_versions.cpp:51"
+ },
+ {
+  "en": "Beta {version}",
+  "where": "src/store_app_versions.cpp:75"
+ },
+ {
+  "en": "{name} · beta builds",
+  "where": "src/store_app_versions.cpp:280"
+ },
+ {
+  "en": "Getting its versions from GitHub…",
+  "where": "src/store_app_versions.cpp:284"
+ },
+ {
+  "en": "GitHub couldn't be reached. Try again once your PS5 is online.",
+  "where": "src/store_app_versions.cpp:285"
+ },
+ {
+  "en": "There are no versions to pick from yet.",
+  "where": "src/store_app_versions.cpp:286"
+ },
+ {
+  "en": "Your saves and game files stay. Files a newer version added stay too.",
+  "where": "src/store_app_versions.cpp:343"
+ },
+ {
+  "en": "Update all skips it until you update it yourself.",
+  "where": "src/store_app_versions.cpp:345"
+ },
+ {
+  "en": "It's the newest version.",
+  "where": "src/store_app_versions.cpp:347"
+ },
+ {
+  "en": "Install {name} {version}?",
+  "where": "src/store_app_versions.cpp:348"
+ },
+ {
+  "en": "Not updated. Nothing on your PS5 was changed.",
+  "where": "src/store_app_versions.cpp:388"
+ },
+ {
+  "en": "Where {name} downloads from changed",
+  "where": "src/store_app_versions.cpp:420"
+ },
+ {
+  "en": "Only update if you trust the new place.",
+  "where": "src/store_app_versions.cpp:421"
+ },
+ {
+  "en": "Before",
+  "where": "src/store_app_versions.cpp:431"
+ },
+ {
+  "en": "Now",
+  "where": "src/store_app_versions.cpp:432"
+ },
+ {
+  "en": "Update from the new place",
+  "where": "src/store_app_versions.cpp:445"
+ },
+ {
+  "en": "{path} is nested too deep to back up.",
+  "where": "src/store_backup.cpp:165"
+ },
+ {
+  "en": "{path} can't be read (error {error}).",
+  "where": "src/store_backup.cpp:176"
+ },
+ {
+  "en": "There are too many save files to back up (65,000 at most).",
+  "where": "src/store_backup.cpp:210"
+ },
+ {
+  "en": "The copier couldn't go back to itself after reading {path}.",
+  "where": "src/store_backup.cpp:217"
+ },
+ {
+  "en": "{name}: its header isn't right",
+  "where": "src/store_backup.cpp:280"
+ },
+ {
+  "en": "{name} can't be read",
+  "where": "src/store_backup.cpp:291"
+ },
+ {
+  "en": "{name} is damaged (its CRC-32 is wrong)",
+  "where": "src/store_backup.cpp:299"
+ },
+ {
+  "en": "{path} can't be written (error {error})",
+  "where": "src/store_backup.cpp:324"
+ },
+ {
+  "en": "{path} couldn't be written whole. Is the storage full?",
+  "where": "src/store_backup.cpp:349"
+ },
+ {
+  "en": "{path} didn't read back right",
+  "where": "src/store_backup.cpp:357"
+ },
+ {
+  "en": "{path} didn't read back right ({why})",
+  "where": "src/store_backup.cpp:357"
+ },
+ {
+  "en": "A backup has to be a .zip.",
+  "where": "src/store_backup.cpp:416"
+ },
+ {
+  "en": "A save's place in the backup isn't right ({path}).",
+  "where": "src/store_backup.cpp:425"
+ },
+ {
+  "en": "There are no saves on the console to back up yet.",
+  "where": "src/store_backup.cpp:453"
+ },
+ {
+  "en": "{path} is over 4 GB: too big for a backup.",
+  "where": "src/store_backup.cpp:461"
+ },
+ {
+  "en": "These saves are over 4 GB: too big for a backup.",
+  "where": "src/store_backup.cpp:468"
+ },
+ {
+  "en": "The backup can't be written (error {error}).",
+  "where": "src/store_backup.cpp:476"
+ },
+ {
+  "en": "There isn't enough memory to make the backup.",
+  "where": "src/store_backup.cpp:484"
+ },
+ {
+  "en": "{path} couldn't be read whole.",
+  "where": "src/store_backup.cpp:541"
+ },
+ {
+  "en": "Writing the backup failed. Is the storage full?",
+  "where": "src/store_backup.cpp:549"
+ },
+ {
+  "en": "Backing up",
+  "where": "src/store_backup.cpp:573"
+ },
+ {
+  "en": "{path} changed while it was backed up. Close the game and try again.",
+  "where": "src/store_backup.cpp:583"
+ },
+ {
+  "en": "The backup isn't the size it was written at.",
+  "where": "src/store_backup.cpp:642"
+ },
+ {
+  "en": "Checking the backup",
+  "where": "src/store_backup.cpp:647"
+ },
+ {
+  "en": "The backup didn't read back right.",
+  "where": "src/store_backup.cpp:653"
+ },
+ {
+  "en": "The backup didn't read back right: {why}.",
+  "where": "src/store_backup.cpp:653"
+ },
+ {
+  "en": "The backup didn't read back right ({name}).",
+  "where": "src/store_backup.cpp:659"
+ },
+ {
+  "en": "The backup couldn't be saved (error {error}).",
+  "where": "src/store_backup.cpp:666"
+ },
+ {
+  "en": "it can't be opened",
+  "where": "src/store_backup.cpp:687"
+ },
+ {
+  "en": "it isn't a zip",
+  "where": "src/store_backup.cpp:692"
+ },
+ {
+  "en": "no memory",
+  "where": "src/store_backup.cpp:692"
+ },
+ {
+  "en": "it has a file named {name}",
+  "where": "src/store_backup.cpp:702"
+ },
+ {
+  "en": "it has a file with an odd name",
+  "where": "src/store_backup.cpp:710"
+ },
+ {
+  "en": "{name} is damaged",
+  "where": "src/store_backup.cpp:720"
+ },
+ {
+  "en": "{name} is packed in a way the store can't read",
+  "where": "src/store_backup.cpp:724"
+ },
+ {
+  "en": "it has no {file}: it isn't a RecompStore backup",
+  "where": "src/store_backup.cpp:732"
+ },
+ {
+  "en": "its {file} can't be read",
+  "where": "src/store_backup.cpp:740"
+ },
+ {
+  "en": "The backup can't be opened.",
+  "where": "src/store_backup.cpp:759"
+ },
+ {
+  "en": "There isn't enough memory to restore.",
+  "where": "src/store_backup.cpp:766"
+ },
+ {
+  "en": "A save's place isn't right ({path}).",
+  "where": "src/store_backup.cpp:783"
+ },
+ {
+  "en": "The backup has a file named {name}.",
+  "where": "src/store_backup.cpp:797"
+ },
+ {
+  "en": "That backup has none of this game's saves in it.",
+  "where": "src/store_backup.cpp:812"
+ },
+ {
+  "en": "An old {path} is in the way and can't be removed.",
+  "where": "src/store_backup.cpp:823"
+ },
+ {
+  "en": "{path} can't be made (error {error}).",
+  "where": "src/store_backup.cpp:833"
+ },
+ {
+  "en": "Restoring",
+  "where": "src/store_backup.cpp:850"
+ },
+ {
+  "en": "Putting your saves back",
+  "where": "src/store_backup.cpp:857"
+ },
+ {
+  "en": "{path} couldn't be moved aside (error {error}).",
+  "where": "src/store_backup.cpp:872"
+ },
+ {
+  "en": "{path} couldn't be put in place (error {error}).",
+  "where": "src/store_backup.cpp:878"
+ },
+ {
+  "en": "{path} isn't right after the restore ({why}).",
+  "where": "src/store_backup.cpp:896"
+ },
+ {
+  "en": "The backup isn't there to copy.",
+  "where": "src/store_backup.cpp:940"
+ },
+ {
+  "en": "The backup can't be read.",
+  "where": "src/store_backup.cpp:949"
+ },
+ {
+  "en": "The USB drive can't be written to (error {error}).",
+  "where": "src/store_backup.cpp:949"
+ },
+ {
+  "en": "The copy on the USB drive didn't check out.",
+  "where": "src/store_backup.cpp:971"
+ },
+ {
+  "en": "The copy on the USB drive didn't check out ({why}).",
+  "where": "src/store_backup.cpp:971"
+ },
+ {
+  "en": "The disc image couldn't be opened.",
+  "where": "src/store_disc.cpp:132"
+ },
+ {
+  "en": "The disc image is damaged: its file list couldn't be read.",
+  "where": "src/store_disc.cpp:145"
+ },
+ {
+  "en": "This isn't an Xbox 360 disc image.",
+  "where": "src/store_disc.cpp:152"
+ },
+ {
+  "en": "it isn't signed",
+  "where": "src/store_engine.cpp:564"
+ },
+ {
+  "en": "its signature is damaged",
+  "where": "src/store_engine.cpp:566"
+ },
+ {
+  "en": "its signature doesn't match it",
+  "where": "src/store_engine.cpp:567"
+ },
+ {
+  "en": "it's older than the one this PS5 already has",
+  "where": "src/store_engine.cpp:613"
+ },
+ {
+  "en": "The store's list from recompstore.com couldn't be checked ({why}), so the last one it trusted is shown.",
+  "where": "src/store_engine.cpp:673"
+ },
+ {
+  "en": "it couldn't be read",
+  "where": "src/store_engine.cpp:674"
+ },
+ {
+  "en": "Your PS5 isn't online. Connect it and try again.",
+  "where": "src/store_engine.cpp:853"
+ },
+ {
+  "en": "recompstore.com didn't answer. Check your connection and try again.",
+  "where": "src/store_engine.cpp:863"
+ },
+ {
+  "en": "recompstore.com can't check codes right now. Try again in a moment.",
+  "where": "src/store_engine.cpp:864"
+ },
+ {
+  "en": "That code didn't work.",
+  "where": "src/store_engine.cpp:865"
+ },
+ {
+  "en": "Your phone is linked.",
+  "where": "src/store_engine.cpp:873"
+ },
+ {
+  "en": "{name} is unlocked. It's in your Library.",
+  "where": "src/store_engine.cpp:888"
+ },
+ {
+  "en": "The game",
+  "where": "src/store_engine.cpp:888"
+ },
+ {
+  "en": "recompstore.com couldn't take them right now. Try again in a moment.",
+  "where": "src/store_engine.cpp:962"
+ },
+ {
+  "en": "They didn't go. Try again in a moment.",
+  "where": "src/store_engine.cpp:963"
+ },
+ {
+  "en": "Sent. Thanks for helping.",
+  "where": "src/store_engine.cpp:971"
+ },
+ {
+  "en": "A phone",
+  "where": "src/store_engine.cpp:1191"
+ },
+ {
+  "en": "The site couldn't make a code. Try again in a moment.",
+  "where": "src/store_engine.cpp:1249"
+ },
+ {
+  "en": "recompstore.com didn't answer. It's tried again with the next refresh.",
+  "where": "src/store_engine.cpp:1499"
+ },
+ {
+  "en": "recompstore.com couldn't read it right now. It's tried again with the next refresh.",
+  "where": "src/store_engine.cpp:1500"
+ },
+ {
+  "en": "It couldn't be read.",
+  "where": "src/store_engine.cpp:1505"
+ },
+ {
+  "en": "recompstore.com's answer couldn't be read.",
+  "where": "src/store_engine.cpp:1527"
+ },
+ {
+  "en": "recompstore.com didn't answer. Try again in a moment.",
+  "where": "src/store_engine.cpp:1579"
+ },
+ {
+  "en": "It didn't go. Try again in a moment.",
+  "where": "src/store_engine.cpp:1580"
+ },
+ {
+  "en": "Thanks. We'll look at it.",
+  "where": "src/store_engine.cpp:1581"
+ },
+ {
+  "en": "This game has no download link yet.",
+  "where": "src/store_engine.cpp:1874"
+ },
+ {
+  "en": "This beta isn't signed yet, so it can't be installed. Try again later.",
+  "where": "src/store_engine.cpp:1877"
+ },
+ {
+  "en": "This download has no checksum in the store's list, so it can't be checked.",
+  "where": "src/store_engine.cpp:1878"
+ },
+ {
+  "en": "The store can't find this game's GitHub page. It may be private.",
+  "where": "src/store_engine.cpp:1888"
+ },
+ {
+  "en": "GitHub didn't answer. Try again in a moment.",
+  "where": "src/store_engine.cpp:1889"
+ },
+ {
+  "en": "Version {version} isn't on GitHub any more, so nothing was installed. Pick another one.",
+  "where": "src/store_engine.cpp:1914"
+ },
+ {
+  "en": "This game has no release on GitHub yet.",
+  "where": "src/store_engine.cpp:1919"
+ },
+ {
+  "en": "None of this game's GitHub releases has {asset}.",
+  "where": "src/store_engine.cpp:1920"
+ },
+ {
+  "en": "This download isn't on {repo}'s own GitHub releases, so it wasn't installed.",
+  "where": "src/store_engine.cpp:1926"
+ },
+ {
+  "en": "The newest release on GitHub has no {asset}.",
+  "where": "src/store_engine.cpp:1934"
+ },
+ {
+  "en": "The download couldn't be read. Try installing it again.",
+  "where": "src/store_engine.cpp:2090"
+ },
+ {
+  "en": "This release isn't a PS5 app: it has no eboot.bin with an sce_sys/param.json beside it.",
+  "where": "src/store_engine.cpp:2110"
+ },
+ {
+  "en": "The store couldn't read this release's sce_sys/param.json.",
+  "where": "src/store_engine.cpp:2137"
+ },
+ {
+  "en": "This release doesn't have the app with title ID {id} any more, so nothing was installed.",
+  "where": "src/store_engine.cpp:2138"
+ },
+ {
+  "en": "This release's folder name has characters the store can't use, so it wasn't installed.",
+  "where": "src/store_engine.cpp:2144"
+ },
+ {
+  "en": "This release's param.json has no title ID a PS5 app can have (like PPSA12345).",
+  "where": "src/store_engine.cpp:2150"
+ },
+ {
+  "en": "This release says it's RecompStore itself (PPSA92000), so it wasn't installed.",
+  "where": "src/store_engine.cpp:2155"
+ },
+ {
+  "en": "Finding the newest release",
+  "where": "src/store_engine.cpp:2184"
+ },
+ {
+  "en": "That game isn't in the catalog.",
+  "where": "src/store_engine.cpp:2189"
+ },
+ {
+  "en": "Where {name} downloads from changed, so it wasn't updated.",
+  "where": "src/store_engine.cpp:2213"
+ },
+ {
+  "en": "{name} has to keep its own title ID, so it can't be installed under a new one.",
+  "where": "src/store_engine.cpp:2230"
+ },
+ {
+  "en": "The store couldn't find a free title ID to give {name}.",
+  "where": "src/store_engine.cpp:2232"
+ },
+ {
+  "en": "The beta of {name} isn't there any more.",
+  "where": "src/store_engine.cpp:2249"
+ },
+ {
+  "en": "That build of {name} isn't there any more. Pick another one.",
+  "where": "src/store_engine.cpp:2267"
+ },
+ {
+  "en": "{name} installs to {folder}, and that drive isn't connected. Connect it, or pick another place in Settings > Customize.",
+  "where": "src/store_engine.cpp:2314"
+ },
+ {
+  "en": "Not enough space on Console storage for {name}: it needs about {size} and {free} is free. Clear the download cache in Settings > Storage, or make some room.",
+  "where": "src/store_engine.cpp:2325"
+ },
+ {
+  "en": "Not enough space on {drive} for {name}: it needs about {size} and {free} is free. Pick another place, or make some room.",
+  "where": "src/store_engine.cpp:2332"
+ },
+ {
+  "en": "The store couldn't save the download on your PS5.",
+  "where": "src/store_engine.cpp:2355"
+ },
+ {
+  "en": "Cancelled. Nothing was installed.",
+  "where": "src/store_engine.cpp:2432"
+ },
+ {
+  "en": "Your PS5 ran out of room while downloading.",
+  "where": "src/store_engine.cpp:2435"
+ },
+ {
+  "en": "The download didn't finish. Check your connection and try again.",
+  "where": "src/store_engine.cpp:2437"
+ },
+ {
+  "en": "Checking the download",
+  "where": "src/store_engine.cpp:2439"
+ },
+ {
+  "en": "The download doesn't match its checksum, so it wasn't installed.",
+  "where": "src/store_engine.cpp:2445"
+ },
+ {
+  "en": "This beta zip couldn't be checked ({why}), so it wasn't installed.",
+  "where": "src/store_engine.cpp:2454"
+ },
+ {
+  "en": "Taking out the game's files",
+  "where": "src/store_engine.cpp:2472"
+ },
+ {
+  "en": "Reading the release",
+  "where": "src/store_engine.cpp:2503"
+ },
+ {
+  "en": "{other} already uses {name}'s title ID ({id}) on your PS5, so nothing was installed.",
+  "where": "src/store_engine.cpp:2551"
+ },
+ {
+  "en": "The store couldn't read the download back to check the install. Install it again.",
+  "where": "src/store_engine.cpp:2602"
+ },
+ {
+  "en": "Checking the installed files",
+  "where": "src/store_engine.cpp:2629"
+ },
+ {
+  "en": "{file} doesn't match the download after installing. Install it again.",
+  "where": "src/store_engine.cpp:2639"
+ },
+ {
+  "en": "The store couldn't give {name} its new title ID ({id}). Install it again.",
+  "where": "src/store_engine.cpp:2657"
+ },
+ {
+  "en": "Updated to {version}. If {name} is still open in the background, close it first (Options > Close Application on its tile), or Open brings back the old version.",
+  "where": "src/store_engine.cpp:2702"
+ },
+ {
+  "en": "16 MB writes",
+  "where": "src/store_engine.cpp:2718"
+ },
+ {
+  "en": "16 MB writes, saved every 64 MB",
+  "where": "src/store_engine.cpp:2719"
+ },
+ {
+  "en": "1 MB writes",
+  "where": "src/store_engine.cpp:2720"
+ },
+ {
+  "en": "Size set first",
+  "where": "src/store_engine.cpp:2721"
+ },
+ {
+  "en": "Direct writes",
+  "where": "src/store_engine.cpp:2722"
+ },
+ {
+  "en": "Direct writes, size set first",
+  "where": "src/store_engine.cpp:2723"
+ },
+ {
+  "en": "{size} GB",
+  "where": "src/store_engine.cpp:2820"
+ },
+ {
+  "en": "{size} MB",
+  "where": "src/store_engine.cpp:2821"
+ },
+ {
+  "en": "A game setup or install is still running from before. Wait for it to finish, then try again.",
+  "where": "src/store_engine.cpp:2926"
+ },
+ {
+  "en": "Starting the copy",
+  "where": "src/store_engine.cpp:2948"
+ },
+ {
+  "en": "Copying your folder",
+  "where": "src/store_engine.cpp:2971"
+ },
+ {
+  "en": "Copying the game's files",
+  "where": "src/store_engine.cpp:2971"
+ },
+ {
+  "en": "Backing up your saves",
+  "where": "src/store_engine.cpp:2977"
+ },
+ {
+  "en": "Restoring your saves",
+  "where": "src/store_engine.cpp:2979"
+ },
+ {
+  "en": "Checking the copied files",
+  "where": "src/store_engine.cpp:2981"
+ },
+ {
+  "en": "The copier stopped with an error.",
+  "where": "src/store_engine.cpp:3001"
+ },
+ {
+  "en": "Reading your folder",
+  "where": "src/store_engine.cpp:3005"
+ },
+ {
+  "en": "Reading the disc image",
+  "where": "src/store_engine.cpp:3005"
+ },
+ {
+  "en": "The copier stopped answering. Install the game again.",
+  "where": "src/store_engine.cpp:3018"
+ },
+ {
+  "en": "The copier stopped answering. Back up again.",
+  "where": "src/store_engine.cpp:3019"
+ },
+ {
+  "en": "The copier stopped answering. Check the game's saves before trying again.",
+  "where": "src/store_engine.cpp:3020"
+ },
+ {
+  "en": "The copier stopped answering. Check both places before trying again.",
+  "where": "src/store_engine.cpp:3021"
+ },
+ {
+  "en": "The copier stopped answering. Press Delete again to finish.",
+  "where": "src/store_engine.cpp:3022"
+ },
+ {
+  "en": "The copier stopped answering. Set up again to carry on where it stopped.",
+  "where": "src/store_engine.cpp:3023"
+ },
+ {
+  "en": "The store's listing for {name} names this file oddly, so it wasn't set up. The listing needs fixing.",
+  "where": "src/store_engine.cpp:3047"
+ },
+ {
+  "en": "Install {name} first.",
+  "where": "src/store_engine.cpp:3048"
+ },
+ {
+  "en": "The Title Update can't be read.",
+  "where": "src/store_engine.cpp:3050"
+ },
+ {
+  "en": "The Title Update is ready",
+  "where": "src/store_engine.cpp:3059"
+ },
+ {
+  "en": "The Title Update is already in place.",
+  "where": "src/store_engine.cpp:3065"
+ },
+ {
+  "en": "There isn't room for the Title Update.",
+  "where": "src/store_engine.cpp:3068"
+ },
+ {
+  "en": "The game's folder already has a file called {file}, so the Title Update wasn't copied over it.",
+  "where": "src/store_engine.cpp:3071"
+ },
+ {
+  "en": "Copying the Title Update",
+  "where": "src/store_engine.cpp:3072"
+ },
+ {
+  "en": "The Title Update couldn't be named {file} in the game's folder.",
+  "where": "src/store_engine.cpp:3077"
+ },
+ {
+  "en": "The Title Update is in place.",
+  "where": "src/store_engine.cpp:3080"
+ },
+ {
+  "en": "The Title Update is in place, in the game's {folder} folder.",
+  "where": "src/store_engine.cpp:3081"
+ },
+ {
+  "en": "This package is for a different game (title ID {id}).",
+  "where": "src/store_engine.cpp:3100"
+ },
+ {
+  "en": "That's a Title Update or DLC, not the game. Choose {name}'s own file, from its 000D0000 folder on the console.",
+  "where": "src/store_engine.cpp:3103"
+ },
+ {
+  "en": "That isn't an Xbox Live Arcade game. Choose {name}'s own file, from its 000D0000 folder on the console.",
+  "where": "src/store_engine.cpp:3104"
+ },
+ {
+  "en": "That isn't a Title Update. It's the file whose name starts with TU_.",
+  "where": "src/store_engine.cpp:3106"
+ },
+ {
+  "en": "That Title Update is for another release of {name} (media ID {got}), so it won't work. Let the store download the right one, or choose the one for media ID {want}.",
+  "where": "src/store_engine.cpp:3110"
+ },
+ {
+  "en": "That isn't DLC. Choose one of the game's downloadable content files.",
+  "where": "src/store_engine.cpp:3120"
+ },
+ {
+  "en": "That package has no default.xex, so it isn't a game {name} can use.",
+  "where": "src/store_engine.cpp:3127"
+ },
+ {
+  "en": "There isn't room for the game's files: they need {size} free.",
+  "where": "src/store_engine.cpp:3141"
+ },
+ {
+  "en": "Setting up",
+  "where": "src/store_engine.cpp:3187"
+ },
+ {
+  "en": "The game's files are ready",
+  "where": "src/store_engine.cpp:3199"
+ },
+ {
+  "en": "Unpacked 1 file from your Xbox Live Arcade game.",
+  "where": "src/store_engine.cpp:3202"
+ },
+ {
+  "en": "Unpacked {n} files from your Xbox Live Arcade game.",
+  "where": "src/store_engine.cpp:3202"
+ },
+ {
+  "en": "Your DLC is set up: 1 package.",
+  "where": "src/store_engine.cpp:3204"
+ },
+ {
+  "en": "Your DLC is set up: {n} packages.",
+  "where": "src/store_engine.cpp:3204"
+ },
+ {
+  "en": "The Title Update is set up.",
+  "where": "src/store_engine.cpp:3205"
+ },
+ {
+  "en": "That isn't a GameCube or Wii disc image. Choose your own {name} disc (.iso, .gcm or .ciso).",
+  "where": "src/store_engine.cpp:3219"
+ },
+ {
+  "en": "That's a different disc ({disc}). {name} needs {want}.",
+  "where": "src/store_engine.cpp:3223"
+ },
+ {
+  "en": "The disc image can't be read.",
+  "where": "src/store_engine.cpp:3229"
+ },
+ {
+  "en": "There's also {file} in the game's folder, which isn't this disc: if the game won't start, delete it over FTP.",
+  "where": "src/store_engine.cpp:3249"
+ },
+ {
+  "en": "The disc image is ready",
+  "where": "src/store_engine.cpp:3252"
+ },
+ {
+  "en": "Your disc image is already in the game's folder.",
+  "where": "src/store_engine.cpp:3259"
+ },
+ {
+  "en": "There isn't room for the disc image: it needs {size} free.",
+  "where": "src/store_engine.cpp:3263"
+ },
+ {
+  "en": "The game's folder can't be written to.",
+  "where": "src/store_engine.cpp:3276"
+ },
+ {
+  "en": "Copying the disc image failed. Is the storage full?",
+  "where": "src/store_engine.cpp:3294"
+ },
+ {
+  "en": "The disc image didn't copy whole. Set it up again.",
+  "where": "src/store_engine.cpp:3300"
+ },
+ {
+  "en": "Your disc image is in place.",
+  "where": "src/store_engine.cpp:3302"
+ },
+ {
+  "en": "Your file can't be read.",
+  "where": "src/store_engine.cpp:3394"
+ },
+ {
+  "en": "Copying your files",
+  "where": "src/store_engine.cpp:3406"
+ },
+ {
+  "en": "Copying your file failed. Is the storage full?",
+  "where": "src/store_engine.cpp:3413"
+ },
+ {
+  "en": "Your file didn't copy whole. Set it up again.",
+  "where": "src/store_engine.cpp:3421"
+ },
+ {
+  "en": "{list} or {last}",
+  "where": "src/store_engine.cpp:3483"
+ },
+ {
+  "en": "your own {name} ROM ({types})",
+  "where": "src/store_engine.cpp:3487"
+ },
+ {
+  "en": ".z64, .n64 or .v64",
+  "where": "src/store_engine.cpp:3487"
+ },
+ {
+  "en": "a {types} file",
+  "where": "src/store_engine.cpp:3488"
+ },
+ {
+  "en": "your file",
+  "where": "src/store_engine.cpp:3489"
+ },
+ {
+  "en": "That isn't the file {name} needs here. Choose {what}.",
+  "where": "src/store_engine.cpp:3493"
+ },
+ {
+  "en": "That's too big to be a Nintendo 64 ROM.",
+  "where": "src/store_engine.cpp:3518"
+ },
+ {
+  "en": "Your ROM can't be read.",
+  "where": "src/store_engine.cpp:3520"
+ },
+ {
+  "en": "That isn't a Nintendo 64 ROM. Choose your own {name} ROM (.z64, .n64 or .v64).",
+  "where": "src/store_engine.cpp:3522"
+ },
+ {
+  "en": "Checking your ROM",
+  "where": "src/store_engine.cpp:3524"
+ },
+ {
+  "en": "That ROM isn't one {name} takes: it has to be the original game, not a hack or another release. (Its SHA-1 is {sha1}.)",
+  "where": "src/store_engine.cpp:3530"
+ },
+ {
+  "en": "The store won't write {file} into the game's folder.",
+  "where": "src/store_engine.cpp:3534"
+ },
+ {
+  "en": "Your ROM is ready",
+  "where": "src/store_engine.cpp:3551"
+ },
+ {
+  "en": "Your ROM is already in the game's folder.",
+  "where": "src/store_engine.cpp:3551"
+ },
+ {
+  "en": "There isn't room for the ROM.",
+  "where": "src/store_engine.cpp:3555"
+ },
+ {
+  "en": "Writing your ROM into the game's folder failed. Is the storage full?",
+  "where": "src/store_engine.cpp:3557"
+ },
+ {
+  "en": "Your ROM is in place.",
+  "where": "src/store_engine.cpp:3560"
+ },
+ {
+  "en": "Your ROM is in place, turned into a .z64.",
+  "where": "src/store_engine.cpp:3560"
+ },
+ {
+  "en": "Checking your file",
+  "where": "src/store_engine.cpp:3598"
+ },
+ {
+  "en": "That file isn't one {name} takes. (Its SHA-1 is {sha1}.)",
+  "where": "src/store_engine.cpp:3604"
+ },
+ {
+  "en": "There isn't room for your files: they need {size} free.",
+  "where": "src/store_engine.cpp:3610"
+ },
+ {
+  "en": "The game's folder already has a file called {file}, so yours wasn't copied over it. Rename yours to {want} and choose it again.",
+  "where": "src/store_engine.cpp:3625"
+ },
+ {
+  "en": "Your file couldn't be named {file} in the game's folder.",
+  "where": "src/store_engine.cpp:3637"
+ },
+ {
+  "en": "Your files are already in the game's folder.",
+  "where": "src/store_engine.cpp:3642"
+ },
+ {
+  "en": "Your file is in place.",
+  "where": "src/store_engine.cpp:3643"
+ },
+ {
+  "en": "1 file copied into the game's folder; the others were there already.",
+  "where": "src/store_engine.cpp:3644"
+ },
+ {
+  "en": "1 file copied into the game's folder.",
+  "where": "src/store_engine.cpp:3645"
+ },
+ {
+  "en": "{n} files copied into the game's folder.",
+  "where": "src/store_engine.cpp:3645"
+ },
+ {
+  "en": "{name} needs {need} of these files and has {have}: put the rest beside the one you chose, then set it up again.",
+  "where": "src/store_engine.cpp:3647"
+ },
+ {
+  "en": "Some files are missing",
+  "where": "src/store_engine.cpp:3649"
+ },
+ {
+  "en": "Your files are ready",
+  "where": "src/store_engine.cpp:3649"
+ },
+ {
+  "en": "That folder can't be read. Choose {what} again.",
+  "where": "src/store_engine.cpp:3673"
+ },
+ {
+  "en": "That folder has no {file} at its top, so it isn't {what}. Open the right folder, then choose Use this folder.",
+  "where": "src/store_engine.cpp:3675"
+ },
+ {
+  "en": "That's the game's own folder. Choose your copy on a USB drive or somewhere else on the console.",
+  "where": "src/store_engine.cpp:3679"
+ },
+ {
+  "en": "That folder is empty, or it can't be read.",
+  "where": "src/store_engine.cpp:3684"
+ },
+ {
+  "en": "There isn't room for your folder: it needs {size} free.",
+  "where": "src/store_engine.cpp:3688"
+ },
+ {
+  "en": "The storage filled up while copying. Make room, then set it up again to carry on.",
+  "where": "src/store_engine.cpp:3717"
+ },
+ {
+  "en": "{file} couldn't be copied. Set it up again to carry on.",
+  "where": "src/store_engine.cpp:3718"
+ },
+ {
+  "en": "Everything was in the game's folder already.",
+  "where": "src/store_engine.cpp:3724"
+ },
+ {
+  "en": "1 was there already and stayed as it was.",
+  "where": "src/store_engine.cpp:3727"
+ },
+ {
+  "en": "{n} were there already and stayed as they were.",
+  "where": "src/store_engine.cpp:3727"
+ },
+ {
+  "en": "{file} still isn't there: check it's the right folder.",
+  "where": "src/store_engine.cpp:3728"
+ },
+ {
+  "en": "Your folder is ready",
+  "where": "src/store_engine.cpp:3731"
+ },
+ {
+  "en": "Something is missing",
+  "where": "src/store_engine.cpp:3731"
+ },
+ {
+  "en": "Choose it from your own files instead.",
+  "where": "src/store_engine.cpp:3789"
+ },
+ {
+  "en": "Your PS5 isn't online, so the update can't be downloaded.",
+  "where": "src/store_engine.cpp:3793"
+ },
+ {
+  "en": "Finding the update",
+  "where": "src/store_engine.cpp:3798"
+ },
+ {
+  "en": "The update couldn't be found online just now. Try again later, or choose it from your own files.",
+  "where": "src/store_engine.cpp:3812"
+ },
+ {
+  "en": "The update this game needs isn't available online.",
+  "where": "src/store_engine.cpp:3836"
+ },
+ {
+  "en": "There isn't room for the update: it needs {size} free.",
+  "where": "src/store_engine.cpp:3845"
+ },
+ {
+  "en": "The store couldn't save the update on your PS5.",
+  "where": "src/store_engine.cpp:3852"
+ },
+ {
+  "en": "Downloading the update",
+  "where": "src/store_engine.cpp:3859"
+ },
+ {
+  "en": "Your PS5 ran out of room while downloading the update.",
+  "where": "src/store_engine.cpp:3875"
+ },
+ {
+  "en": "The update didn't download. Check your connection and try again, or choose it from your own files.",
+  "where": "src/store_engine.cpp:3881"
+ },
+ {
+  "en": "The downloaded update isn't the one this game needs, so it wasn't used.",
+  "where": "src/store_engine.cpp:3887"
+ },
+ {
+  "en": "Reading the package",
+  "where": "src/store_engine.cpp:3912"
+ },
+ {
+  "en": "Reading your file",
+  "where": "src/store_engine.cpp:3912"
+ },
+ {
+  "en": "This game doesn't take that file.",
+  "where": "src/store_engine.cpp:3914"
+ },
+ {
+  "en": "The store can't download this update. Choose it from your own files instead.",
+  "where": "src/store_engine.cpp:3920"
+ },
+ {
+  "en": "Setting up {what} isn't something this version of the store can do.",
+  "where": "src/store_engine.cpp:3930"
+ },
+ {
+  "en": "This disc image has no default.xex or default.xbe: it isn't a game disc, or it's the wrong one.",
+  "where": "src/store_engine.cpp:3938"
+ },
+ {
+  "en": "This disc image's default.xex couldn't be read. The image may be incomplete.",
+  "where": "src/store_engine.cpp:3944"
+ },
+ {
+  "en": "This is a different game's disc (title ID {id}). {name} needs its own.",
+  "where": "src/store_engine.cpp:3949"
+ },
+ {
+  "en": "This isn't the disc {name} needs.",
+  "where": "src/store_engine.cpp:3957"
+ },
+ {
+  "en": "Checking the disc",
+  "where": "src/store_engine.cpp:3973"
+ },
+ {
+  "en": "The disc image couldn't be read at {file}. It may be incomplete.",
+  "where": "src/store_engine.cpp:3979"
+ },
+ {
+  "en": "This disc image doesn't have the files {name} needs.",
+  "where": "src/store_engine.cpp:4021"
+ },
+ {
+  "en": "There isn't enough free space: the game's files need {size}.",
+  "where": "src/store_engine.cpp:4024"
+ },
+ {
+  "en": "{file} didn't copy whole. Set up again to finish it.",
+  "where": "src/store_engine.cpp:4035"
+ },
+ {
+  "en": "The store ran out of memory for copying.",
+  "where": "src/store_engine.cpp:4101"
+ },
+ {
+  "en": "The store couldn't start copying.",
+  "where": "src/store_engine.cpp:4156"
+ },
+ {
+  "en": "Couldn't create {file} on your PS5.",
+  "where": "src/store_engine.cpp:4178"
+ },
+ {
+  "en": "Writing {file} failed. Is your PS5's storage full?",
+  "where": "src/store_engine.cpp:4204"
+ },
+ {
+  "en": "The speed test needs 1 GB free on the console.",
+  "where": "src/store_engine.cpp:4270"
+ },
+ {
+  "en": "The store ran out of memory for the speed test.",
+  "where": "src/store_engine.cpp:4273"
+ },
+ {
+  "en": "Speed test done",
+  "where": "src/store_engine.cpp:4320"
+ },
+ {
+  "en": "The store won't delete that folder.",
+  "where": "src/store_engine.cpp:4346"
+ },
+ {
+  "en": "The store can't tell where this game keeps its saves, so nothing was deleted. Choose Delete everything to delete it all.",
+  "where": "src/store_engine.cpp:4403"
+ },
+ {
+  "en": "{file} couldn't be deleted: the game made it for itself, and only the store's helper payload can remove it. Make sure your payload loader is running (port 9021), then press Delete again.",
+  "where": "src/store_engine.cpp:4441"
+ },
+ {
+  "en": "{file} couldn't be deleted (error {error}). Close the game if it's running, then try again.",
+  "where": "src/store_engine.cpp:4444"
+ },
+ {
+  "en": "{folder} is still there. Close the game if it's running, then press Delete again.",
+  "where": "src/store_engine.cpp:4460"
+ },
+ {
+  "en": "Deleted",
+  "where": "src/store_engine.cpp:4495"
+ },
+ {
+  "en": "Your saves stayed in {folders}: install the game again and it picks up where you left off.",
+  "where": "src/store_engine.cpp:4504"
+ },
+ {
+  "en": "Deleted {folder}. Another copy of this game is still at {other}: press Delete again to remove it too.",
+  "where": "src/store_engine.cpp:4507"
+ },
+ {
+  "en": "There's no signed RecompStore release to update to.",
+  "where": "src/store_engine.cpp:4600"
+ },
+ {
+  "en": "The update's signature didn't download. Try again in a moment.",
+  "where": "src/store_engine.cpp:4604"
+ },
+ {
+  "en": "The download doesn't match its checksum, so nothing changed.",
+  "where": "src/store_engine.cpp:4631"
+ },
+ {
+  "en": "This update couldn't be checked ({why}), so nothing changed.",
+  "where": "src/store_engine.cpp:4640"
+ },
+ {
+  "en": "Downloaded",
+  "where": "src/store_engine.cpp:4658"
+ },
+ {
+  "en": "Your PS5 isn't online. It's read once it is.",
+  "where": "src/store_engine.cpp:4962"
+ },
+ {
+  "en": "no readable param.json",
+  "where": "src/store_engine.cpp:5667"
+ },
+ {
+  "en": "its param.json has title ID {id}",
+  "where": "src/store_engine.cpp:5669"
+ },
+ {
+  "en": "the changed param.json didn't read back",
+  "where": "src/store_engine.cpp:5680"
+ },
+ {
+  "en": "couldn't write param.json (error {error})",
+  "where": "src/store_engine.cpp:5685"
+ },
+ {
+  "en": "That GitHub address doesn't name a repo. It looks like github.com/owner/name.",
+  "where": "src/store_engine.cpp:6342"
+ },
+ {
+  "en": "Type a GitHub repo (owner/name) or a list's https:// address.",
+  "where": "src/store_engine.cpp:6357"
+ },
+ {
+  "en": "A list has to be at an https:// address.",
+  "where": "src/store_engine.cpp:6358"
+ },
+ {
+  "en": "That isn't a GitHub repo (owner/name) or a list's https:// address.",
+  "where": "src/store_engine.cpp:6359"
+ },
+ {
+  "en": "That source is in your list already.",
+  "where": "src/store_engine.cpp:6382"
+ },
+ {
+  "en": "That's 30 sources, as many as the store keeps. Remove one first.",
+  "where": "src/store_engine.cpp:6388"
+ },
+ {
+  "en": "Starting the speed test",
+  "where": "src/store_engine.cpp:6572"
+ },
+ {
+  "en": "Choose your ShadowMountPlus file in Settings first.",
+  "where": "src/store_engine.cpp:6726"
+ },
+ {
+  "en": "That ShadowMountPlus file couldn't be read.",
+  "where": "src/store_engine.cpp:6736"
+ },
+ {
+  "en": "ShadowMountPlus is busy; it finds the game on its next look (every 15 seconds or so).",
+  "where": "src/store_engine.cpp:6831"
+ },
+ {
+  "en": "ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh home screen.",
+  "where": "src/store_engine.cpp:6843"
+ },
+ {
+  "en": "M.2 SSD",
+  "where": "src/store_engine.cpp:6990"
+ },
+ {
+  "en": "Extended storage",
+  "where": "src/store_engine.cpp:6991"
+ },
+ {
+  "en": "That isn't a folder in a homebrew folder.",
+  "where": "src/store_engine.cpp:7010"
+ },
+ {
+  "en": "That's RecompStore itself.",
+  "where": "src/store_engine.cpp:7018"
+ },
+ {
+  "en": "The store won't change that folder.",
+  "where": "src/store_engine.cpp:7023"
+ },
+ {
+  "en": "{size} KB",
+  "where": "src/store_engine.cpp:7268"
+ },
+ {
+  "en": "The store installed {name}: delete it from its page, so its game files and saves go with it as they should.",
+  "where": "src/store_engine.cpp:7300"
+ },
+ {
+  "en": "{file} couldn't be deleted: the app made it for itself, and only the store's helper payload can remove it. Make sure your payload loader is running (port 9021), then try again.",
+  "where": "src/store_engine.cpp:7329"
+ },
+ {
+  "en": "{file} couldn't be deleted (error {error}). Close the app if it's running, then try again.",
+  "where": "src/store_engine.cpp:7331"
+ },
+ {
+  "en": "{folder} is still there. Close the app if it's running, then try again.",
+  "where": "src/store_engine.cpp:7343"
+ },
+ {
+  "en": "Another copy is still at {folder}.",
+  "where": "src/store_engine.cpp:7352"
+ },
+ {
+  "en": "Pick another place to move it to.",
+  "where": "src/store_engine.cpp:7367"
+ },
+ {
+  "en": "Only an app can be moved (this folder has no eboot.bin).",
+  "where": "src/store_engine.cpp:7368"
+ },
+ {
+  "en": "{drive} isn't connected.",
+  "where": "src/store_engine.cpp:7369"
+ },
+ {
+  "en": "{drive} already has a folder called {folder}.",
+  "where": "src/store_engine.cpp:7371"
+ },
+ {
+  "en": "Working out its size",
+  "where": "src/store_engine.cpp:7374"
+ },
+ {
+  "en": "{drive} has {free} free, and {name} needs {size}.",
+  "where": "src/store_engine.cpp:7384"
+ },
+ {
+  "en": "{file} didn't copy whole. Nothing was moved.",
+  "where": "src/store_engine.cpp:7421"
+ },
+ {
+  "en": "{drive} is full. Nothing was moved.",
+  "where": "src/store_engine.cpp:7422"
+ },
+ {
+  "en": "{file} couldn't be copied (error {error}). Nothing was moved.",
+  "where": "src/store_engine.cpp:7423"
+ },
+ {
+  "en": "Deleting the old copy",
+  "where": "src/store_engine.cpp:7429"
+ },
+ {
+  "en": "{name} is copied to {drive}, but the old copy in {old} couldn't be deleted. Close the app if it's running, then delete the old one here.",
+  "where": "src/store_engine.cpp:7453"
+ },
+ {
+  "en": "Moved {name} to {drive}.",
+  "where": "src/store_engine.cpp:7465"
+ },
+ {
+  "en": "Its tile opens it from there once the store closes.",
+  "where": "src/store_engine.cpp:7466"
+ },
+ {
+  "en": "Only an app with a title ID in its param.json can get a new one.",
+  "where": "src/store_engine.cpp:7477"
+ },
+ {
+  "en": "There's no free title ID left in the store's block.",
+  "where": "src/store_engine.cpp:7479"
+ },
+ {
+  "en": "Its param.json couldn't be changed ({why}). Nothing changed.",
+  "where": "src/store_engine.cpp:7490"
+ },
+ {
+  "en": "Its folder couldn't be renamed (error {error}). Close the app if it's running. Nothing changed.",
+  "where": "src/store_engine.cpp:7498"
+ },
+ {
+  "en": "{name} is {id} now. Its new tile shows up once the store closes, and the old one goes.",
+  "where": "src/store_engine.cpp:7512"
+ },
+ {
+  "en": "{name} is {id} now. Its new tile shows up once the store closes.",
+  "where": "src/store_engine.cpp:7513"
+ },
+ {
+  "en": "Saves it made as {old} stay with {old}.",
+  "where": "src/store_engine.cpp:7514"
+ },
+ {
+  "en": "The store doesn't know that.",
+  "where": "src/store_engine.cpp:7523"
+ },
+ {
+  "en": "That can't be changed here.",
+  "where": "src/store_engine.cpp:7670"
+ },
+ {
+  "en": "That's RecompStore's own, so it stays as it is.",
+  "where": "src/store_engine.cpp:7671"
+ },
+ {
+  "en": "That's a homebrew folder: apps are found there, so it stays.",
+  "where": "src/store_engine.cpp:7673"
+ },
+ {
+  "en": "That's an app's folder: move or delete apps in My Apps > On this PS5.",
+  "where": "src/store_engine.cpp:7675"
+ },
+ {
+  "en": "That's through a link to somewhere else, so it stays.",
+  "where": "src/store_engine.cpp:7676"
+ },
+ {
+  "en": "It couldn't be read ({error}).",
+  "where": "src/store_engine.cpp:7702"
+ },
+ {
+  "en": "It couldn't be written there ({error}).",
+  "where": "src/store_engine.cpp:7704"
+ },
+ {
+  "en": "There isn't room for it there.",
+  "where": "src/store_engine.cpp:7719"
+ },
+ {
+  "en": "It couldn't be written ({error}).",
+  "where": "src/store_engine.cpp:7719"
+ },
+ {
+  "en": "Stopped. Nothing was left half copied.",
+  "where": "src/store_engine.cpp:7725"
+ },
+ {
+  "en": "It didn't copy whole.",
+  "where": "src/store_engine.cpp:7731"
+ },
+ {
+  "en": "{name} isn't there any more.",
+  "where": "src/store_engine.cpp:7754"
+ },
+ {
+  "en": "{name} is through a link to somewhere else, so it stays as it is.",
+  "where": "src/store_engine.cpp:7757"
+ },
+ {
+  "en": "{name} couldn't all be deleted.",
+  "where": "src/store_engine.cpp:7767"
+ },
+ {
+  "en": "{name} couldn't all be deleted: {file} stayed.",
+  "where": "src/store_engine.cpp:7768"
+ },
+ {
+  "en": "Things can't be put in that folder.",
+  "where": "src/store_engine.cpp:7771"
+ },
+ {
+  "en": "A folder can't go inside itself.",
+  "where": "src/store_engine.cpp:7772"
+ },
+ {
+  "en": "{name} is in this folder already.",
+  "where": "src/store_engine.cpp:7773"
+ },
+ {
+  "en": "There are too many copies of {name} there already.",
+  "where": "src/store_engine.cpp:7775"
+ },
+ {
+  "en": "Moved {name}, as {new_name}.",
+  "where": "src/store_engine.cpp:7778"
+ },
+ {
+  "en": "Moved {name}.",
+  "where": "src/store_engine.cpp:7779"
+ },
+ {
+  "en": "Counting",
+  "where": "src/store_engine.cpp:7783"
+ },
+ {
+  "en": "There isn't room: {name} takes {size}, and {free} is free there.",
+  "where": "src/store_engine.cpp:7788"
+ },
+ {
+  "en": "{name} has links to other places in it, so it can't be copied here.",
+  "where": "src/store_engine.cpp:7789"
+ },
+ {
+  "en": "{file} couldn't be copied ({error}).",
+  "where": "src/store_engine.cpp:7808"
+ },
+ {
+  "en": "{file} didn't copy whole.",
+  "where": "src/store_engine.cpp:7810"
+ },
+ {
+  "en": "Copied {name}, as {new_name}.",
+  "where": "src/store_engine.cpp:7826"
+ },
+ {
+  "en": "Copied {name}.",
+  "where": "src/store_engine.cpp:7826"
+ },
+ {
+  "en": "Copied {name}, as {new_name}, but the old one couldn't be deleted.",
+  "where": "src/store_engine.cpp:7832"
+ },
+ {
+  "en": "Copied {name}, but the old one couldn't be deleted.",
+  "where": "src/store_engine.cpp:7833"
+ },
+ {
+  "en": "That name won't work for a folder.",
+  "where": "src/store_engine.cpp:7839"
+ },
+ {
+  "en": "A folder can't be made there.",
+  "where": "src/store_engine.cpp:7840"
+ },
+ {
+  "en": "{name} is there already.",
+  "where": "src/store_engine.cpp:7844"
+ },
+ {
+  "en": "It couldn't be made ({error}).",
+  "where": "src/store_engine.cpp:7845"
+ },
+ {
+  "en": "That name won't work.",
+  "where": "src/store_engine.cpp:7852"
+ },
+ {
+  "en": "It couldn't be renamed ({error}).",
+  "where": "src/store_engine.cpp:7862"
+ },
+ {
+  "en": "That can't be copied.",
+  "where": "src/store_engine.cpp:7870"
+ },
+ {
+  "en": "Changing its title ID",
+  "where": "src/store_engine.cpp:7905"
+ },
+ {
+  "en": "Its title ID isn't one the PS5 can open.",
+  "where": "src/store_engine.cpp:7972"
+ },
+ {
+  "en": "The store's launcher is missing. Reinstall RecompStore.",
+  "where": "src/store_engine.cpp:7994"
+ },
+ {
+  "en": "The store couldn't write to its folder.",
+  "where": "src/store_engine.cpp:8027"
+ },
+ {
+  "en": "Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.",
+  "where": "src/store_engine.cpp:8040"
+ },
+ {
+  "en": "ShadowMountPlus reloaded",
+  "where": "src/store_engine.cpp:8094"
+ },
+ {
+  "en": "ShadowMountPlus didn't restart",
+  "where": "src/store_engine.cpp:8094"
+ },
+ {
+  "en": "ShadowMountPlus didn't come back",
+  "where": "src/store_engine.cpp:8094"
+ },
+ {
+  "en": "ShadowMountPlus started. Your home screen is up to date",
+  "where": "src/store_engine.cpp:8099"
+ },
+ {
+  "en": "Your home screen is up to date",
+  "where": "src/store_engine.cpp:8099"
+ },
+ {
+  "en": "ShadowMountPlus didn't answer, so your home screen didn't change",
+  "where": "src/store_engine.cpp:8100"
+ },
+ {
+  "en": "The store's installer is missing. Send RecompStore-Installer.elf to your PS5 instead.",
+  "where": "src/store_engine.cpp:8182"
+ },
+ {
+  "en": "The update's download is missing. Try again.",
+  "where": "src/store_engine.cpp:8200"
+ },
+ {
+  "en": "Extended storage 2",
+  "where": "src/store_engine.cpp:8357"
+ },
+ {
+  "en": "Uploads",
+  "where": "src/store_engine.cpp:8368"
+ },
+ {
+  "en": "1 file couldn't be deleted.",
+  "where": "src/store_engine.cpp:9216"
+ },
+ {
+  "en": "{n} files couldn't be deleted.",
+  "where": "src/store_engine.cpp:9216"
+ },
+ {
+  "en": "Everything in it is in use right now.",
+  "where": "src/store_engine.cpp:9217"
+ },
+ {
+  "en": "{i} of {total}: {name}",
+  "where": "src/store_engine.cpp:9277"
+ },
+ {
+  "en": "Nothing was deleted.",
+  "where": "src/store_engine.cpp:9314"
+ },
+ {
+  "en": "Deleted 1 app.",
+  "where": "src/store_engine.cpp:9320"
+ },
+ {
+  "en": "Deleted {n} apps.",
+  "where": "src/store_engine.cpp:9320"
+ },
+ {
+  "en": "Their tiles come off your home screen once the store closes.",
+  "where": "src/store_engine.cpp:9321"
+ },
+ {
+  "en": "Deleted {done} of {total}. Not deleted: {names}.",
+  "where": "src/store_engine.cpp:9323"
+ },
+ {
+  "en": "Downloading ShadowMountPlus",
+  "where": "src/store_engine.cpp:9339"
+ },
+ {
+  "en": "That download isn't from ShadowMountPlus's own GitHub releases, so the store won't get it.",
+  "where": "src/store_engine.cpp:9375"
+ },
+ {
+  "en": "The store's listing for ShadowMountPlus isn't complete. Try again after the site is updated.",
+  "where": "src/store_engine.cpp:9378"
+ },
+ {
+  "en": "The store couldn't save ShadowMountPlus on your PS5.",
+  "where": "src/store_engine.cpp:9412"
+ },
+ {
+  "en": "Taking out the payload",
+  "where": "src/store_engine.cpp:9416"
+ },
+ {
+  "en": "The release doesn't have {file} where the store's listing says. Try again after the site is updated.",
+  "where": "src/store_engine.cpp:9423"
+ },
+ {
+  "en": "Checking ShadowMountPlus",
+  "where": "src/store_engine.cpp:9428"
+ },
+ {
+  "en": "ShadowMountPlus doesn't match the store's listing (its size), so it wasn't saved.",
+  "where": "src/store_engine.cpp:9432"
+ },
+ {
+  "en": "ShadowMountPlus doesn't match the store's listing (its checksum), so it wasn't saved.",
+  "where": "src/store_engine.cpp:9438"
+ },
+ {
+  "en": "ShadowMountPlus didn't save properly. Try again.",
+  "where": "src/store_engine.cpp:9446"
+ },
+ {
+  "en": "Saved",
+  "where": "src/store_engine.cpp:9452"
+ },
+ {
+  "en": "ShadowMountPlus {version} is saved and chosen.",
+  "where": "src/store_engine.cpp:9454"
+ },
+ {
+  "en": "Same as your PS5",
+  "where": "src/store_i18n.cpp:247"
+ },
+ {
+  "en": "That file couldn't be opened.",
+  "where": "src/store_stfs.cpp:122"
+ },
+ {
+  "en": "That file is too small to be a content package.",
+  "where": "src/store_stfs.cpp:128"
+ },
+ {
+  "en": "That file couldn't be read.",
+  "where": "src/store_stfs.cpp:135"
+ },
+ {
+  "en": "That isn't an Xbox 360 content package (a Title Update or DLC file from the console).",
+  "where": "src/store_stfs.cpp:140"
+ },
+ {
+  "en": "That package is stored the way game installs are (SVOD), which isn't supported here.",
+  "where": "src/store_stfs.cpp:156"
+ },
+ {
+  "en": "That package isn't a read-only one (as Xbox Live delivers them), so it can't be read here.",
+  "where": "src/store_stfs.cpp:162"
+ },
+ {
+  "en": "The package's file list is cut short: the file may be incomplete.",
+  "where": "src/store_stfs.cpp:177"
+ },
+ {
+  "en": "The package's file list is damaged.",
+  "where": "src/store_stfs.cpp:206"
+ },
+ {
+  "en": "That package has no files in it.",
+  "where": "src/store_stfs.cpp:212"
+ },
+ {
+  "en": "The package has a file with an unsafe name, so nothing was set up.",
+  "where": "src/store_stfs.cpp:311"
+ },
+ {
+  "en": "Couldn't write {file} (errno {error}).",
+  "where": "src/store_stfs.cpp:343"
+ },
+ {
+  "en": "Stopped.",
+  "where": "src/store_stfs.cpp:366"
+ },
+ {
+  "en": "Writing {file} failed. Check the PS5's free space.",
+  "where": "src/store_stfs.cpp:372"
+ },
+ {
+  "en": "{file} couldn't be read from the package: it may be incomplete.",
+  "where": "src/store_stfs.cpp:373"
+ },
+ {
+  "en": "Couldn't put {file} in place.",
+  "where": "src/store_stfs.cpp:380"
+ },
+ {
+  "en": "Couldn't replace {file}. The game may be half updated: install it again.",
+  "where": "src/store_zip.cpp:506"
+ },
+ {
+  "en": "The download isn't a zip or .7z the store can read.",
+  "where": "src/store_zip.cpp:552"
+ },
+ {
+  "en": "The zip has a file with an unsafe name, so it wasn't installed.",
+  "where": "src/store_zip.cpp:580"
+ },
+ {
+  "en": "The download isn't a zip the store can read.",
+  "where": "src/store_zip.cpp:654"
+ },
+ {
+  "en": "The download has more than one file where the store looks for the game's PS5 files, so it can't tell which to install. The store's listing for it needs updating.",
+  "where": "src/store_zip.cpp:664"
+ },
+ {
+  "en": "The game's PS5 files aren't where the store looks for them in the download: the developer may have moved them. The store's listing for it needs updating.",
+  "where": "src/store_zip.cpp:672"
+ },
+ {
+  "en": "The download is damaged. Try again.",
+  "where": "src/store_zip.cpp:680"
+ },
+ {
+  "en": "The game's PS5 files in the download are packed in a way this store can't take out.",
+  "where": "src/store_zip.cpp:694"
+ },
+ {
+  "en": "Taking the game's PS5 files out of the download failed its check. Try again.",
+  "where": "src/store_zip.cpp:701"
+ },
+ {
+  "en": "The store couldn't save the game's PS5 files on your PS5 ({why}).",
+  "where": "src/store_zip.cpp:709"
+ },
+ {
+  "en": "The store couldn't save the game's PS5 files on your PS5.",
+  "where": "src/store_zip.cpp:724"
+ },
+ {
+  "en": "Your PS5 ran out of room taking out the game's files.",
+  "where": "src/store_zip.cpp:748"
+ },
+ {
+  "en": "The game's PS5 files in the download failed their check. Try again.",
+  "where": "src/store_zip.cpp:767"
+ },
+ {
+  "en": "The game's PS5 files didn't read back right after saving them ({why}). Try again.",
+  "where": "src/store_zip.cpp:785"
+ },
+ {
+  "en": "RecompStore lost access to the console's storage (ShadowMountPlus restarted). Close RecompStore and open it again.",
+  "where": "src/store_engine.hpp:919"
+ },
+ {
+  "en": "[Image]",
+  "where": "src/store_ui.hpp:161"
+ },
+ {
+  "en": "[Image: {alt}]",
+  "where": "src/store_ui.hpp:161"
+ },
+ {
+  "en": "January",
+  "where": "src/store_ui.hpp:261"
+ },
+ {
+  "en": "February",
+  "where": "src/store_ui.hpp:261"
+ },
+ {
+  "en": "March",
+  "where": "src/store_ui.hpp:261"
+ },
+ {
+  "en": "April",
+  "where": "src/store_ui.hpp:261"
+ },
+ {
+  "en": "June",
+  "where": "src/store_ui.hpp:262"
+ },
+ {
+  "en": "July",
+  "where": "src/store_ui.hpp:262"
+ },
+ {
+  "en": "August",
+  "where": "src/store_ui.hpp:262"
+ },
+ {
+  "en": "September",
+  "where": "src/store_ui.hpp:263"
+ },
+ {
+  "en": "October",
+  "where": "src/store_ui.hpp:263"
+ },
+ {
+  "en": "November",
+  "where": "src/store_ui.hpp:263"
+ },
+ {
+  "en": "December",
+  "where": "src/store_ui.hpp:263"
+ },
+ {
+  "en": "Setting up {n} of {total}",
+  "where": "src/store_ui.hpp:305"
+ },
+ {
+  "en": "Testing: {mode}",
+  "where": "src/store_ui.hpp:307"
+ },
+ {
+  "en": "Downloading {name}",
+  "where": "src/store_ui.hpp:308"
+ },
+ {
+  "en": "Installing {name}",
+  "where": "src/store_ui.hpp:309"
+ },
+ {
+  "en": "1 pack is ready",
+  "where": "src/store_ui.hpp:313"
+ },
+ {
+  "en": "{n} packs are ready",
+  "where": "src/store_ui.hpp:313"
+ },
+ {
+  "en": "The store couldn't write the receiver's job. Is the console's storage full?",
+  "where": "src/store_engine_23.inc:224"
+ },
+ {
+  "en": "This copy of RecompStore has no receiver in it. Update the store.",
+  "where": "src/store_engine_23.inc:229"
+ },
+ {
+  "en": "No payload loader answered on port 9021, so your phone can't send files. Start one (etaHEN or elfldr), then open this again.",
+  "where": "src/store_engine_23.inc:234"
+ },
+ {
+  "en": "The receiver didn't start. Close this and try again.",
+  "where": "src/store_engine_23.inc:253"
+ },
+ {
+  "en": "The store can't take files there.",
+  "where": "src/store_engine_23.inc:265"
+ },
+ {
+  "en": "That isn't an app the store knows.",
+  "where": "src/store_engine_23.inc:270"
+ },
+ {
+  "en": "There isn't room on the console for files from your phone. Make some room first.",
+  "where": "src/store_engine_23.inc:288"
+ },
+ {
+  "en": "The store couldn't start the receiver.",
+  "where": "src/store_engine_23.inc:312"
+ },
+ {
+  "en": "The store doesn't know where {name} keeps its saves.",
+  "where": "src/store_engine_23.inc:411"
+ },
+ {
+  "en": "Backing up your saves first",
+  "where": "src/store_engine_23.inc:429"
+ },
+ {
+  "en": "Your saves were backed up on the console, but not to the USB drive: {why}",
+  "where": "src/store_engine_23.inc:456"
+ },
+ {
+  "en": "The backup didn't check out ({why}). Nothing was kept.",
+  "where": "src/store_engine_23.inc:466"
+ },
+ {
+  "en": "Your saves were backed up on the console, but the USB drive's copy didn't check out ({why}).",
+  "where": "src/store_engine_23.inc:475"
+ },
+ {
+  "en": "Back up works for apps the store installed.",
+  "where": "src/store_engine_23.inc:498"
+ },
+ {
+  "en": "There's no USB drive in. Plug one in, or back up to the console only.",
+  "where": "src/store_engine_23.inc:503"
+ },
+ {
+  "en": "Backed up",
+  "where": "src/store_engine_23.inc:510"
+ },
+ {
+  "en": "Backed up {name}'s saves.",
+  "where": "src/store_engine_23.inc:511"
+ },
+ {
+  "en": "Backed up {name}'s saves, on the console and the USB drive.",
+  "where": "src/store_engine_23.inc:512"
+ },
+ {
+  "en": "Restore works for apps the store installed.",
+  "where": "src/store_engine_23.inc:520"
+ },
+ {
+  "en": "The store only restores backups from its own folder or a USB drive's RecompStore Backups.",
+  "where": "src/store_engine_23.inc:526"
+ },
+ {
+  "en": "That backup can't be used: {why}.",
+  "where": "src/store_engine_23.inc:531"
+ },
+ {
+  "en": "That backup is another game's saves, not {name}'s.",
+  "where": "src/store_engine_23.inc:535"
+ },
+ {
+  "en": "That backup is {other}'s saves, not {name}'s.",
+  "where": "src/store_engine_23.inc:536"
+ },
+ {
+  "en": "That backup's list of saves can't be read.",
+  "where": "src/store_engine_23.inc:540"
+ },
+ {
+  "en": "That backup has none of the saves {name} uses now.",
+  "where": "src/store_engine_23.inc:555"
+ },
+ {
+  "en": "Your saves now couldn't be backed up first, so nothing was restored.",
+  "where": "src/store_engine_23.inc:567"
+ },
+ {
+  "en": "Your saves are as they were.",
+  "where": "src/store_engine_23.inc:581"
+ },
+ {
+  "en": "{file} isn't right after the restore ({why}). Your saves from before are in the backups.",
+  "where": "src/store_engine_23.inc:599"
+ },
+ {
+  "en": "Restored",
+  "where": "src/store_engine_23.inc:607"
+ },
+ {
+  "en": "Restored {name}'s saves from {date}.",
+  "where": "src/store_engine_23.inc:608"
+ },
+ {
+  "en": "Restored {name}'s saves.",
+  "where": "src/store_engine_23.inc:609"
+ },
+ {
+  "en": "The saves from before are in its backups too.",
+  "where": "src/store_engine_23.inc:610"
+ },
+ {
+  "en": "Your saves couldn't be backed up, so nothing else was done.",
+  "where": "src/store_engine_23.inc:635"
+ },
+ {
+  "en": "The store only deletes its own backups.",
+  "where": "src/store_engine_23.inc:751"
+ },
+ {
+  "en": "That backup couldn't be deleted.",
+  "where": "src/store_engine_23.inc:757"
+ },
+ {
+  "en": "The store couldn't start clearing.",
+  "where": "src/store_engine_23.inc:829"
+ },
+ {
+  "en": "recompstore.com couldn't give the lists.",
+  "where": "src/store_engine_23.inc:1001"
+ },
+ {
+  "en": "The store can't save the list there.",
+  "where": "src/store_engine_23.inc:1079"
+ },
+ {
+  "en": "The list couldn't be saved there. Is the drive full, or read-only?",
+  "where": "src/store_engine_23.inc:1086"
+ },
+ {
+  "en": "That file can't be read, or it's too big to be a list of apps.",
+  "where": "src/store_engine_23.inc:1101"
+ },
+ {
+  "en": "That isn't a list of apps from RecompStore.",
+  "where": "src/store_engine_23.inc:1107"
+ },
+ {
+  "en": "That list has no apps in it.",
+  "where": "src/store_engine_23.inc:1118"
+ },
+ {
+  "en": "Mods go in apps the store installed.",
+  "where": "src/store_engine_23.inc:1188"
+ },
+ {
+  "en": "That mod isn't in the store's list any more.",
+  "where": "src/store_engine_23.inc:1190"
+ },
+ {
+  "en": "This mod's folder isn't one the store can use.",
+  "where": "src/store_engine_23.inc:1192"
+ },
+ {
+  "en": "{name} is already off.",
+  "where": "src/store_engine_23.inc:1205"
+ },
+ {
+  "en": "{name} is already on.",
+  "where": "src/store_engine_23.inc:1205"
+ },
+ {
+  "en": "An old copy of {name} is in the way.",
+  "where": "src/store_engine_23.inc:1206"
+ },
+ {
+  "en": "{name} couldn't be turned off (error {error}).",
+  "where": "src/store_engine_23.inc:1208"
+ },
+ {
+  "en": "{name} couldn't be turned on (error {error}).",
+  "where": "src/store_engine_23.inc:1209"
+ },
+ {
+  "en": "{name} is off. Turn it on again any time.",
+  "where": "src/store_engine_23.inc:1210"
+ },
+ {
+  "en": "{name} is on.",
+  "where": "src/store_engine_23.inc:1210"
+ },
+ {
+  "en": "{name} couldn't be removed whole.",
+  "where": "src/store_engine_23.inc:1214"
+ },
+ {
+  "en": "{name} is removed.",
+  "where": "src/store_engine_23.inc:1215"
+ },
+ {
+  "en": "This mod's download isn't one the store trusts.",
+  "where": "src/store_engine_23.inc:1219"
+ },
+ {
+  "en": "The store couldn't save the download.",
+  "where": "src/store_engine_23.inc:1227"
+ },
+ {
+  "en": "The mod couldn't be downloaded (HTTP {status}).",
+  "where": "src/store_engine_23.inc:1245"
+ },
+ {
+  "en": "The download isn't the mod the store lists (its checksum is wrong). Nothing was changed.",
+  "where": "src/store_engine_23.inc:1246"
+ },
+ {
+  "en": "{name} couldn't be unpacked: {error}",
+  "where": "src/store_engine_23.inc:1265"
+ },
+ {
+  "en": "{name} couldn't be copied into the game's mods folder.",
+  "where": "src/store_engine_23.inc:1277"
+ },
+ {
+  "en": "The old copy of {name} couldn't be replaced.",
+  "where": "src/store_engine_23.inc:1285"
+ },
+ {
+  "en": "{name} couldn't be put in place.",
+  "where": "src/store_engine_23.inc:1290"
+ },
+ {
+  "en": "{name} is installed and on.",
+  "where": "src/store_engine_23.inc:1293"
+ },
+ {
+  "en": "Downloading the mod",
+  "where": "src/store_engine_23.inc:1310"
+ },
+ {
+  "en": "Removing the mod",
+  "where": "src/store_engine_23.inc:1310"
+ },
+ {
+  "en": "Changing the mod",
+  "where": "src/store_engine_23.inc:1310"
+ }
+]

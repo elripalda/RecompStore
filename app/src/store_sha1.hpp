@@ -1,4 +1,4 @@
-/* Recomp Store - SHA-1 (FIPS 180-4), for telling a player's file is the right one (a
+/* RecompStore - SHA-1 (FIPS 180-4), for telling a player's file is the right one (a
  * game's ROM: its port lists the SHA-1s it takes). Not for security.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once

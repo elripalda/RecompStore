@@ -1,9 +1,10 @@
-/* Recomp Store - the app's screens and state.
+/* RecompStore - the app's screens and state.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
 #include "porpoise_pad.hpp"
 #include "store_engine.hpp"
+#include "store_i18n.hpp"
 #include "store_prefs.hpp"
 #include "ui_gfx.hpp"
 
@@ -18,6 +19,8 @@ namespace recomp
 constexpr const char *kDownloadChoice = "\x01" "download";
 /* (2.3.0) The file chooser's first row: Upload from your phone (never a path). */
 constexpr const char *kPhoneChoice = "\x01" "phone";
+constexpr const char *kUseFolder = "\x01" "folder"; /* (2.6) a "folder" slot's first row: the folder open now */
+constexpr const char *kUpFolder = "\x01" "up";       /* (2.6) Files' first row below a place: back up a folder */
 class Store
 {
 public:
@@ -29,10 +32,59 @@ public:
     void set_display(unsigned w, unsigned h) { disp_w_ = w; disp_h_ = h; }
 
     /* For the desktop preview: jump straight to a screen. */
+    void preview_close_picker() { picker_ = false; files_menu_ = false; drv_menu_ = false; }
+    void preview_language(bool open) { if (open) open_language(); else lang_open_ = false; lang_t_ = 1; } /* (2.6) */
+    void preview_close_manage() { mng_ = false; }
+    void preview_open_card(const std::string &id) /* (2.6) Open's screen, a second in */
+    {
+        const App *a = find(id);
+        if (!a) return;
+        page_open_ = false;
+        show_open_card(a->name, a->id, a->id);
+        opening_ = true;
+        opening_t_ = 1;
+    }
+    /* (2.6) Drives: the menu for the item focused on the right (Options), its Delete asked with 2. */
+    void preview_drive_menu(int ask)
+    {
+        const auto dr = engine().drives();
+        const auto items = drive_items(dr[std::size_t(drv_sel_)]);
+        const DriveItem &it = items[std::size_t(std::clamp(drv_app_, 0, int(items.size()) - 1))];
+        if (it.app) open_manage(*it.app); else open_drive_menu(it.f, dr[std::size_t(drv_sel_)].mount);
+        drv_menu_t_ = 1; mng_t_ = 1;
+        if (ask == 2) { drv_menu_confirm_ = true; drv_menu_items_ = {6, 5}; drv_menu_sel_ = 0; } /* Cancel, Delete */
+    }
+    void preview_upd_open(const std::string &key) { upd_open_ = key; upd_tab_t_ = 1; } /* (2.6) */
+    /* (2.6) Files: opened at start with these pins and recents; menu 1 Options on the second row, 2 its
+     * Delete asked; clip, a file waiting to be pasted. */
+    void preview_files(const std::string &start, const std::vector<std::string> &pins, const std::vector<std::string> &recent,
+                       int menu, const std::string &clip = "", int col = 1, int place = -1)
+    {
+        prefs_.pin_dirs = pins; prefs_.recent_dirs = recent; files_clip_ = clip; files_clip_move_ = false; files_note_.clear();
+        open_files(start); picker_t_ = 1; picker_col_ = col;
+        if (place >= 0) picker_place_ = place;
+        if (menu) { picker_sel_ = 1; open_files_menu(); files_menu_t_ = 1; if (menu == 2) files_action(8); }
+    }
     void preview_tab(int tab) { inst_.clear(); tab_ = tab; booted_ = true; boot_t_ = 10; tab_t_ = 1; enter_t_ = 1; }
     void preview_open(const std::string &id);
     void preview_settings(int section) { tab_ = 3; section_ = section; in_section_ = false; booted_ = true; boot_t_ = 10; tab_t_ = 1; enter_t_ = 1; }
-    void preview_boot(float t) { booted_ = false; boot_t_ = t; }
+    void preview_boot(float t) { booted_ = false; boot_t_ = t + kBootLead; }
+    /* (2.7) The logo's flight (t seconds in) and the entrance under it; the entrance alone. */
+    void preview_flight(float t) { booted_ = true; boot_t_ = 10; fly_t_ = t; ent_t_ = t - 0.3f; tab_ = Discover; tab_t_ = 1; enter_t_ = 1; }
+    void preview_enter(float t) { booted_ = true; boot_t_ = 10; fly_t_ = 9; ent_t_ = t; tab_ = Discover; tab_t_ = 1; enter_t_ = 1; }
+    /* A page part way through growing out of its tile (Discover drawn first, so the tile's place is known). */
+    void preview_grow(const std::string &id, float t) /* (2.7.1) the page t seconds into sliding in */
+    {
+        page_id_ = id; page_open_ = true; page_t_ = std::min(1.f, t * 4); open_t_ = t; page_rel_ = -1; page_scroll_ = page_scroll_to_ = 0;
+    }
+    void preview_close(float t) { page_open_ = false; close_t_ = t; page_t_ = std::max(0.f, 1.f - t * 4); } /* (2.7.1) */
+    void preview_fly(const std::string &id, float t)
+    {
+        flies_.clear();
+        if (const App *a = find(id)) launch_fly(*a);
+        for (Fly &f : flies_) f.t = t;
+        dl_pulse_ = t >= 0.75f ? 1.f - (t - 0.75f) * 1.6f : 0.f;
+    }
     void preview_picker(const std::string &slot, const std::string &path);
     void preview_focus(int f) { page_focus_ = f; }
     void preview_choose(const std::string &slot, const std::string &image) { chosen_[page_id_ + "/" + slot] = image; }
@@ -277,6 +329,8 @@ private:
     {
         porpoise::ui::Texture *icon = nullptr, *hero = nullptr, *blur = nullptr, *logo = nullptr;
         bool icon_wait = false, hero_wait = false, blur_wait = false, logo_wait = false;
+        porpoise::ui::Texture *soft = nullptr; /* (2.7.1) the icon frosted, for Discover's peek */
+        bool soft_wait = false, soft_asked = false;
         std::string icon_file, hero_file, logo_file;
     };
     /* The game page's controls, top to bottom: what the D-pad moves between. */
@@ -284,7 +338,8 @@ private:
     {
         enum Kind { Primary, Slot, Setup, Delete, Logs /* (1.1.0) Send logs */, Report /* (2.0) a custom app's source */,
                     Versions /* (2.1) */, Favorite /* (2.2.2) */, AutoUpdate /* (2.2.2) */, Saves /* (2.3.0) */,
-                    Like /* (2.3.0) */, Feedback /* (2.3.0) a beta's */, Mods /* (2.3.0) */ } kind;
+                    Like /* (2.3.0) */, Feedback /* (2.3.0) a beta's */, Mods /* (2.3.0) */,
+                    Developer /* (2.7.2) its developer's page, a row of its own */ } kind;
         int slot = -1;
     };
     /* Discover (1.0.6), as the lines the D-pad moves between, top to bottom: the featured
@@ -300,6 +355,7 @@ private:
         std::vector<const App *> items;
         std::vector<int> cats; /* kind 5: the category tabs, in order */
         std::string coll;      /* (2.3.0) a collection's row: Cross opens the collection */
+        std::string dev;       /* (2.7.2) a developer's row: the Verified badge after its title */
         int count() const { return kind == 5 ? int(cats.size()) : int(items.size()); }
     };
 
@@ -366,11 +422,77 @@ private:
     bool update_picker(float dt);
 
     void draw_backdrop(porpoise::ui::Gfx &gfx, float alpha = 1.f);
+    /* (2.7) The aurora: deep navy, soft cyan and blue lights rising slowly through it. Under every
+     * screen; the focused app's art and colour fade in over it (aurora_k_ 0) and out again. */
+    void draw_aurora(porpoise::ui::Gfx &gfx, float alpha = 1.f);
+    float aurora_k_ = 1;
+    bool disc_plain_ = true; /* Discover's focus is on its header or its categories */
+    /* (2.7) The dark shade along the top, so the bar reads over whatever scrolls under it (deeper
+     * once something has); the bar at the bottom behind the button hints, with its line. */
+    void draw_head_shade(porpoise::ui::Gfx &gfx);
+    float head_deep_ = 0;
+    /* (2.7) Text in the brand gradient (#34f2e8 at the top, #377bb6 at the bottom), drawn in thin
+     * slices; and the logo as the brand draws it: its mark, then "Recomp" and "Store". */
+    void grad_text(porpoise::ui::Gfx &gfx, porpoise::ui::Font f, float size, float x, float cy, float alpha,
+                   const std::string &s, float spacing = 0);
+    void draw_wordmark(porpoise::ui::Gfx &gfx, float x, float cy, float size, float alpha, bool centre);
+    /* (2.7) The way in after the boot: the logo flies up to the bar (fly_t_, seconds), then the
+     * pieces come in one after another (ent_t_, seconds since they began; big when it's over). */
+    float fly_t_ = 9, ent_t_ = 99;
+    static constexpr float kBootLead = 0.25f; /* (2.7.1) the boot's timeline starts this far in */
+    bool boot_sound_started_ = false;
+    std::vector<std::int16_t> boot_wav_;
+    /* How far an entrance piece is in (0..1), starting delay seconds in and taking dur. */
+    float ent(float delay, float dur) const;
+    /* (2.7) Discover's soft edges: what passes under the bar and the hints is drawn blurred and darker
+     * (frosted glass), the next row peeking up from under the bottom one. */
+    void draw_soft_band(porpoise::ui::Gfx &gfx, const std::vector<DLine> &lines, float y0, float y1, bool down, float k);
+    /* How far line's pieces are in, as the entrance deals them (1 once it's over). */
+    float soft_entrance(int line) const;
+    porpoise::ui::Texture *soft_icon(const App &a);
+    int deal_row(int line) const; /* which row of tiles it is (0 the first), for the deal; -1 not a row */
+    std::vector<int> deal_rows_;
+    float peek_k_ = 1, top_k_ = 0;
+    /* (2.7) Where each app's icon was drawn last frame (screen space): a page grows out of it, and an
+     * install's icon flies from it up to Downloads. */
+    struct IconAt
+    {
+        float x = 0, y = 0, s = 0;
+        unsigned frame = 0;
+    };
+    std::map<std::string, IconAt> icon_at_;
+    unsigned frame_no_ = 0;
+    void note_icon(porpoise::ui::Gfx &gfx, const std::string &id, float x, float y, float s);
+    float page_from_[4] = {0, 0, 0, 0}; /* the page grows from here (x y w h; w 0: it fades in) */
+    float grow_t_ = 1; /* (2.7.1) seconds since it began growing */
+    /* (2.7.1) A page opening from the store slides in (open_t_, seconds; 9 when it didn't), the store
+     * sliding away left under it; closing, the page fades and the store fades back (close_t_). */
+    float open_t_ = 9, close_t_ = 9;
+    struct PageSlide
+    {
+        float bg_dx = 0, bg_a = 1, left_dx = 0, left_a = 1, panel_dx = 0, panel_a = 1, panel_dx_was = 0;
+    };
+    PageSlide page_slide() const;
+    struct StoreUnder
+    {
+        float dx = 0, a = 1;
+    };
+    StoreUnder store_under() const;
+    struct Fly
+    {
+        std::string id;
+        float x = 0, y = 0, s = 0, t = 0;
+    };
+    std::vector<Fly> flies_;
+    float dl_pulse_ = 0; /* the Downloads pill's glow as an icon lands in it */
+    void launch_fly(const App &a);
+    void draw_flies(porpoise::ui::Gfx &gfx);
     /* (2.2.3) What scrolls fades out under the header above it and into the hints below: the
      * background drawn again over its edges, a little less in each strip. */
     void edge_fade(porpoise::ui::Gfx &gfx, float top, float bottom, bool at_top, bool at_bottom = true);
     void draw_hint_band(porpoise::ui::Gfx &gfx);
     void draw_top(porpoise::ui::Gfx &gfx);
+    void draw_brand(porpoise::ui::Gfx &gfx); /* (2.7) the logo and the name: building, flying, in the bar */
     void draw_discover(porpoise::ui::Gfx &gfx);
     void draw_settings(porpoise::ui::Gfx &gfx);
     void draw_page(porpoise::ui::Gfx &gfx);
@@ -455,7 +577,7 @@ private:
     porpoise::ui::Texture *cat_icon_[4] = {}; /* (2.0) Games, Emulators, Apps, Tools */
     porpoise::ui::Texture *hfade_ = nullptr;  /* (2.0) white fading out to the right */
     porpoise::ui::Texture *vfade_ = nullptr;  /* (2.1) clear at the top to white at the bottom: a shade under words on art */
-    void draw_cat_button(porpoise::ui::Gfx &gfx, int kind, float x, float y, float w, float h, float focus);
+    void draw_cat_button(porpoise::ui::Gfx &gfx, int kind, float x, float y, float w, float h, float focus, float flare = 0);
     /* (2.0) An app with no icon yet: its category's colour and icon, in a rounded square. */
     void draw_no_icon(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float size, float radius);
     porpoise::ui::Texture *disc_icon_ = nullptr, *folder_icon_ = nullptr;
@@ -488,6 +610,13 @@ private:
     bool shimmer_test_ = false; /* (2.2.3) the preview: tiles drawn as if their icons were loading */
     float dl_pill_x_ = 1920 - 96, tabs_right_ = 1534; /* (2.2.3) */ /* (2.2.3) where the downloads pill starts (the Refresh note goes left of it) */
     float tint_a_ = 0, tint_rgb_[3] = {0.13f, 0.83f, 0.93f}, tint_to_[3] = {0.13f, 0.83f, 0.93f};
+    /* (2.6) The colour before, fading out while the new one fades in; how much the focused app has
+     * no art of its own (its colour then carries the background); the focus colour that follows. */
+    float tint_prev_a_ = 0, tint_prev_rgb_[3] = {0.13f, 0.83f, 0.93f}, tint_bare_ = 0;
+    porpoise::ui::Color accent(float a = 1.f) const;
+    /* (2.6) The menu music's level for the mixer: the setting (0..100) scaled so 100 is what 40 was. */
+    float music_level() const { return float(prefs_.music_volume) / 100.f * 0.4f; }
+    float smp_ask_t_ = 0; /* (2.6) a game's page asks ShadowMountPlus again while it isn't green */
     void draw_tint(porpoise::ui::Gfx &gfx, float alpha = 1.f);
     porpoise::ui::Color glow_of(const porpoise::ui::Texture *icon, float a) const;
     void draw_shimmer(porpoise::ui::Gfx &gfx, float x, float y, float w, float h, float r);
@@ -500,6 +629,7 @@ private:
     int page_focus_ = 0;
     std::string notice_; /* a line under the button after an install or setup */
     bool notice_bad_ = false;
+    std::string notice_warn_; /* (2.6) the notice, when it's one in amber (a step the player does) */
     std::map<std::string, std::string> chosen_; /* "<id>/<slot>" -> the disc image picked, or kDownloadChoice */
 
     /* The file browser for a slot's disc image. */
@@ -514,6 +644,79 @@ private:
     bool picker_err_ = false;
     int picker_mode_ = 0; /* 0 a game's disc image, 1 the ShadowMountPlus payload */
     std::string picker_ext_; /* a "file" slot's extensions, for list_dir */
+    /* (2.6) A "folder" slot: the folder open now has the slot's marker file (or it needs none). */
+    bool picker_marker_ = false;
+    const Slot *picker_folder_slot() const;
+    /* (2.6) Files (picker_mode_ 2): My Apps > Drives' file manager, the same browser with more it can
+     * do (store_app_files.cpp). places_ is Look in's list: the places, then pinned folders, then
+     * recent ones (look_kind_: 0, 1, 2). */
+    std::vector<int> look_kind_;
+    float look_scroll_ = 0;
+    void build_look();
+    int picker_rows() const { return picker_mode_ == 2 ? 10 : 6; }
+    /* (2.6) The browser's box: Files fills the screen; choosing a game's file is the smaller one.
+     * lw: Look in's width. */
+    struct PickBox { float x, y, w, h, lw; };
+    PickBox picker_box() const
+    {
+        if (picker_mode_ == 2) return {60, 36, 1800, 950, 380};
+        return {(1920 - 1180) / 2.f, (1080 - 700) / 2.f, 1180, 700, 320};
+    }
+    bool picker_up(); /* (2.6) up a folder, the one left focused; false at Look in's place */
+    void open_files(const std::string &start);
+    bool dir_pinned(const std::string &path) const;
+    void toggle_dir_pin(const std::string &path);
+    void remember_dir(const std::string &path);
+    std::string files_clip_;          /* a file or folder to paste */
+    bool files_clip_move_ = false;    /* moved there, not copied */
+    std::string files_note_;
+    bool files_note_bad_ = false;
+    bool files_menu_ = false, files_confirm_ = false;
+    float files_menu_t_ = 0;
+    int files_menu_sel_ = 0;
+    std::vector<int> files_menu_items_;
+    FsEntry files_target_;            /* what the menu is for (path empty: the folder open) */
+    int files_kb_what_ = 0;           /* the keyboard (kb_mode_ 4): 1 a new name, 2 a new folder's */
+    std::string files_name_;
+    void open_files_menu();
+    bool update_files_menu(float dt);
+    void files_action(int code);
+    void files_name_done();
+    void files_finished(const JobState &job);
+    void draw_files_parts(porpoise::ui::Gfx &gfx, float bx, float by, float bw, float bh);
+    /* (2.6) A card of choices (Files' Options, a drive's folder): its title, a line under it (red
+     * for a question that can't be undone), the choices (danger: red), centred on cx, cy. */
+    void draw_menu_card(porpoise::ui::Gfx &gfx, float cx, float cy, const std::string &head, const std::string &sub, bool sub_bad,
+                        const std::vector<std::string> &labels, const std::vector<bool> &danger, int sel, float k);
+    /* (2.6) My Apps > Drives: what's on the focused drive, its apps first, then what's at its top
+     * (as Drives sorts them); Cross on one of those: Open in Files, Copy, Move, Delete. */
+    struct DriveItem
+    {
+        const ConsoleApp *app = nullptr;
+        FolderSize f;
+    };
+    std::vector<DriveItem> drive_items(const DriveSpace &s) const;
+    bool drv_menu_ = false, drv_menu_confirm_ = false;
+    float drv_menu_t_ = 0;
+    int drv_menu_sel_ = 0;
+    std::vector<int> drv_menu_items_;
+    FolderSize drv_target_;
+    std::string drv_mount_; /* the drive it's on */
+    void open_drive_menu(const FolderSize &f, const std::string &mount);
+    bool update_drive_menu(float dt);
+    void draw_drive_menu(porpoise::ui::Gfx &gfx);
+    /* (2.6) Settings > General > Language: every language by its own name, in two columns. */
+    bool lang_open_ = false;
+    float lang_t_ = 0;
+    int lang_sel_ = 0; /* in language_order() */
+    void open_language();
+    bool update_language(float dt);
+    void draw_language(porpoise::ui::Gfx &gfx);
+    void set_language(int setting);
+    /* (2.6) Text a person wrote (a description, a blurb, patch notes) in the store's language, once
+     * recompstore.com has it translated; as written until then, or when it's off. Patch notes are
+     * also put into English when they're written in another language (notes: true). */
+    std::string written(const std::string &text, bool notes = false) const;
 
     /* "Delete this game?" */
     bool confirm_ = false;
@@ -539,10 +742,32 @@ private:
         std::string text;
     };
     std::vector<NoteLine> notes_lines_;
+    /* (2.6) Release notes as lines (layout_notes' way), into out: kinds as NoteLine's, 6 a bullet's
+     * next line, 7 a line to say there's more. */
+    void notes_lines_for(porpoise::ui::Gfx &gfx, const std::vector<Release> &rel, float width, std::vector<NoteLine> &out) const;
+    /* (2.6) Updates, a tab of its own while something waits; a row's patch notes open under it. */
+    bool updates_waiting() const;
+    int update_notes(const App *a, std::vector<Release> &out) const;
+    const std::vector<NoteLine> &update_note_lines(porpoise::ui::Gfx &gfx, const std::string &key, const std::vector<Release> &rel, float width);
+    static float note_lines_height(const std::vector<NoteLine> &lines);
+    void draw_note_lines(porpoise::ui::Gfx &gfx, const std::vector<NoteLine> &lines, float x, float y, float alpha);
+    std::string upd_row_key() const;
+    bool upd_row_has_notes() const;
+    bool upd_open_row() const;
+    bool update_updates(float dt, int moves, bool u, bool d);
+    void draw_updates(porpoise::ui::Gfx &gfx);
+    std::string upd_open_; /* the row whose notes are open: an app's ID, "#store" */
+    /* (2.7.2) Notes that don't have the version an update brings (kept from before it came out): asked
+     * for again; repo -> the fetches seen then and when (time_). */
+    mutable std::map<std::string, std::pair<long long, float>> notes_force_;
+    int fresh_notes_state(const std::string &repo, const std::string &want, const std::vector<Release> &all) const;
+    std::map<std::string, std::vector<NoteLine>> upd_notes_;
+    float upd_tab_t_ = 0; /* the Updates tab in the bar: 0 gone, 1 there */
     float notes_w_ = 0; /* (2.2.3) the width they were laid out for */
 
     /* Updating the store itself (Latest Updates): waiting for its installer to start. */
     bool store_updating_ = false;
+    bool store_dl_asked_ = false; /* (2.6) Update pressed: the download asked for, not started yet */
     float store_upd_t_ = 0, store_upd_poll_ = 0;
     std::string store_note_;
     bool store_note_bad_ = false;
@@ -550,9 +775,20 @@ private:
     /* Open pressed: waiting for the launcher to start (then the store closes). */
     bool opening_ = false;
     float opening_t_ = 0, opening_poll_ = 0;
+    /* (2.6) Open on a game: a screen of its own while the store hands it over, "Adding it to your
+     * home screen" when the system doesn't know it yet. ready: the launcher is running; the store
+     * closes once the screen has been up long enough to read. */
+    struct OpenCard
+    {
+        bool on = false, ready = false;
+        std::string name, app_id;
+        int home = -1; /* title_on_home */
+    } open_card_;
+    void show_open_card(const std::string &name, const std::string &app_id, const std::string &title_id);
+    void draw_open_card(porpoise::ui::Gfx &gfx);
     bool open_checked_ = false;
 
-    int gen_row_ = 0;          /* Settings > General: 0 sounds, 1 music, 2 update everything, 3 refresh, 4 testers-only */
+    int gen_row_ = 0;          /* Settings > General: 0 language, 1 sounds, 2 music, 3 boot sound (2.7), 4 update everything, 5 refresh, 6 testers-only */
     std::string settings_note_;
     bool settings_note_bad_ = false;
 
@@ -656,7 +892,7 @@ private:
      * add (a repo or a list's address), 2 why a source is reported. */
     int kb_mode_ = 0;
     std::string src_text_, src_why_;
-    std::string &kb_text() { return kb_mode_ == 1 ? src_text_ : kb_mode_ == 2 ? src_why_ : kb_mode_ == 3 ? search_ : logs_msg_; }
+    std::string &kb_text() { return kb_mode_ == 1 ? src_text_ : kb_mode_ == 2 ? src_why_ : kb_mode_ == 3 ? search_ : kb_mode_ == 4 ? files_name_ : logs_msg_; }
     void open_kb(int mode);
     void kb_finished(); /* Done on the keyboard: what its text was for */
     /* Settings > Sources: the row focused (0 Add a source, then the sources), and how the last
@@ -693,7 +929,7 @@ private:
     bool queue_fresh_ = false; /* the queue has installs, not only updates (a phone sent them) */
     void draw_toast(porpoise::ui::Gfx &gfx);
     std::size_t link_devices_ = std::size_t(-1); /* how many were linked (once known), to say when one more is */
-    bool modal_open() const { return picker_ || keypad_ || kb_ || logs_ || clash_ || confirm_ || sheet_ || vers_ || moved_ || mng_ || lost_ || panel_; }
+    bool modal_open() const { return picker_ || keypad_ || kb_ || logs_ || clash_ || confirm_ || sheet_ || vers_ || moved_ || mng_ || lost_ || panel_ || drv_menu_ || lang_open_; }
     bool logs_ready() const; /* (2.3.0) a category and a few words */
     /* (2.2) Library > On this PS5 (store_app_manager.cpp): every folder in the homebrew folders
      * (Engine::console_apps); (2.2.2) as a grid or a list, sorted and filtered (Prefs::con_*). */
@@ -743,7 +979,8 @@ private:
     /* Sheets over the store (panel_): the download queue, where to install, the storage view, What's
      * new, the tabs, deleting what's selected. panel_sel_: the row or button focused. */
     enum PanelKind { PanelNone = 0, PanelQueue, PanelPlace, PanelStorage, PanelNews, PanelTabs, PanelDelete,
-                     PanelUpload /* (2.3.0) */, PanelSaves, PanelAsk, PanelCollection, PanelMyApps, PanelMods };
+                     PanelUpload /* (2.3.0) */, PanelSaves, PanelAsk, PanelCollection, PanelMyApps, PanelMods,
+                     PanelDev /* (2.7.2) a developer's page */ };
     int panel_ = 0;
     float panel_t_ = 0;
     int panel_sel_ = 0, panel_top_ = 0;
@@ -850,10 +1087,17 @@ private:
     {
         std::string title;
         std::vector<const App *> apps;
+        std::string dev; /* (2.7.2) More from a developer: their card comes first in the row */
     };
     std::vector<RelRow> related_rows(const App &a) const;
     int page_rel_ = -1, page_rel_col_ = 0;
     float page_scroll_ = 0, page_scroll_to_ = 0;
+    /* (2.7.4) The page's panel, taller than the screen (a game with many files to set up):
+     * how far its contents are scrolled, for which page, and where the focused part was drawn
+     * last frame (so it's scrolled into view). */
+    float pane_scroll_ = 0;
+    std::string pane_id_;
+    float pane_focus_y_ = -1, pane_focus_h_ = 0;
     std::vector<std::string> page_back_; /* apps opened from those rows: Circle goes back to the one before */
     float draw_related(porpoise::ui::Gfx &gfx, const App &a, float top);
     bool update_related(float dt, const App &a, bool l, bool r, bool u, bool d);
@@ -915,6 +1159,8 @@ private:
         int state = 2;
     };
     std::vector<Need> ready_items(const App &a) const;
+    std::string setup_badge(const App &a) const; /* (2.6) Plug and play, Bring your files, Manual setup */
+    std::uint32_t setup_tone(const App &a) const;
     float ready_height(const App &a) const;
     void draw_ready(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float alpha);
     /* Collections: the one open, and (stage 1) where Install all puts them. */
@@ -947,5 +1193,37 @@ private:
     bool update_mods_panel(float dt);
     void draw_mods_panel(porpoise::ui::Gfx &gfx, float k);
     float cus_scroll_ = 0, cus_scroll_to_ = 0; /* (2.2.3) Customize, scrolled (its groups' headings make it taller) */
+
+    /* ---- (2.7.2) store_app_272.cpp: developers ---- */
+    /* Who made an app: its developer's page (Catalog::developers) when it names one. maker(): the name
+     * to show (the developer's, else the author, else RecompStore for its own); verified: the badge. */
+    const Developer *dev_of(const App &a) const;
+    const Developer *dev_by_slug(const std::string &slug) const;
+    std::string maker(const App &a) const;
+    bool maker_verified(const App &a) const;
+    std::vector<const App *> dev_apps(const std::string &slug) const;
+    /* The Verified badge: a seal with a check cut out of it (made once, white; drawn in a colour). */
+    porpoise::ui::Texture *seal_ = nullptr;
+    void draw_seal(porpoise::ui::Gfx &gfx, float cx, float cy, float size, porpoise::ui::Color c);
+    /* A line's text with the badge after it when it's a verified developer's name (tiles, rows). */
+    void draw_maker_line(porpoise::ui::Gfx &gfx, const App &a, const std::string &line, porpoise::ui::Font f, float size, float x,
+                         float cy, float width, porpoise::ui::Color c);
+    /* A developer's picture (their avatar, else their initial on the brand's colours). */
+    std::map<std::string, std::pair<porpoise::ui::Texture *, bool>> dev_pics_;
+    void draw_dev_pic(porpoise::ui::Gfx &gfx, const Developer &d, float x, float y, float size, float alpha = 1.f);
+    /* Under the app's name on its page: their picture, By <name>, the Verified badge. Its height. */
+    float dev_line_height(const App &a) const;
+    void draw_dev_line(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float alpha);
+    /* The developer's page, over the store: their picture, name, badge, about, links, their apps. */
+    std::string dv_slug_;
+    float dv_scroll_ = 0;
+    void open_dev(const std::string &slug);
+    bool update_dev_panel(float dt);
+    void draw_dev_panel(porpoise::ui::Gfx &gfx, float k);
+    /* More from <developer>: their card, first in the row under an app's page. */
+    void draw_dev_card(porpoise::ui::Gfx &gfx, const Developer &d, float x, float y, float size, float focus);
+
+public:
+    void preview_dev(const std::string &slug, int sel = 0) { open_dev(slug); panel_t_ = 1; panel_sel_ = sel; }
 };
 } // namespace recomp

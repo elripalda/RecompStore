@@ -6,6 +6,7 @@
  * Nunito font (SIL Open Font License) with stb_truetype; images are decoded
  * with stb_image (both public domain / MIT, Sean Barrett). */
 #include "ui_gfx.hpp"
+#include "ui_bidi.hpp"
 
 #include <algorithm>
 #include <dirent.h>
@@ -1136,7 +1137,7 @@ bool Gfx::build_fonts()
     if (!init_.cache_dir.empty())
     {
         CacheKey key;
-        const char version[] = "porpoise-atlas-2";
+        const char version[] = "porpoise-atlas-3"; /* (RecompStore 2.6) U+00A0 baked too */
         key.mix(version, sizeof version);
         const int dims[4] = {kAtlas, int(kBase), kPad, int(sizeof(GlyphInfo))};
         key.mix(dims, sizeof dims);
@@ -1169,7 +1170,7 @@ bool Gfx::build_fonts()
          * Russian's Cyrillic, plus the typographic ones Porpoise uses. */
         fd.extra.clear();
         std::vector<std::uint32_t> cps;
-        for (std::uint32_t cp = 0xA1; cp <= 0xFF; ++cp)
+        for (std::uint32_t cp = 0xA0; cp <= 0xFF; ++cp) /* (2.6) from the no-break space French puts before : ? ! */
             cps.push_back(cp);
         for (std::uint32_t cp = 0x410; cp <= 0x44F; ++cp)
             cps.push_back(cp);
@@ -1305,22 +1306,33 @@ void Gfx::set_cjk_font(const std::string &file, const std::string &also)
 bool Gfx::make_cjk(const std::string &font, const std::string &also, FontData &cjk,
                    std::vector<std::uint8_t> &pixels) const
 {
-    static const char *const kCjkFonts[] = {"NotoSansJP-Porpoise.ttf", "NotoSansSC-Porpoise.ttf",
-                                            "NotoSansTC-Porpoise.ttf", "NotoSansKR-Porpoise.ttf"};
+    /* (RecompStore 2.6) The store's own cuts, and Arabic's. */
+    static const char *const kCjkFonts[] = {"NotoSansJP-Store.ttf", "NotoSansSC-Store.ttf", "NotoSansTC-Store.ttf",
+                                            "NotoSansKR-Store.ttf", "NotoSansArabic-Store.ttf",
+                                            "NotoSansThai-Store.ttf" /* (RecompStore 2.7.3) */,
+                                            "Onest-SemiBold.ttf" /* Русский, Українська, Tiếng Việt */};
     if (font.empty() || !load_font(font, cjk))
         return false;
-    /* The same em as Nunito, a touch smaller: kana, hangul and hanzi fill
-     * their em. */
-    const float em = fonts_[0].scale * 1000.0f * 0.92f;
+    /* The same em as the Latin fonts, a touch smaller for kana, hangul and hanzi, which fill
+     * their em; Arabic's letters sit small in theirs, so it keeps the whole. */
+    auto em_of = [&](const std::string &file) {
+        return fonts_[0].scale * 1000.0f * (file.find("Arabic") != std::string::npos || file.find("Thai") != std::string::npos ||
+                                            file.find("Onest") != std::string::npos ? 1.0f : 0.92f);
+    };
+    const float em = em_of(font);
     cjk.scale = stbtt_ScaleForMappingEmToPixels(static_cast<stbtt_fontinfo *>(cjk.info), em);
     std::vector<FontData> others;
+    std::vector<float> others_em;
     for (const char *file : kCjkFonts)
         if (font != file)
         {
             others.emplace_back();
             if (load_font(file, others.back()))
-                others.back().scale =
-                    stbtt_ScaleForMappingEmToPixels(static_cast<stbtt_fontinfo *>(others.back().info), em);
+            {
+                others_em.push_back(em_of(file));
+                others.back().scale = stbtt_ScaleForMappingEmToPixels(
+                    static_cast<stbtt_fontinfo *>(others.back().info), others_em.back());
+            }
             else
                 others.pop_back();
         }
@@ -1333,7 +1345,7 @@ bool Gfx::make_cjk(const std::string &font, const std::string &also, FontData &c
     if (!init_.cache_dir.empty())
     {
         CacheKey key;
-        const char version[] = "porpoise-cjk-1";
+        const char version[] = "recompstore-fallback-3";
         key.mix(version, sizeof version);
         const int dims[4] = {kAtlas, int(kBase), kPad, int(sizeof(GlyphInfo))};
         key.mix(dims, sizeof dims);
@@ -1357,49 +1369,98 @@ bool Gfx::make_cjk(const std::string &font, const std::string &also, FontData &c
         }
     }
 
+    /* What goes in: the font's own letters, then the other languages' names from the fonts
+     * that have them (Arabic's as it's drawn, joined). */
+    std::vector<std::pair<FontData *, std::uint32_t>> todo;
+    auto has_cp = [](FontData &fd, std::uint32_t cp) {
+        return stbtt_FindGlyphIndex(static_cast<stbtt_fontinfo *>(fd.info), int(cp)) != 0;
+    };
+    static const std::uint32_t ranges[][2] = {
+        {0x0600, 0x06FF}, {0x0E01, 0x0E5B}, {0x2190, 0x27FF}, {0x2E80, 0x9FFF}, {0xAC00, 0xD7AF}, {0xF900, 0xFFEF}};
+    std::vector<std::uint32_t> seen;
+    for (const auto &r : ranges)
+        for (std::uint32_t cp = r[0]; cp <= r[1]; ++cp)
+            if (has_cp(cjk, cp))
+            {
+                todo.push_back({&cjk, cp});
+                seen.push_back(cp);
+            }
+    std::sort(seen.begin(), seen.end());
+    const std::string names = also + arabic_joined(also);
+    for (std::size_t i = 0; i < names.size();)
+    {
+        const std::uint32_t cp = next_codepoint(names, i);
+        const bool far = cp >= 0x0100;
+        if (!far || std::binary_search(seen.begin(), seen.end(), cp))
+            continue;
+        for (FontData &fd : others)
+            if (has_cp(fd, cp))
+            {
+                todo.push_back({&fd, cp});
+                seen.insert(std::upper_bound(seen.begin(), seen.end(), cp), cp);
+                break;
+            }
+    }
+    /* Chinese takes more letters than one atlas holds at full size: they're made smaller to
+     * fit (and drawn at their size all the same), found by laying out their boxes first. */
+    auto fits = [&](float mul) {
+        Pen p;
+        for (const auto &t : todo)
+        {
+            int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+            stbtt_GetCodepointBitmapBox(static_cast<stbtt_fontinfo *>(t.first->info), int(t.second),
+                                        t.first->scale * mul, t.first->scale * mul, &x0, &y0, &x1, &y1);
+            const int w = x1 - x0 + kPad * 2, h = y1 - y0 + kPad * 2;
+            if (p.x + w + 1 >= kAtlas)
+            {
+                p.x = 1;
+                p.y += p.row_h + 1;
+                p.row_h = 0;
+            }
+            if (p.y + h + 1 >= kAtlas)
+                return false;
+            p.x += w + 1;
+            p.row_h = std::max(p.row_h, h);
+        }
+        return true;
+    };
+    float mul = 1.0f;
+    while (mul > 0.4f && !fits(mul))
+        mul -= 0.05f;
+    const float base_scale = cjk.scale;
+    std::vector<float> others_scale;
+    for (FontData &fd : others)
+        others_scale.push_back(fd.scale);
+    cjk.scale *= mul;
+    for (FontData &fd : others)
+        fd.scale *= mul;
+
     std::vector<std::uint8_t> atlas = blank_atlas(kAtlas);
     Pen pen;
     cjk.extra.clear();
-    auto have = [&](std::uint32_t cp) {
-        for (const auto &e : cjk.extra)
-            if (e.first == cp)
-                return true;
-        return false;
-    };
-    auto add = [&](FontData &fd, std::uint32_t cp) {
-        if (!stbtt_FindGlyphIndex(static_cast<stbtt_fontinfo *>(fd.info), int(cp)))
-            return false;
-        GlyphInfo g;
-        bake(fd, cp, g, atlas, pen);
-        g.cjk = true;
-        if (g.present)
-            cjk.extra.push_back({cp, g});
-        return true;
-    };
-    static const std::uint32_t ranges[][2] = {
-        {0x2190, 0x27FF}, {0x2E80, 0x9FFF}, {0xAC00, 0xD7AF}, {0xF900, 0xFFEF}};
-    for (const auto &r : ranges)
-        for (std::uint32_t cp = r[0]; cp <= r[1]; ++cp)
-            add(cjk, cp);
-    /* The other languages' names, from the fonts that have them. */
-    for (std::size_t i = 0; i < also.size();)
+    for (const auto &t : todo)
     {
-        const unsigned char c = static_cast<unsigned char>(also[i]);
-        const std::size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : 4;
-        std::uint32_t cp = len == 1 ? c : len == 2 ? (c & 0x1F) : len == 3 ? (c & 0x0F) : (c & 0x07);
-        for (std::size_t k = 1; k < len && i + k < also.size(); ++k)
-            cp = (cp << 6) | (static_cast<unsigned char>(also[i + k]) & 0x3F);
-        i += len;
-        if (cp < 0x2000 || have(cp))
+        GlyphInfo g;
+        bake(*t.first, t.second, g, atlas, pen);
+        g.cjk = true;
+        if (!g.present)
             continue;
-        for (FontData &fd : others)
-            if (add(fd, cp))
-                break;
+        /* At the size it's drawn. */
+        const float back = 1.0f / mul;
+        g.advance *= back;
+        g.xoff *= back;
+        g.yoff *= back;
+        g.w *= back;
+        g.h *= back;
+        cjk.extra.push_back({t.second, g});
     }
+    cjk.scale = base_scale;
+    for (std::size_t k = 0; k < others.size(); ++k)
+        others[k].scale = others_scale[k];
     std::sort(cjk.extra.begin(), cjk.extra.end(),
               [](const auto &x, const auto &y) { return x.first < y.first; });
-    std::fprintf(stderr, "[gfx] %s atlas: %zu glyphs, filled to row %d of %d\n", font.c_str(), cjk.extra.size(),
-                 pen.y + pen.row_h, kAtlas);
+    std::fprintf(stderr, "[gfx] %s atlas: %zu glyphs at %.2f, filled to row %d of %d\n", font.c_str(),
+                 cjk.extra.size(), double(mul), pen.y + pen.row_h, kAtlas);
     pixels = std::move(atlas);
     done();
     if (!cache.empty())
@@ -1523,7 +1584,12 @@ bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<st
     static const char *const kExo[4] = {"Exo2-Regular.ttf", "Exo2-SemiBold.ttf", "Exo2-Bold.ttf", "Exo2-ExtraBold.ttf"};
     static const char *const kLora[4] = {"PorpoiseSerif-Regular.ttf", "PorpoiseSerif-SemiBold.ttf", "PorpoiseSerif-Bold.ttf",
                                          "PorpoiseSerif-ExtraBold.ttf"}; /* Lora, renamed */
-    const char *const *files = set == "mono"   ? kMono
+    /* (RecompStore 2.6) Russian and Vietnamese: Figtree and Sora have neither's letters. */
+    static const char *const kOnest[4] = {"Onest-Regular.ttf", "Onest-SemiBold.ttf", "Onest-Bold.ttf",
+                                          "Onest-ExtraBold.ttf"};
+    const bool onest = set.rfind("onest", 0) == 0; /* onest-ru, onest-vi: the one font, each language's letters */
+    const char *const *files = onest           ? kOnest
+                               : set == "mono"   ? kMono
                                : set == "vt"   ? kVt
                                : set == "dot"  ? kDot
                                : set == "dotn" ? kDotN
@@ -1554,7 +1620,7 @@ bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<st
     if (!init_.cache_dir.empty())
     {
         CacheKey key;
-        const char version[] = "porpoise-theme-1";
+        const char version[] = "porpoise-theme-2"; /* (RecompStore 2.6) */
         key.mix(version, sizeof version);
         const int dims[4] = {kAtlas, int(kBase), kPad, int(sizeof(GlyphInfo))};
         key.mix(dims, sizeof dims);
@@ -1599,6 +1665,38 @@ bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<st
             g.theme = true;
             if (g.present)
                 fd.extra.push_back({e.first, g});
+        }
+        /* (RecompStore 2.6) Onest: Russian's letters, or Vietnamese's (both don't fit one atlas). */
+        if (onest)
+        {
+            std::vector<std::uint32_t> more;
+            if (set == "onest-ru")
+                for (std::uint32_t cp = 0x400; cp <= 0x45F; ++cp)
+                    more.push_back(cp);
+            else
+            {
+                for (std::uint32_t cp : {0x102u, 0x103u, 0x110u, 0x111u, 0x128u, 0x129u, 0x168u, 0x169u, 0x1A0u, 0x1A1u,
+                                         0x1AFu, 0x1B0u})
+                    more.push_back(cp);
+                for (std::uint32_t cp = 0x1EA0; cp <= 0x1EF9; ++cp)
+                    more.push_back(cp);
+            }
+            for (std::uint32_t cp : more)
+            {
+                if (!stbtt_FindGlyphIndex(info, int(cp)))
+                    continue;
+                bool have = false;
+                for (const auto &e : fd.extra)
+                    have = have || e.first == cp;
+                if (have)
+                    continue;
+                GlyphInfo g;
+                bake(fd, cp, g, atlas, pen);
+                g.theme = true;
+                if (g.present)
+                    fd.extra.push_back({cp, g});
+            }
+            std::sort(fd.extra.begin(), fd.extra.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
         }
     }
     std::fprintf(stderr, "[gfx] %s fonts: atlas filled to row %d of %d\n", set.c_str(), pen.y + pen.row_h, kAtlas);
@@ -2331,6 +2429,20 @@ const Gfx::GlyphInfo *Gfx::find(const FontData &f, std::uint32_t cp) const
 {
     if (cp < 128 && f.glyphs[cp].present)
         return &f.glyphs[cp];
+    /* (RecompStore 2.7.3) Marks that take no room: the zero-width space between Thai words (where
+     * a line may break), the joiners and the byte-order mark. Drawn as nothing, never as "?". */
+    if (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF)
+    {
+        static const GlyphInfo none = [] {
+            GlyphInfo g;
+            g.present = true;
+            g.u0 = g.v0 = g.u1 = g.v1 = 0;
+            g.xoff = g.yoff = g.w = g.h = 0;
+            g.advance = 0;
+            return g;
+        }();
+        return &none;
+    }
     const auto it = std::lower_bound(f.extra.begin(), f.extra.end(), cp,
                                      [](const std::pair<std::uint32_t, GlyphInfo> &e, std::uint32_t c) { return e.first < c; });
     if (it != f.extra.end() && it->first == cp)
@@ -2340,7 +2452,7 @@ const Gfx::GlyphInfo *Gfx::find(const FontData &f, std::uint32_t cp) const
         return find(fonts_[&f - theme_fonts_], cp);
     if (cp < 128)
         return nullptr;
-    if (cjk_atlas_ && cp >= 0x2000)
+    if (cjk_atlas_ && cp >= 0x0100) /* (RecompStore 2.6) Arabic, and the languages' names in any language */
     {
         const auto jt = std::lower_bound(cjk_.extra.begin(), cjk_.extra.end(), cp,
                                          [](const std::pair<std::uint32_t, GlyphInfo> &e, std::uint32_t c) {
@@ -2352,8 +2464,40 @@ const Gfx::GlyphInfo *Gfx::find(const FontData &f, std::uint32_t cp) const
     return f.glyphs['?'].present ? &f.glyphs['?'] : nullptr;
 }
 
-float Gfx::measure(Font font, float size, const std::string &s, float spacing) const
+/* (RecompStore 2.6) A line with Arabic in it, joined and turned to be drawn left to right;
+ * kept, as the same lines are drawn every frame. Any other line as it is. */
+const std::string &Gfx::visual(const std::string &s) const
 {
+    if (!has_rtl(s))
+        return s;
+    const auto it = rtl_lines_.find(s);
+    if (it != rtl_lines_.end())
+        return it->second;
+    if (rtl_lines_.size() > 4096)
+        rtl_lines_.clear();
+    return rtl_lines_.emplace(s, visual_line(s, rtl_ui_)).first->second;
+}
+
+bool Gfx::can_draw(const std::string &s_in) const
+{
+    const std::string s = arabic_joined(s_in);
+    const FontData &f = face(Font::Regular);
+    const GlyphInfo *q1 = &f.glyphs['?'], *q2 = &fonts_[0].glyphs['?'];
+    for (std::size_t i = 0; i < s.size();)
+    {
+        const std::uint32_t cp = next_codepoint(s, i);
+        if (cp < 0x80 || cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF || (cp >= 0x300 && cp < 0x370))
+            continue;
+        const GlyphInfo *g = find(f, cp);
+        if (!g || g == q1 || g == q2)
+            return false;
+    }
+    return true;
+}
+
+float Gfx::measure(Font font, float size, const std::string &s_in, float spacing) const
+{
+    const std::string &s = visual(s_in);
     const FontData &f = face(font);
     const float k = size / kBase;
     float w = 0;
@@ -2390,13 +2534,23 @@ float Gfx::line_height(Font font, float size) const
     return (f.ascent - f.descent) * size / kBase;
 }
 
-float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const std::string &s, float spacing,
+/* (RecompStore 2.7.3) Thai: a tone mark (or thanthakhat) after a vowel that sits above the letter
+ * goes up over that vowel instead of onto it, as a shaping engine would place it. At base size. */
+float Gfx::thai_lift(std::uint32_t prev, std::uint32_t cp) const
+{
+    const bool mark = cp >= 0x0E48 && cp <= 0x0E4C;
+    const bool upper = prev == 0x0E31 || (prev >= 0x0E34 && prev <= 0x0E37) || prev == 0x0E47;
+    return mark && upper ? fonts_[0].scale * 1000.0f * 0.21f : 0.0f;
+}
+
+float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const std::string &s_in, float spacing,
                 float weight)
 {
+    const std::string &s = visual(s_in);
     c = tone(c);
     const FontData &f = face(font);
     const float k = size / kBase;
-    const float width = measure(font, size, s, spacing);
+    const float width = measure(font, size, s_in, spacing);
     if (a == Align::Center)
         x -= width * 0.5f;
     else if (a == Align::Right)
@@ -2417,7 +2571,7 @@ float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const
                    f.scale * k;
         if (g->w > 0)
         {
-            const float gx = pen + g->xoff * k, gy = baseline + g->yoff * k;
+            const float gx = pen + g->xoff * k, gy = baseline + g->yoff * k - thai_lift(prev, cp) * k;
             const float gw = g->w * k, gh = g->h * k;
             Vertex v[4]{};
             float pos[4][4];
@@ -2443,13 +2597,14 @@ float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const
     return width;
 }
 
-void Gfx::text_mapped(Font font, float size, const std::string &s, Color c, Align a,
+void Gfx::text_mapped(Font font, float size, const std::string &s_in, Color c, Align a,
                       const std::function<Corner(float x, float y)> &map, float weight)
 {
+    const std::string &s = visual(s_in);
     c = tone(c);
     const FontData &f = face(font);
     const float k = size / kBase;
-    const float width = measure(font, size, s, 0);
+    const float width = measure(font, size, s_in, 0);
     float pen = a == Align::Center ? -width * 0.5f : a == Align::Right ? -width : 0.0f;
     const float baseline = f.cap * k * 0.5f; /* the capitals' middle at y = 0 */
     std::size_t i = 0;
@@ -2465,7 +2620,7 @@ void Gfx::text_mapped(Font font, float size, const std::string &s, Color c, Alig
                    f.scale * k;
         if (g->w > 0)
         {
-            const float gx = pen + g->xoff * k, gy = baseline + g->yoff * k;
+            const float gx = pen + g->xoff * k, gy = baseline + g->yoff * k - thai_lift(prev, cp) * k;
             const float gw = g->w * k, gh = g->h * k;
             const Corner q[4] = {map(gx, gy), map(gx + gw, gy), map(gx + gw, gy + gh), map(gx, gy + gh)};
             /* Its size on screen, for the edge's softness. */

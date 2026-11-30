@@ -1,4 +1,4 @@
-# Recomp Store copier payload (GPL-3.0-or-later).
+# RecompStore copier payload (GPL-3.0-or-later).
 #   make PS5_PAYLOAD_SDK=<sdk>        -> recompstore-copier.elf
 ifdef PS5_PAYLOAD_SDK
     include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk

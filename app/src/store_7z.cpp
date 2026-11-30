@@ -1,4 +1,4 @@
-/* Recomp Store - (2.0) a game's .7z, unpacked into its folder the way its zip is
+/* RecompStore - (2.0) a game's .7z, unpacked into its folder the way its zip is
  * (store_zip.cpp): the same folder of it installed, the same names refused, the same files
  * of the player's kept, every file written beside its old copy as <name>.new and checked,
  * then swapped in by the zip's own commit.
@@ -19,6 +19,37 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* (2.6) Its messages in the player's language. The copier and installer payloads build this file
+ * too, with no languages: there tr() and trf() give the English. */
+#if defined(RECOMP_STORE) || defined(PORPOISE_DESKTOP)
+#include "store_i18n.hpp"
+#else
+#include <initializer_list>
+#include <string>
+#include <utility>
+#ifndef N_
+#define N_(text) text
+#endif
+namespace recomp
+{
+namespace
+{
+[[maybe_unused]] const char *tr(const char *english) { return english; }
+[[maybe_unused]] std::string trf(const char *english, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+    std::string s = english;
+    for (const auto &v : values)
+    {
+        const std::string key = std::string("{") + v.first + "}";
+        for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + v.second.size()))
+            s.replace(at, key.size(), v.second);
+    }
+    return s;
+}
+} // namespace
+} // namespace recomp
+#endif
 
 #include "lzma/7z.h"
 #include "lzma/7zCrc.h"
@@ -62,8 +93,8 @@ constexpr SRes kSinkStopped = 100; /* the files' side said stop (Stop, a write f
 constexpr SRes kPassword = 101;    /* AES: the .7z has a password */
 constexpr SRes kTooBig = 102;      /* packed a way that's only decoded in memory, and too big for that */
 
-const char *const kUnsupported = "This .7z is packed in a way the store can't unpack. Ask its developer for a .zip.";
-const char *const kHasPassword = "This .7z has a password, so the store can't unpack it. Ask its developer for a .zip.";
+const char *const kUnsupported = N_("This .7z is packed in a way the store can't unpack. Ask its developer for a .zip.");
+const char *const kHasPassword = N_("This .7z has a password, so the store can't unpack it. Ask its developer for a .zip.");
 
 void *sz_alloc(ISzAllocPtr, size_t n)
 {
@@ -488,11 +519,11 @@ std::string why_of(SRes r)
 {
     switch (r)
     {
-    case kPassword: return kHasPassword;
+    case kPassword: return tr(kHasPassword);
     case kTooBig:
-    case SZ_ERROR_UNSUPPORTED: return kUnsupported;
-    case SZ_ERROR_MEM: return "Your PS5 doesn't have the memory free to unpack this .7z.";
-    case SZ_ERROR_READ: return "The download couldn't be read. Try again.";
+    case SZ_ERROR_UNSUPPORTED: return tr(kUnsupported);
+    case SZ_ERROR_MEM: return tr("Your PS5 doesn't have the memory free to unpack this .7z.");
+    case SZ_ERROR_READ: return tr("The download couldn't be read. Try again.");
     default: return "";
     }
 }
@@ -617,14 +648,14 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
     const SRes opened = ar.open(path);
     if (!ar.opened)
     {
-        error = "The download couldn't be opened.";
+        error = tr("The download couldn't be opened.");
         return false;
     }
     if (opened != SZ_OK || ar.entries.empty())
     {
         if (log)
             log("7z: the download's directory couldn't be read (" + std::to_string(opened) + ")");
-        error = opened == SZ_ERROR_UNSUPPORTED ? std::string(kUnsupported) : "The download isn't a .7z the store can read.";
+        error = opened == SZ_ERROR_UNSUPPORTED ? std::string(tr(kUnsupported)) : tr("The download isn't a .7z the store can read.");
         return false;
     }
     /* The game's own folder in it, as for a zip (app_prefix), and nothing outside it. */
@@ -648,7 +679,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
             continue;
         if (!safe_name(name))
         {
-            error = "The .7z has a file with an unsafe name, so it wasn't installed.";
+            error = tr("The .7z has a file with an unsafe name, so it wasn't installed.");
             return false;
         }
         const std::string full = root + "/" + name;
@@ -690,14 +721,14 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
         {
             if (log)
                 log("unpack " + names[i] + " failed its CRC-32 check");
-            error = "Unpacking " + names[i] + " failed its check. Nothing was changed.";
+            error = trf("Unpacking {file} failed its check. Nothing was changed.", {{"file", names[i]}});
             return false;
         }
         if (!matches(full + ".new", e.usize, e.has_crc, e.crc, &why))
         {
             if (log)
                 log("write " + names[i] + ".new: " + why);
-            error = "Writing " + names[i] + " failed. Nothing was changed.";
+            error = trf("Writing {file} failed. Nothing was changed.", {{"file", names[i]}});
             return false;
         }
         written.push_back({full, e.usize, e.crc, e.has_crc});
@@ -717,7 +748,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                 log("write " + names[i] + ".new: " + why);
             std::remove((root + "/" + names[i] + ".new").c_str());
             drop_new();
-            error = "Writing " + names[i] + " failed. Nothing was changed.";
+            error = trf("Writing {file} failed. Nothing was changed.", {{"file", names[i]}});
             return false;
         }
         if (!checked(i, 0))
@@ -768,14 +799,14 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                         return false;
                     }
                     if (progress)
-                        progress("Installing", done, total);
+                        progress(N_("Installing"), done, total);
                     std::string why;
                     crc = 0;
                     if (!f.open(root + "/" + names[i] + ".new", why))
                     {
                         if (log)
                             log("write " + names[i] + ".new: " + why);
-                        error = "Writing " + names[i] + " failed. Nothing was changed.";
+                        error = trf("Writing {file} failed. Nothing was changed.", {{"file", names[i]}});
                         return false;
                     }
                 }
@@ -787,7 +818,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                     {
                         if (log)
                             log("write " + names[i] + ".new: " + why);
-                        error = "Writing " + names[i] + " failed. Nothing was changed.";
+                        error = trf("Writing {file} failed. Nothing was changed.", {{"file", names[i]}});
                         return false;
                     }
                     crc = crc32(d, take, crc);
@@ -801,7 +832,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                             return false;
                         }
                         if (progress)
-                            progress("Installing", done, total);
+                            progress(N_("Installing"), done, total);
                     }
                 }
                 d += take;
@@ -816,7 +847,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                         {
                             if (log)
                                 log("write " + names[i] + ".new: " + why);
-                            error = "Writing " + names[i] + " failed. Nothing was changed.";
+                            error = trf("Writing {file} failed. Nothing was changed.", {{"file", names[i]}});
                             return false;
                         }
                         if (!checked(i, crc))
@@ -844,7 +875,7 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                 std::remove((root + "/" + names[in_it[k]] + ".new").c_str());
             drop_new();
             if (stopped)
-                error = "Stopped. Nothing was changed.";
+                error = tr("Stopped. Nothing was changed.");
             else if (r != kSinkStopped)
             {
                 if (log)
@@ -852,8 +883,8 @@ bool unpack_7z(const std::string &path, const std::string &root, const Progress 
                 const std::string why = why_of(r);
                 const std::string at = k < in_it.size() ? names[in_it[k]] : std::string();
                 error = !why.empty() ? why
-                        : at.empty() ? "Unpacking the .7z failed its check. Nothing was changed."
-                                     : "Unpacking " + at + " failed its check. Nothing was changed.";
+                        : at.empty() ? std::string(tr("Unpacking the .7z failed its check. Nothing was changed."))
+                                     : trf("Unpacking {file} failed its check. Nothing was changed.", {{"file", at}});
             }
             return false;
         }

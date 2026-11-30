@@ -1,4 +1,4 @@
-/* Recomp Store launcher - opens a game for the store.
+/* RecompStore launcher - opens a game for the store.
  *
  * An app may not start another app itself (the system answers "not allowed"),
  * so the store leaves the game's title ID in /data/recompstore/launch/job.txt:
@@ -12,10 +12,12 @@
  * (2.1.1) A game installed a moment ago isn't on the home screen yet:
  * ShadowMountPlus 1.7 adds nothing while an app is open, and the store is one.
  * So when it won't open, this asks ShadowMountPlus to look now that the store
- * has closed, says so in a toast, and tries again every two seconds for up to
- * 90 seconds. Only if it still won't open does it open the store again
+ * has closed, says so in a toast, and tries again (2.6: every 3/4 of a second,
+ * asking ShadowMountPlus again every 8) for up to 90 seconds. Only if it still won't open does it open the store again
  * (phase=failed, result=<the system's answer>), and the store says why. The
  * job may carry the game's name (name=) for the toast.
+ * (2.6) And one the system doesn't know yet (no row in app.db) isn't opened until
+ * it does: asking first is what put up "Can't find the game or app".
  *
  * (2.2) ShadowMountPlus takes no changes at all while an app runs, so the
  * store hands over what's waiting for it: do0=, do1=, ... each "forget
@@ -461,6 +463,74 @@ static int smp_start(const char *path, bool was_up)
     return 0;
 }
 
+/* (2.6) Whether the system knows the title yet: its row in app.db (or the journal next to
+ * it). Opening one it doesn't know puts up the system's "Can't find the game or app", which
+ * stays on screen while ShadowMountPlus adds it, so the launcher waits for the row instead.
+ * 1 it's there, 0 not yet, -1 app.db can't be read (then it just tries, as before). A file is
+ * read again only when its size or time has changed. */
+static int file_has(const char *path, const char *needle, struct stat *seen, int *was)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return -1;
+    if (st.st_size == seen->st_size && st.st_mtime == seen->st_mtime && *was >= 0)
+        return *was;
+    *seen = st;
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return *was = -1;
+    const size_t k = strlen(needle);
+    static char buf[256 * 1024 + 16];
+    size_t keep = 0, got;
+    int found = 0;
+    while (!found && (got = fread(buf + keep, 1, sizeof buf - 16 - keep, f)) > 0)
+    {
+        const size_t n = keep + got;
+        for (size_t i = 0; i + k <= n; ++i)
+            if (buf[i] == needle[0] && memcmp(buf + i, needle, k) == 0)
+            {
+                found = 1;
+                break;
+            }
+        keep = n >= k - 1 ? k - 1 : n;
+        memmove(buf, buf + n - keep, keep);
+    }
+    fclose(f);
+    return *was = found;
+}
+
+static int on_home(const char *title)
+{
+    static struct stat db_seen, wal_seen;
+    static int db_was = -1, wal_was = -1;
+    const int db = file_has("/system_data/priv/mms/app.db", title, &db_seen, &db_was);
+    const int wal = file_has("/system_data/priv/mms/app.db-wal", title, &wal_seen, &wal_was);
+    if (db == 1 || wal == 1)
+        return 1;
+    return db < 0 ? -1 : 0;
+}
+
+static int has_meta(const char *title)
+{
+    char p[96];
+    struct stat st;
+    snprintf(p, sizeof p, "/user/appmeta/%s/param.json", title);
+    if (stat(p, &st) == 0)
+        return 1;
+    snprintf(p, sizeof p, "/system_data/priv/appmeta/%s/param.json", title);
+    return stat(p, &st) == 0;
+}
+
+/* (2.6) Until the system knows it (and ShadowMountPlus has put its files in place, 3 seconds at
+ * most after), then a breath so the home screen has it too. */
+static void wait_settled(const char *title)
+{
+    const time_t found = time(NULL);
+    while (!has_meta(title) && time(NULL) - found < 3 && !cancelled())
+        usleep(250 * 1000);
+    usleep(600 * 1000);
+}
+
 /* The system's answer: 0 or more, it opened. Tries for a few seconds, as the
  * store may still be closing. */
 static int open_title(const char *title, int attempts)
@@ -578,11 +648,11 @@ int main(void)
         else if (sent == 1)
             toast("ShadowMountPlus didn't restart. The copy that was running still is.");
         else if (sent == -2)
-            toast("Recomp Store didn't close, so ShadowMountPlus wasn't reloaded.");
+            toast("RecompStore didn't close, so ShadowMountPlus wasn't reloaded.");
         else if (sent == -1)
             toast("ShadowMountPlus couldn't be sent to your payload loader.");
         else
-            toast("ShadowMountPlus didn't come back. Start it from your payload loader, then open Recomp Store.");
+            toast("ShadowMountPlus didn't come back. Start it from your payload loader, then open RecompStore.");
         FILE *st = fopen(JOB_DIR "/status.tmp", "w");
         if (st)
         {
@@ -648,25 +718,45 @@ int main(void)
 
     if (changes > 0)
         smp_scan(); /* a moved app: found where it is now */
-    int result = open_title(title, 4);
+    /* (2.6) One the system doesn't know yet isn't asked for until it does. */
+    int home = on_home(title);
+    log_line("%s: %s", title, home == 1 ? "on the home screen" : home == 0 ? "not on the home screen yet" : "app.db can't be read here");
+    int result = home != 0 ? open_title(title, 1) : -1;
     if (result < 0 && !cancelled())
     {
         /* (2.1.1) Not on the home screen yet: ShadowMountPlus can add it now that the store
-         * has closed. Asked now and every 15 seconds; tried every 2 seconds, for 90 at most. */
+         * has closed. (2.6) Asked at once, then again every 8 seconds; tried every 3/4 of a
+         * second, so it opens the moment the tile is there; 90 seconds at most. A toast says what's
+         * going on, and another if it takes a while, so it never just sits there. */
         if (smp_scan())
         {
             char msg[200];
             snprintf(msg, sizeof msg, "Adding %s to your home screen. It opens in a moment.", name[0] ? name : title);
             toast(msg);
+            bool told_slow = false;
             const time_t start = time(NULL);
             time_t asked_at = start;
             while (result < 0 && time(NULL) - start < 90 && !cancelled())
             {
-                sleep(2);
-                if (time(NULL) - asked_at >= 15)
+                usleep((home == 0 ? 400 : 750) * 1000);
+                if (time(NULL) - asked_at >= 8)
                 {
                     asked_at = time(NULL);
                     (void)smp_scan();
+                }
+                if (!told_slow && time(NULL) - start >= 20)
+                {
+                    told_slow = true;
+                    snprintf(msg, sizeof msg, "Still adding %s. Almost there.", name[0] ? name : title);
+                    toast(msg);
+                }
+                if (home == 0)
+                {
+                    if (on_home(title) != 1)
+                        continue; /* not yet: nothing asked, so no "Can't find the game or app" */
+                    log_line("%s is on the home screen after %ld s", title, (long)(time(NULL) - start));
+                    wait_settled(title);
+                    home = 1;
                 }
                 app_launch_ctx_t ctx;
                 memset(&ctx, 0, sizeof ctx);
@@ -685,7 +775,7 @@ int main(void)
                 const time_t again = time(NULL);
                 while (result < 0 && time(NULL) - again < 20 && !cancelled())
                 {
-                    sleep(2);
+                    usleep(750 * 1000);
                     app_launch_ctx_t ctx;
                     memset(&ctx, 0, sizeof ctx);
                     sceUserServiceGetForegroundUser(&ctx.user_id);
@@ -698,7 +788,27 @@ int main(void)
             }
         }
         else
-            log_line("ShadowMountPlus didn't answer on port 10101, so %s can't be added to the home screen from here", title);
+        {
+            /* Nothing answered on 10101 at first: the store may still be letting go of it. A few
+             * more tries before giving up. */
+            if (home == 0)
+            {
+                /* (2.6) It may still get there: 15 seconds before asking regardless. */
+                const time_t wait = time(NULL);
+                while (on_home(title) != 1 && time(NULL) - wait < 15 && !cancelled())
+                    usleep(400 * 1000);
+                if (on_home(title) == 1)
+                    wait_settled(title);
+            }
+            result = open_title(title, 1);
+            for (int i = 0; i < 6 && result < 0 && !cancelled(); ++i)
+            {
+                usleep(750 * 1000);
+                result = open_title(title, 1);
+            }
+            if (result < 0)
+                log_line("ShadowMountPlus didn't answer on port 10101, so %s can't be added to the home screen from here", title);
+        }
     }
     if (result >= 0)
     {

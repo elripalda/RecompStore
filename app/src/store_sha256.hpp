@@ -1,4 +1,4 @@
-/* Recomp Store - SHA-256 (FIPS 180-4), for checking downloads. Shared by the store and
+/* RecompStore - SHA-256 (FIPS 180-4), for checking downloads. Shared by the store and
  * its installer payload.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once

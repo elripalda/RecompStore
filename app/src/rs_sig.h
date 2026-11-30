@@ -1,4 +1,4 @@
-/* Recomp Store 2.1: signatures made by Recomp Store Signer on the owner's PC.
+/* RecompStore 2.1: signatures made by RecompStore Signer on the owner's PC.
  *
  *   RecompStore signature v1
  *   kind: catalog | catalog-test | store | beta

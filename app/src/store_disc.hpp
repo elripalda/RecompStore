@@ -1,4 +1,4 @@
-/* Recomp Store - Xbox 360 disc images (XDVDFS), read straight from the .iso.
+/* RecompStore - Xbox 360 disc images (XDVDFS), read straight from the .iso.
  *
  * Ported from the SvR 2011 launcher's disc code: the volume descriptor is
  * looked for at the offsets a full disc image and the usual trimmed images

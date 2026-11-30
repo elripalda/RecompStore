@@ -1,4 +1,4 @@
-/* Recomp Store 2.2.2 - the download queue and its sheet, where to install a new app, the storage
+/* RecompStore 2.2.2 - the download queue and its sheet, where to install a new app, the storage
  * view and the download cache, What's new, the tabs, deleting several apps at once, Settings >
  * ShadowMountPlus and Storage, auto-update, and the rows under an app's page.
  * SPDX-License-Identifier: GPL-3.0-or-later */
@@ -48,12 +48,18 @@ std::uint64_t size_of_text(const std::string &s)
 std::string space_text(std::uint64_t b)
 {
     if (b >= (1000ull << 30))
-    {
-        char t[32];
-        std::snprintf(t, sizeof t, "%.2f TB", double(b) / double(1ull << 40));
-        return t;
-    }
+        return trf("{n} TB", {{"n", decimal(double(b) / double(1ull << 40), 2)}});
     return size_text(b);
+}
+
+/* (2.6) The worker's step, as it may be in English or already in the player's language. */
+bool step_is(const std::string &step, const char *en)
+{
+    return step == en || step == tr(en);
+}
+bool step_downloading(const std::string &step)
+{
+    return step.rfind("Download", 0) == 0 || step.rfind(tr("Downloading"), 0) == 0;
 }
 
 /* A sheet over the store: its box, centred, the title and a line under it. Returns the y its
@@ -73,9 +79,14 @@ float sheet_box(Store *, Gfx &gfx, float k, float bw, float bh, float &bx, float
 
 std::string Store::ordinal(int n)
 {
+    /* (2.6) Each language's own way of writing it: the four English endings are four texts. */
     const int t = n % 100;
-    const char *s = t >= 11 && t <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th";
-    return std::to_string(n) + s;
+    const std::string v = std::to_string(n);
+    if (t >= 11 && t <= 13) return trf("{n}th", {{"n", v}});
+    if (n % 10 == 1) return trf("{n}st", {{"n", v}});
+    if (n % 10 == 2) return trf("{n}nd", {{"n", v}});
+    if (n % 10 == 3) return trf("{n}rd", {{"n", v}});
+    return trf("{n}th", {{"n", v}});
 }
 
 int Store::queue_place(const std::string &id) const
@@ -100,7 +111,7 @@ bool Store::enqueue(const App &a, const std::string &version, const std::string 
 {
     if (!freed_)
     {
-        notice_ = "Recomp Store can't write to /data. Start etaHEN, then open the store again.";
+        notice_ = tr("RecompStore can't write to /data. Start etaHEN, then open the store again.");
         notice_bad_ = true;
         play(int(Sfx::Error));
         return false;
@@ -108,14 +119,15 @@ bool Store::enqueue(const App &a, const std::string &version, const std::string 
     const bool busy = engine().job().phase != Phase::Idle || !engine().queue().empty();
     if (!engine().queue_add(a.id, version, root))
     {
-        if (!quiet) toast(a.name + " is in Downloads already");
+        if (!quiet) toast(trf("{name} is in Downloads already", {{"name", a.name}}));
         play(int(Sfx::Error));
         return false;
     }
     ++queue_total_;
+    launch_fly(a); /* (2.7) its icon flies up to Downloads */
     finished_.erase(std::remove_if(finished_.begin(), finished_.end(), [&](const Finished &f) { return f.id == a.id; }), finished_.end());
     notice_.clear();
-    if (busy) toast("Queued " + a.name + " (" + ordinal(queue_place(a.id)) + ")");
+    if (busy) toast(trf("Queued {name} ({place})", {{"name", a.name}, {"place", ordinal(queue_place(a.id))}}));
     play(int(Sfx::Install));
     tick_queue(); /* at once, when nothing else is going */
     return true;
@@ -136,8 +148,8 @@ void Store::draw_downloads(Gfx &gfx)
     /* The pill at the top right: what's downloading, how far, how many wait. Options opens the list.
      * (2.2.3) Even room round everything, the name cut short with an ellipsis, how far it is as a
      * fill inside the pill's own shape, the count of the rest in its own badge. */
-    dl_pill_x_ = 1920 - 96;
-    if (!downloads_shown() || page_t_ > 0.5f) return;
+    dl_pill_x_ = 1920 - 144;
+    if (!downloads_shown()) return; /* (2.7) on a game's page too: an install lands in it */
     const JobState j = engine().job();
     const auto q = engine().queue();
     std::string name, right;
@@ -146,28 +158,28 @@ void Store::draw_downloads(Gfx &gfx)
     {
         const App *a = find(j.app_id);
         name = a ? a->name : j.app_id;
-        const bool getting = j.step.empty() || j.step == "Downloading";
+        const bool getting = j.step.empty() || step_is(j.step, "Downloading");
         if (getting && j.total)
         {
             frac = clamp01(float(double(j.done) / double(j.total)));
             right = std::to_string(int(frac * 100)) + "%";
         }
         else if (getting)
-            right = j.done ? size_text(j.done) : std::string("Starting");
+            right = j.done ? size_text(j.done) : std::string(tr("Starting"));
         else
         {
             frac = 1;
-            right = j.step == "Installing" ? "Installing" : "Checking";
+            right = step_is(j.step, "Installing") ? tr("Installing") : tr("Checking");
         }
     }
     else if (!q.empty())
     {
         const App *a = find(q.front().id);
         name = a ? a->name : q.front().id;
-        right = "Next";
+        right = tr("Next");
     }
     else
-        name = "Needs your answer";
+        name = tr("Needs your answer");
     const int waiting = int(q.size()) - (j.phase == Phase::Working ? 0 : (q.empty() ? 0 : 1));
     const std::string more = waiting > 0 ? "+" + std::to_string(waiting) : std::string();
     const float h = 48, cy = 76, top = cy - h / 2;
@@ -178,8 +190,15 @@ void Store::draw_downloads(Gfx &gfx)
     const std::string shown = fit(gfx, Font::SemiBold, 17, std::max(64.f, 360 - fixed), name);
     const float name_w = gfx.measure(Font::SemiBold, 17, shown);
     const float w = fixed + name_w;
-    const float x = 1920 - 96 - w;
+    const float x = 1920 - 144 - w;
     dl_pill_x_ = x;
+    /* (2.7) An icon just landed in it: a glow round it, and the pill a touch bigger for a moment. */
+    if (dl_pulse_ > 0.01f)
+    {
+        const float p = ease_out(dl_pulse_);
+        gfx.panel(x, top, w, h, {0, 0, 0, 0}, 1.f, h / 2, C(kCyan, 0.7f * p), 0, 34 * p);
+        gfx.panel(x - 3 * p, top - 3 * p, w + 6 * p, h + 6 * p, C(kCyan, 0.10f * p), 1.f, h / 2 + 3 * p, C(kCyan, 0.9f * p), 1.5f);
+    }
     glass(gfx, x, top, w, h, h / 2, kGlass, true);
     if (frac > 0)
     {
@@ -273,6 +292,7 @@ bool Store::update_panel(float dt)
     case PanelCollection: return update_collection_panel(dt);
     case PanelMyApps: return update_myapps_panel(dt);
     case PanelMods: return update_mods_panel(dt);
+    case PanelDev: return update_dev_panel(dt); /* (2.7.2) */
     default: panel_ = 0; return true;
     }
 }
@@ -295,6 +315,7 @@ void Store::draw_panel(Gfx &gfx)
     case PanelCollection: draw_collection_panel(gfx, k); break;
     case PanelMyApps: draw_myapps_panel(gfx, k); break;
     case PanelMods: draw_mods_panel(gfx, k); break;
+    case PanelDev: draw_dev_panel(gfx, k); break;
     default: break;
     }
     gfx.set_layer();
@@ -304,13 +325,14 @@ std::string Store::panel_cross_hint() const
 {
     switch (panel_)
     {
-    case PanelQueue: return "Choose";
-    case PanelPlace: return "Install here";
-    case PanelNews: return "Got it";
-    case PanelTabs: return "On or off";
-    case PanelUpload: return "Close";
-    case PanelAsk: return "Choose";
-    default: return "Choose";
+    case PanelQueue: return tr("Choose");
+    case PanelPlace: return tr("Install here");
+    case PanelNews: return tr("Got it");
+    case PanelTabs: return tr("On or off");
+    case PanelUpload: return tr("Close");
+    case PanelAsk: return tr("Choose");
+    case PanelDev: return tr("Open"); /* (2.7.2) */
+    default: return tr("Choose");
     }
 }
 
@@ -363,15 +385,15 @@ bool Store::update_queue_panel(float dt)
     const std::string name = a ? a->name : r.id;
     if (r.kind == 0)
     {
-        if (engine().cancel_job()) { toast("Cancelling " + name + "\xE2\x80\xA6"); play(int(Sfx::Back)); }
-        else { toast(name + " is past its download: it finishes now"); play(int(Sfx::Error)); }
+        if (engine().cancel_job()) { toast(trf("Cancelling {name}\xE2\x80\xA6", {{"name", name}})); play(int(Sfx::Back)); }
+        else { toast(trf("{name} is past its download: it finishes now", {{"name", name}})); play(int(Sfx::Error)); }
     }
     else if (r.kind == 1)
     {
         if (engine().queue_remove(r.id))
         {
             queue_total_ = std::max(0, queue_total_ - 1);
-            toast("Took " + name + " out of Downloads");
+            toast(trf("Took {name} out of Downloads", {{"name", name}}));
             play(int(Sfx::Back));
         }
     }
@@ -419,26 +441,30 @@ void Store::draw_queue_panel(Gfx &gfx, float k)
     sheet_box(this, gfx, k, bw, bh, bx, by);
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, "Downloads");
+    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, tr("Downloads"));
     y += 44 + 12;
     std::string sub;
     const int waiting = int(q.size());
     if (j.phase == Phase::Working && j.kind == "install")
     {
         const App *a = find(j.app_id);
-        sub = (a ? a->name : j.app_id) + " is " + (j.step.rfind("Download", 0) == 0 ? "downloading" : "installing");
-        if (waiting) sub += ", " + std::to_string(waiting) + " waiting";
-        sub += ". One at a time.";
+        const std::string nm = a ? a->name : j.app_id, wn = std::to_string(waiting);
+        if (step_downloading(j.step))
+            sub = waiting ? trf("{name} is downloading, {n} waiting. One at a time.", {{"name", nm}, {"n", wn}})
+                          : trf("{name} is downloading. One at a time.", {{"name", nm}});
+        else
+            sub = waiting ? trf("{name} is installing, {n} waiting. One at a time.", {{"name", nm}, {"n", wn}})
+                          : trf("{name} is installing. One at a time.", {{"name", nm}});
     }
     else if (waiting)
-        sub = std::to_string(waiting) + " waiting. One at a time.";
+        sub = plural(waiting, "1 waiting. One at a time.", "{n} waiting. One at a time.");
     else
-        sub = "Nothing downloading.";
+        sub = tr("Nothing downloading.");
     gfx.text_mid(Font::Regular, 19, bx + pad, y + 13, C(kSoft), Align::Left, sub);
     y += 28 + 26;
     if (n == 0)
     {
-        gfx.text_mid(Font::Regular, 20, bx + pad, y + 24, C(kMuted), Align::Left, "Install, Update and Update all add apps here.");
+        gfx.text_mid(Font::Regular, 20, bx + pad, y + 24, C(kMuted), Align::Left, tr("Install, Update and Update all add apps here."));
         return;
     }
     if (panel_sel_ < panel_top_) panel_top_ = panel_sel_;
@@ -464,24 +490,24 @@ void Store::draw_queue_panel(Gfx &gfx, float k)
         if (r.kind == 0)
         {
             if (j.total) frac = clamp01(float(double(j.done) / double(j.total)));
-            line = j.step + (j.total && j.step.rfind("Download", 0) == 0 ? "  " + size_text(j.done) + " of " + size_text(j.total)
+            line = step_text(j.step) + (j.total && step_downloading(j.step) ? "  " + trf("{done} of {size}", {{"done", size_text(j.done)}, {"size", size_text(j.total)}})
                              : frac >= 0 ? "  " + std::to_string(int(frac * 100)) + "%" : std::string("\xE2\x80\xA6"));
             lc = C(kCyan);
-            button = "Cancel";
+            button = tr("Cancel");
         }
         else if (r.kind == 1)
         {
             const int place = i + 1;
-            line = "Waiting, " + ordinal(place) + " in line";
-            if (const App *wa = a; wa && !inst_v(wa->id).empty()) line += "  \xC2\xB7  an update";
-            button = "Remove";
+            line = trf("Waiting, {place} in line", {{"place", ordinal(place)}});
+            if (const App *wa = a; wa && !inst_v(wa->id).empty()) line += std::string("  \xC2\xB7  ") + tr("an update");
+            button = tr("Remove");
         }
         else
         {
             const Finished &f = finished_[std::size_t(r.fin)];
             line = f.text;
             lc = f.state == 0 ? C(0x9FF0C6) : f.state == 2 ? C(kAmber) : C(0xFFB4A8);
-            button = f.state == 2 ? "Answer" : "Open";
+            button = f.state == 2 ? tr("Answer") : trc("button", "Open");
         }
         const float tx = ix + is + 22;
         const float btw = gfx.measure(Font::Bold, 18, button) + 40;
@@ -495,7 +521,7 @@ void Store::draw_queue_panel(Gfx &gfx, float k)
             gfx.panel(px, py, std::max(4.f, pw * frac), 4, C(kCyan), 1.f, 2);
         }
         const float bx2 = bx + bw - pad - btw, by2 = ry + (row_h - 8) / 2 - 22;
-        const bool danger = button == "Cancel" || button == "Remove";
+        const bool danger = r.kind == 0 || r.kind == 1; /* Cancel, Remove */
         gfx.panel(bx2, by2, btw, 44, on ? (danger ? C(0xE5484D, 0.85f) : C(kFrost)) : C(kFrost, 0.1f), 1.f, 15);
         gfx.text_mid(Font::Bold, 18, bx2 + btw / 2, by2 + 22, on ? (danger ? C(0xFFFFFF) : C(kMidnight)) : C(kFrost), Align::Center, button);
     }
@@ -547,7 +573,7 @@ bool Store::update_place_panel(float dt)
     const std::uint64_t need = room_needed(*a, p.path);
     if (need && p.free && p.free < need)
     {
-        toast("Not enough room on " + p.label);
+        toast(trf("Not enough room on {drive}", {{"drive", p.label}}));
         play(int(Sfx::Error));
         return true;
     }
@@ -569,11 +595,12 @@ void Store::draw_place_panel(Gfx &gfx, float k)
     sheet_box(this, gfx, k, bw, bh, bx, by);
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, fit(gfx, Font::ExtraBold, 32, bw - pad * 2, "Install " + a->name + " to"));
+    gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, fit(gfx, Font::ExtraBold, 32, bw - pad * 2, trf("Install {name} to", {{"name", a->name}})));
     y += 44 + 12;
     const std::uint64_t size = a->bytes ? a->bytes : size_of_text(a->size);
     gfx.text_mid(Font::Regular, 19, bx + pad, y + 14, C(kSoft), Align::Left,
-                 (size ? "The download is " + size_text(size) + ". " : std::string()) + "ShadowMountPlus finds it in any of these.");
+                 size ? trf("The download is {size}. ShadowMountPlus finds it in any of these.", {{"size", size_text(size)}})
+                      : std::string(tr("ShadowMountPlus finds it in any of these.")));
     y += 30 + 24;
     for (int i = 0; i < n; ++i)
     {
@@ -589,10 +616,11 @@ void Store::draw_place_panel(Gfx &gfx, float k)
         if (p.path == engine().install_root())
         {
             const float lw = gfx.measure(Font::Bold, 22, p.label);
-            gfx.text_mid(Font::SemiBold, 15, tx + lw + 14, ry + 29, C(kCyan), Align::Left, "Settings' choice");
+            gfx.text_mid(Font::SemiBold, 15, tx + lw + 14, ry + 29, C(kCyan), Align::Left, tr("Settings' choice"));
         }
-        std::string free_line = p.total ? space_text(p.free) + " free of " + space_text(p.total) : p.free ? space_text(p.free) + " free" : "Free space unknown";
-        if (tight) free_line += "  \xC2\xB7  not enough room";
+        std::string free_line = p.total ? trf("{free} free of {total}", {{"free", space_text(p.free)}, {"total", space_text(p.total)}})
+                                : p.free ? trf("{free} free", {{"free", space_text(p.free)}}) : std::string(tr("Free space unknown"));
+        if (tight) free_line += std::string("  \xC2\xB7  ") + tr("not enough room");
         gfx.text_mid(Font::Regular, 17, tx, ry + 58, tight ? C(0xFFB4A8) : C(kSoft), Align::Left, free_line);
         if (p.total)
         {
@@ -608,7 +636,7 @@ void Store::draw_place_panel(Gfx &gfx, float k)
     const float cw = 220;
     gfx.panel(bx + pad, y, cw, 64, on ? C(kFrost) : C(kFrost, 0.12f), 1.f, 20);
     ring(gfx, bx + pad, y, cw, 64, 20, on ? 1.f : 0.f, true);
-    gfx.text_mid(Font::Bold, 22, bx + pad + cw / 2, y + 32, on ? C(kMidnight) : C(kFrost), Align::Center, "Cancel");
+    gfx.text_mid(Font::Bold, 22, bx + pad + cw / 2, y + 32, on ? C(kMidnight) : C(kFrost), Align::Center, tr("Cancel"));
 }
 
 /* ---- Storage ------------------------------------------------------------------------------- */
@@ -629,7 +657,7 @@ void Store::draw_drive_bars(Gfx &gfx, float x, float y0, float w, bool compact)
     float y = y0;
     if (drives.empty())
     {
-        gfx.text_mid(Font::Regular, 19, x, y + 14, C(kMuted), Align::Left, "Looking at your drives\xE2\x80\xA6");
+        gfx.text_mid(Font::Regular, 19, x, y + 14, C(kMuted), Align::Left, tr("Looking at your drives\xE2\x80\xA6"));
         return;
     }
     for (const DriveSpace &d : drives)
@@ -642,7 +670,7 @@ void Store::draw_drive_bars(Gfx &gfx, float x, float y0, float w, bool compact)
         if (!d.sized || !d.total || apps + cache > d.total)
         {
             gfx.text_mid(Font::Bold, compact ? 19.f : 21.f, x, y + 12, C(kFrost), Align::Left, d.label);
-            gfx.text_mid(Font::Regular, compact ? 16.f : 18.f, x + w, y + 12, C(kSoft), Align::Right, "Size unknown");
+            gfx.text_mid(Font::Regular, compact ? 16.f : 18.f, x + w, y + 12, C(kSoft), Align::Right, tr("Size unknown"));
             const float by = y + (compact ? 30 : 34), bh = compact ? 12.f : 16.f;
             gfx.panel(x, by, w, bh, C(kFrost, 0.06f), 1.f, bh / 2);
             y += compact ? 64 : 76;
@@ -652,7 +680,7 @@ void Store::draw_drive_bars(Gfx &gfx, float x, float y0, float w, bool compact)
         const std::uint64_t other = used > apps + cache ? used - apps - cache : 0;
         gfx.text_mid(Font::Bold, compact ? 19.f : 21.f, x, y + 12, C(kFrost), Align::Left, d.label);
         gfx.text_mid(Font::Regular, compact ? 16.f : 18.f, x + w, y + 12, C(kSoft), Align::Right,
-                     space_text(d.free) + " free of " + space_text(d.total));
+                     trf("{free} free of {total}", {{"free", space_text(d.free)}, {"total", space_text(d.total)}}));
         const float by = y + (compact ? 30 : 34), bh = compact ? 12.f : 16.f;
         gfx.panel(x, by, w, bh, C(kFrost, 0.10f), 1.f, bh / 2);
         float sx = x;
@@ -672,7 +700,7 @@ void Store::draw_drive_bars(Gfx &gfx, float x, float y0, float w, bool compact)
     {
         /* what the colours are */
         float lx = x;
-        const std::pair<const char *, std::uint32_t> keys[4] = {{"Apps", kCyan}, {"Download cache", kAmber}, {"Everything else", 0x7C8AA0}, {"Free", 0x2A3549}};
+        const std::pair<const char *, std::uint32_t> keys[4] = {{tr("Apps"), kCyan}, {tr("Download cache"), kAmber}, {tr("Everything else"), 0x7C8AA0}, {tr("Free"), 0x2A3549}};
         for (const auto &kv : keys)
         {
             gfx.panel(lx, y + 4, 14, 14, C(kv.second), 1.f, 4, kv.second == 0x2A3549 ? kRim : Color{}, 1.f);
@@ -719,14 +747,14 @@ void Store::draw_storage_panel(Gfx &gfx, float k)
     sheet_box(this, gfx, k, bw, bh, bx, by);
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, "Storage");
+    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, tr("Storage"));
     y += 44 + 20;
     draw_drive_bars(gfx, bx + pad, y, bw - pad * 2, false);
     y += float(std::max(1, nd)) * 76 + 30 + 24;
-    gfx.text_mid(Font::Bold, 15, bx + pad, y + 10, C(kCyan), Align::Left, "THE BIGGEST FOLDERS", 2);
+    gfx.text_mid(Font::Bold, 15, bx + pad, y + 10, C(kCyan), Align::Left, tr("THE BIGGEST FOLDERS"), 2);
     y += 30 + 14;
     if (big.empty())
-        gfx.text_mid(Font::Regular, 18, bx + pad, y + 18, C(kMuted), Align::Left, console_looking_ ? "Working out the sizes\xE2\x80\xA6" : "Nothing yet.");
+        gfx.text_mid(Font::Regular, 18, bx + pad, y + 18, C(kMuted), Align::Left, console_looking_ ? tr("Working out the sizes\xE2\x80\xA6") : tr("Nothing yet."));
     for (const ConsoleApp *c : big)
     {
         gfx.panel(bx + pad, y, bw - pad * 2, 1.25f, kLine, 1.f, 0);
@@ -737,7 +765,7 @@ void Store::draw_storage_panel(Gfx &gfx, float k)
     }
     if (big.empty()) y += 44;
     y += 24;
-    const std::string clear = cache_now_ ? "Clear download cache  \xC2\xB7  " + size_text(cache_now_) : std::string("Download cache is empty");
+    const std::string clear = cache_now_ ? std::string(tr("Clear download cache")) + "  \xC2\xB7  " + size_text(cache_now_) : std::string(tr("Download cache is empty"));
     const float w1 = gfx.measure(Font::Bold, 21, clear) + 60, w2 = 180;
     for (int i = 0; i < 2; ++i)
     {
@@ -745,7 +773,7 @@ void Store::draw_storage_panel(Gfx &gfx, float k)
         const bool on = panel_sel_ == i;
         gfx.panel(x, y, w, 64, on ? C(kFrost) : C(kFrost, 0.12f), 1.f, 20);
         ring(gfx, x, y, w, 64, 20, on ? 1.f : 0.f, true);
-        gfx.text_mid(Font::Bold, 21, x + w / 2, y + 32, on ? C(kMidnight) : C(kFrost), Align::Center, i == 0 ? clear : std::string("Close"));
+        gfx.text_mid(Font::Bold, 21, x + w / 2, y + 32, on ? C(kMidnight) : C(kFrost), Align::Center, i == 0 ? clear : std::string(tr("Close")));
     }
 }
 
@@ -772,11 +800,11 @@ std::vector<NewsPiece> Store::news_now(std::string &title, int &state) const
     /* The site's notes for this version, else this version's release on GitHub. */
     if (!catalog_.whats_new_version.empty() && whats_new_due(kVersion, catalog_.whats_new_version, {}, false))
     {
-        title = catalog_.whats_new_title.empty() ? std::string("What's new in ") + kVersion : catalog_.whats_new_title;
+        title = catalog_.whats_new_title.empty() ? trf("What's new in {version}", {{"version", kVersion}}) : catalog_.whats_new_title;
         state = 1;
         return news_pieces(catalog_.whats_new_body);
     }
-    title = std::string("What's new in ") + kVersion;
+    title = trf("What's new in {version}", {{"version", kVersion}});
     std::vector<Release> rel;
     state = engine().notes(kStoreRepo, rel);
     if (state <= 0) return {};
@@ -855,11 +883,11 @@ void Store::draw_news_panel(Gfx &gfx, float k)
     gfx.text_mid(Font::ExtraBold, 36, bx + pad, y + 22, C(kFrost), Align::Left, fit(gfx, Font::ExtraBold, 36, iw, title));
     y += 46 + 16;
     gfx.text_mid(Font::Bold, 15, bx + pad, y + 10, C(kCyan), Align::Left,
-                 std::string("RECOMP STORE ") + kVersion + " \xC2\xB7 BUILD " + std::to_string(kBuild), 2);
+                 trf("RECOMPSTORE {version} \xC2\xB7 BUILD {build}", {{"version", kVersion}, {"build", std::to_string(kBuild)}}), 2);
     y += 26 + 24;
     if (lines.empty())
         gfx.text_mid(Font::Regular, 21, bx + pad, y + 15, C(kMuted), Align::Left,
-                     state == 0 ? "Getting the notes from GitHub\xE2\x80\xA6" : "No notes for this version yet.");
+                     state == 0 ? tr("Getting the notes from GitHub\xE2\x80\xA6") : tr("No notes for this version yet."));
     for (int i = panel_top_; i < nlines && i < panel_top_ + most; ++i)
     {
         const L &l = lines[std::size_t(i)];
@@ -872,7 +900,7 @@ void Store::draw_news_panel(Gfx &gfx, float k)
     y += 34;
     gfx.panel(bx + pad, y, 200, 64, C(kFrost), 1.f, 20);
     ring(gfx, bx + pad, y, 200, 64, 20, 1.f, true);
-    gfx.text_mid(Font::Bold, 22, bx + pad + 100, y + 32, C(kMidnight), Align::Center, "Got it");
+    gfx.text_mid(Font::Bold, 22, bx + pad + 100, y + 32, C(kMidnight), Align::Center, tr("Got it"));
 }
 
 /* ---- Tabs ---------------------------------------------------------------------------------- */
@@ -889,10 +917,10 @@ std::vector<std::string> Store::shown_tab_entries() const
 
 std::string Store::tab_entry_name(const std::string &e) const
 {
-    if (e == "games") return "Games";
-    if (e == "emulators") return "Emulators";
-    if (e == "apps") return "Apps";
-    if (e == "tools") return "Tools";
+    if (e == "games") return tr("Games");
+    if (e == "emulators") return tr("Emulators");
+    if (e == "apps") return tr("Apps");
+    if (e == "tools") return tr("Tools");
     const std::string v = e.rfind("source:", 0) == 0 ? e.substr(7) : e;
     for (const Source &s : engine().sources())
         if (s.value == v) return s.name.empty() ? v : s.name;
@@ -981,7 +1009,7 @@ bool Store::update_tabs_panel(float dt)
         prefs_.source_tabs = keep;
         save_prefs();
         build_tab_rows();
-        toast("Tabs are back to the default");
+        toast(tr("Tabs are back to the default"));
         play(int(Sfx::Select));
         return true;
     }
@@ -1001,10 +1029,10 @@ void Store::draw_tabs_panel(Gfx &gfx, float k)
     sheet_box(this, gfx, k, bw, bh, bx, by);
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, "Tabs");
+    gfx.text_mid(Font::ExtraBold, 34, bx + pad, y + 20, C(kFrost), Align::Left, tr("Tabs"));
     y += 44 + 12;
     draw_lines(gfx, Font::Regular, 19, bx + pad, y, 28, C(kSoft),
-               {"Discover, Library and Settings always stay.", "To move a tab, hold Square and press Up or Down."});
+               {tr("Discover, Library and Settings always stay."), tr("To move a tab, hold Square and press Up or Down.")});
     y += 56 + 20;
     const bool moving = (held_ & pad::BtnSquare) != 0;
     for (int i = 0; i <= n; ++i)
@@ -1016,7 +1044,7 @@ void Store::draw_tabs_panel(Gfx &gfx, float k)
         const float cy = ry + (row_h - 8) / 2;
         if (i == n)
         {
-            gfx.text_mid(Font::SemiBold, 21, bx + pad + 4, cy, C(prefs_.tabs_custom ? kCyan : kMuted), Align::Left, "Back to the default");
+            gfx.text_mid(Font::SemiBold, 21, bx + pad + 4, cy, C(prefs_.tabs_custom ? kCyan : kMuted), Align::Left, tr("Back to the default"));
             continue;
         }
         const TabRow &r = tab_rows_[std::size_t(i)];
@@ -1026,7 +1054,7 @@ void Store::draw_tabs_panel(Gfx &gfx, float k)
         if (src)
         {
             const float nw = gfx.measure(Font::SemiBold, 21, fit(gfx, Font::SemiBold, 21, bw - pad * 2 - 200, tab_entry_name(r.entry)));
-            gfx.text_mid(Font::SemiBold, 15, bx + pad + 4 + nw + 12, cy + 1, C(kAmber), Align::Left, "Source");
+            gfx.text_mid(Font::SemiBold, 15, bx + pad + 4 + nw + 12, cy + 1, C(kAmber), Align::Left, tr("Source"));
         }
         if (on && moving)
         {
@@ -1044,8 +1072,8 @@ void Store::draw_tabs_panel(Gfx &gfx, float k)
 
 std::vector<std::string> Store::my_chips() const
 {
-    return {std::string(prefs_.my_filter == 0 ? "\x01" : "") + "All", std::string(prefs_.my_filter == 1 ? "\x01" : "") + "Favorites",
-            std::string(prefs_.lib_view == 0 ? "\x01" : "") + "Grid", std::string(prefs_.lib_view == 1 ? "\x01" : "") + "List"};
+    return {std::string(prefs_.my_filter == 0 ? "\x01" : "") + tr("All"), std::string(prefs_.my_filter == 1 ? "\x01" : "") + tr("Favorites"),
+            std::string(prefs_.lib_view == 0 ? "\x01" : "") + tr("Grid"), std::string(prefs_.lib_view == 1 ? "\x01" : "") + tr("List")};
 }
 
 void Store::draw_chip_row(Gfx &gfx, const std::vector<std::string> &chips, int focused, bool on, float y, const std::string &right)
@@ -1064,7 +1092,7 @@ void Store::draw_chip_row(Gfx &gfx, const std::vector<std::string> &chips, int f
         if (on && i == focused) ring(gfx, x, y, w, h, h / 2, 1.f, true);
         gfx.text_mid(active ? Font::Bold : Font::SemiBold, 18, x + w / 2, y + h / 2,
                      active ? C(kMidnight) : danger ? C(0xFFFFFF) : C(kFrost), Align::Center, label);
-        x += w + (i == 1 && chips.size() > 3 && label != "Select all" ? 22.f : 10.f); /* a little room after the views */
+        x += w + (i == 1 && chips.size() > 3 && label != "Select all" && label != tr("Select all") ? 22.f : 10.f); /* a little room after the views */
     }
     if (!right.empty())
     {
@@ -1105,12 +1133,12 @@ bool Store::update_delete_panel(float dt)
             if (c.folder == f && !c.store) folders.push_back(f);
     if (folders.empty() || !engine().manage_many(folders))
     {
-        lib_note_ = "The store is busy. Try again in a moment.";
+        lib_note_ = tr("The store is busy. Try again in a moment.");
         lib_note_bad_ = true;
         play(int(Sfx::Error));
         return true;
     }
-    lib_note_ = "Deleting " + (folders.size() == 1 ? std::string("1 app") : std::to_string(folders.size()) + " apps") + "\xE2\x80\xA6";
+    lib_note_ = plural((long long)folders.size(), "Deleting 1 app\xE2\x80\xA6", "Deleting {n} apps\xE2\x80\xA6");
     lib_note_bad_ = false;
     mng_job_ = true;
     play(int(Sfx::Install));
@@ -1133,18 +1161,19 @@ void Store::draw_delete_panel(Gfx &gfx, float k)
             }
     const int shown = std::min(int(picked.size()), 8);
     const float bw = 900, pad = 48, iw = bw - pad * 2;
-    const std::string body = std::string("Everything in their folders goes, saves kept there too. Their tiles come off your home screen once the store closes.") +
-                             (saves ? " Apps from Recomp Store go as from their page." : "");
+    const std::string body = saves ? std::string(tr("Everything in their folders goes, saves kept there too. Their tiles come off your home screen once the store closes. Apps from RecompStore go as from their page."))
+                                   : std::string(tr("Everything in their folders goes, saves kept there too. Their tiles come off your home screen once the store closes."));
     const auto lines = wrap(gfx, Font::Regular, 20, iw, body, 4);
     const float bh = pad + 44 + 14 + 30 + 18 + 40 * float(shown) + (int(picked.size()) > shown ? 34.f : 0.f) + 18 + 30 * float(lines.size()) + 34 + 64 + pad;
     float bx, by;
     sheet_box(this, gfx, k, bw, bh, bx, by);
     glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
     float y = by + pad;
-    const std::string title = "Delete " + (picked.size() == 1 ? std::string("1 app") : std::to_string(picked.size()) + " apps") + "?";
+    const std::string title = plural((long long)picked.size(), "Delete 1 app?", "Delete {n} apps?");
     gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, title);
     y += 44 + 14;
-    gfx.text_mid(Font::SemiBold, 20, bx + pad, y + 15, C(kCyan), Align::Left, (sized ? "" : "At least ") + size_text(std::uint64_t(all)) + " in all");
+    gfx.text_mid(Font::SemiBold, 20, bx + pad, y + 15, C(kCyan), Align::Left,
+                 sized ? trf("{size} in all", {{"size", size_text(std::uint64_t(all))}}) : trf("At least {size} in all", {{"size", size_text(std::uint64_t(all))}}));
     y += 30 + 18;
     for (int i = 0; i < shown; ++i)
     {
@@ -1157,7 +1186,7 @@ void Store::draw_delete_panel(Gfx &gfx, float k)
     }
     if (int(picked.size()) > shown)
     {
-        gfx.text_mid(Font::Regular, 18, bx + pad + 4, y + 16, C(kMuted), Align::Left, "and " + std::to_string(picked.size() - std::size_t(shown)) + " more");
+        gfx.text_mid(Font::Regular, 18, bx + pad + 4, y + 16, C(kMuted), Align::Left, trf("and {n} more", {{"n", std::to_string(picked.size() - std::size_t(shown))}}));
         y += 34;
     }
     y += 18;
@@ -1172,7 +1201,7 @@ void Store::draw_delete_panel(Gfx &gfx, float k)
         gfx.panel(x, y, w, 64, bg, 1.f, 20);
         ring(gfx, x, y, w, 64, 20, on ? 1.f : 0.f, true);
         const Color fg = i == 1 ? (on ? C(0xFFFFFF) : C(0xFF8A80)) : on ? C(kMidnight) : C(kFrost);
-        gfx.text_mid(Font::Bold, 22, x + w / 2, y + 32, fg, Align::Center, i == 0 ? std::string("Cancel") : "Delete " + std::to_string(picked.size()));
+        gfx.text_mid(Font::Bold, 22, x + w / 2, y + 32, fg, Align::Center, i == 0 ? std::string(tr("Cancel")) : trf("Delete {n}", {{"n", std::to_string(picked.size())}}));
     }
 }
 
@@ -1183,10 +1212,11 @@ std::string Store::smp_warning() const
     std::string ver;
     const int st = engine().smp_state(ver);
     if (st == 0)
-        return smp_path().empty() ? "ShadowMountPlus isn't answering, and no file is chosen. Get it below."
-                                  : "ShadowMountPlus isn't answering. Reload starts your file.";
+        return smp_path().empty() ? tr("ShadowMountPlus isn't answering, and no file is chosen. Get it below.")
+                                  : tr("ShadowMountPlus isn't answering. Reload starts your file.");
     if (st == 1 && !catalog_.smp_min.empty() && smp_version_cmp(ver, catalog_.smp_min) == -1)
-        return "Your ShadowMountPlus (" + ver + ") is older than " + catalog_.smp_min + ", which the store needs. Get a newer one below.";
+        return trf("Your ShadowMountPlus ({version}) is older than {needed}, which the store needs. Get a newer one below.",
+                   {{"version", ver}, {"needed", catalog_.smp_min}});
     return "";
 }
 
@@ -1213,13 +1243,13 @@ bool Store::update_smp_section(float dt, bool u, bool d)
     {
         if (!freed_ || engine().job().phase == Phase::Working || !engine().get_smp())
         {
-            settings_note_ = !freed_ ? "Recomp Store can't write to /data. Start etaHEN, then open the store again."
-                                     : "Wait for the current job to finish first.";
+            settings_note_ = !freed_ ? tr("RecompStore can't write to /data. Start etaHEN, then open the store again.")
+                                     : tr("Wait for the current job to finish first.");
             settings_note_bad_ = true;
             play(int(Sfx::Error));
             return true;
         }
-        settings_note_ = "Getting ShadowMountPlus " + catalog_.smp_version + " from GitHub\xE2\x80\xA6";
+        settings_note_ = trf("Getting ShadowMountPlus {version} from GitHub\xE2\x80\xA6", {{"version", catalog_.smp_version}});
         settings_note_bad_ = false;
         play(int(Sfx::Install));
     }
@@ -1245,12 +1275,13 @@ void Store::draw_smp_section(Gfx &gfx, float cx, float top, float cw, float bott
         glass(gfx, cx, y, cw, ch, 24, warn.empty() ? kGlass : C(kAmber, 0.10f), false);
         const float dx = cx + 30, dy = y + 36;
         gfx.panel(dx, dy - 7, 14, 14, !warn.empty() && st == 1 ? C(kAmber) : st == 1 ? C(kGreen) : st == 0 ? C(0xFF8A80) : C(kMuted), 1.f, 7);
-        const std::string running = st == 1 ? "Running" + (ver.empty() ? std::string() : " " + ver) : st == 0 ? std::string("Not answering")
-                                                                                                               : std::string("Looking\xE2\x80\xA6");
+        const std::string running = st == 1 ? (ver.empty() ? std::string(tr("Running")) : trf("Running {version}", {{"version", ver}}))
+                                    : st == 0 ? std::string(tr("Not answering"))
+                                              : std::string(tr("Looking\xE2\x80\xA6"));
         gfx.text_mid(Font::Bold, 23, dx + 26, dy, C(kFrost), Align::Left, running);
-        std::string offer = catalog_.smp_url.empty() ? std::string("Recomp Store doesn't offer a download right now.")
-                                                     : "Recomp Store offers " + catalog_.smp_version + ", from drakmor's GitHub releases.";
-        if (!catalog_.smp_url.empty() && st == 1 && smp_version_cmp(ver, catalog_.smp_version) == 0) offer = "That's the one Recomp Store offers.";
+        std::string offer = catalog_.smp_url.empty() ? std::string(tr("RecompStore doesn't offer a download right now."))
+                                                     : trf("RecompStore offers {version}, from drakmor's GitHub releases.", {{"version", catalog_.smp_version}});
+        if (!catalog_.smp_url.empty() && st == 1 && smp_version_cmp(ver, catalog_.smp_version) == 0) offer = tr("That's the one RecompStore offers.");
         gfx.text_mid(Font::Regular, 19, dx + 26, dy + 36, C(kSoft), Align::Left, fit(gfx, Font::Regular, 19, cw - 80, offer));
         if (!warn.empty())
             gfx.text_mid(Font::SemiBold, 19, dx, dy + 80, C(0xFFD9A0), Align::Left, fit(gfx, Font::SemiBold, 19, cw - 60, warn));
@@ -1265,31 +1296,31 @@ void Store::draw_smp_section(Gfx &gfx, float cx, float top, float cw, float bott
         Color vc = C(kFrost);
         if (r == "get")
         {
-            title = "Get ShadowMountPlus " + catalog_.smp_version;
-            help = "Downloaded, checked and chosen as your file, then loaded: the store closes for a moment.";
+            title = trf("Get ShadowMountPlus {version}", {{"version", catalog_.smp_version}});
+            help = tr("Downloaded, checked and chosen as your file, then loaded: the store closes for a moment.");
             const bool going = job.phase == Phase::Working && job.kind == "smpget";
-            value = going ? (job.total ? std::to_string(int(100.0 * double(job.done) / double(job.total))) + "%" : job.step + "\xE2\x80\xA6") : "Get";
+            value = going ? (job.total ? std::to_string(int(100.0 * double(job.done) / double(job.total))) + "%" : step_text(job.step) + "\xE2\x80\xA6") : std::string(tr("Get"));
             vc = going ? C(kMuted) : C(kCyan);
         }
         else if (r == "file")
         {
             const std::string smp = smp_path();
-            title = "Your ShadowMountPlus file";
-            help = "What Reload and Refresh home screen start when it isn't running.";
-            value = smp.empty() ? std::string("Choose its file\xE2\x80\xA6") : fit(gfx, Font::Regular, 19, 380, base_name(smp));
+            title = tr("Your ShadowMountPlus file");
+            help = tr("What Reload and Refresh home screen start when it isn't running.");
+            value = smp.empty() ? std::string(tr("Choose its file\xE2\x80\xA6")) : fit(gfx, Font::Regular, 19, 380, base_name(smp));
             if (smp.empty()) vc = C(kCyan);
         }
         else if (r == "reload")
         {
-            title = "Reload ShadowMountPlus";
-            help = "Sends your file again. The store closes for a moment while it restarts.";
-            value = opening_ ? "Closing\xE2\x80\xA6" : "Reload";
+            title = tr("Reload ShadowMountPlus");
+            help = tr("Sends your file again. The store closes for a moment while it restarts.");
+            value = opening_ ? tr("Closing\xE2\x80\xA6") : tr("Reload");
         }
         else
         {
-            title = "Refresh home screen";
-            help = "The store closes for a moment while ShadowMountPlus adds new apps, then opens again.";
-            value = opening_ ? "Closing\xE2\x80\xA6" : "Refresh";
+            title = tr("Refresh home screen");
+            help = tr("The store closes for a moment while ShadowMountPlus adds new apps, then opens again.");
+            value = opening_ ? tr("Closing\xE2\x80\xA6") : tr("Refresh");
         }
         gfx.panel(cx, y, cw, 1.25f, kLine, 1.f, 0);
         if (in_section_ && smp_row_ == i) ring(gfx, cx - 12, y + 6, cw + 24, 82, 18, 1.f, true);
@@ -1307,7 +1338,7 @@ void Store::draw_smp_section(Gfx &gfx, float cx, float top, float cw, float bott
     if (y + 30 < bottom)
         draw_lines(gfx, Font::Regular, 17, cx + 8, y, 25, C(kDim),
                    wrap(gfx, Font::Regular, 17, cw - 16,
-                        "If your jailbreak loads ShadowMountPlus at boot, update that copy too.", 2));
+                        tr("If your jailbreak loads ShadowMountPlus at boot, update that copy too."), 2));
 }
 
 /* ---- Settings > Storage -------------------------------------------------------------------- */
@@ -1317,13 +1348,20 @@ bool Store::update_storage_section(float dt, bool u, bool d)
     (void)dt;
     cache_look(false);
     sync_console();
-    const int s = std::clamp(sto_row_ + (d ? 1 : 0) - (u ? 1 : 0), 0, 3);
+    const int s = std::clamp(sto_row_ + (d ? 1 : 0) - (u ? 1 : 0), 0, 4);
     if (s != sto_row_) { sto_row_ = s; play(int(Sfx::Move)); }
     if (!pressed(pad::BtnCross)) return true;
     if (sto_row_ == 0) clear_cache(settings_note_, settings_note_bad_);
     else if (sto_row_ == 1) open_panel(PanelStorage);
     else if (sto_row_ == 2) open_upload(1, "", -1); /* (2.3.0) */
-    else open_myapps();
+    else if (sto_row_ == 3) open_myapps();
+    else
+    {
+        /* (2.7.3) Repair: the saved lists and pictures, downloaded again. */
+        engine().repair();
+        toast(tr("Repairing: RecompStore is downloading its list and pictures again. Your apps and saves stay as they are."));
+        play(int(Sfx::Select));
+    }
     return true;
 }
 
@@ -1331,28 +1369,31 @@ void Store::draw_storage_section(Gfx &gfx, float cx, float top, float cw, float 
 {
     if (!console_asked_) sync_console(); /* the folders' sizes, for the bars */
     cache_look(false);
-    gfx.text_mid(Font::ExtraBold, 38, cx, top + 48 + 24, C(kFrost), Align::Left, "Storage");
+    gfx.text_mid(Font::ExtraBold, 38, cx, top + 48 + 24, C(kFrost), Align::Left, tr("Storage"));
     float y = top + 48 + 48 + 22;
     const struct
     {
         const char *title, *help;
         std::string value;
-    } rows[4] = {
-        {"Clear download cache", "Downloads the store keeps while it installs. What an install or the queue is using stays.",
-         clearing_ ? std::string("Clearing\xE2\x80\xA6")
-         : cache_now_ ? size_text(cache_now_) + (cache_files_ == 1 ? " in 1 file" : " in " + std::to_string(cache_files_) + " files") : std::string("Empty")},
-        {"See what's using space", "Each drive, the apps on it, and the biggest folders.", "Open"},
-        {"Upload from your phone", "Send files from a phone on the same Wi-Fi. They land in Uploads.", "Open"}, /* (2.3.0) */
-        {"Restore my apps", "Put back the apps you had, from a linked phone, a USB drive or your phone.", "Open"},
+    } rows[5] = {
+        {tr("Clear download cache"), tr("Downloads the store keeps while it installs. What an install or the queue is using stays."),
+         clearing_ ? std::string(tr("Clearing\xE2\x80\xA6"))
+         : cache_now_ ? (cache_files_ == 1 ? trf("{size} in 1 file", {{"size", size_text(cache_now_)}})
+                                           : trf("{size} in {n} files", {{"size", size_text(cache_now_)}, {"n", std::to_string(cache_files_)}}))
+                      : std::string(tr("Empty"))},
+        {tr("See what's using space"), tr("Each drive, the apps on it, and the biggest folders."), trc("button", "Open")},
+        {tr("Upload from your phone"), tr("Send files from a phone on the same Wi-Fi. They land in Uploads."), trc("button", "Open")}, /* (2.3.0) */
+        {tr("Restore my apps"), tr("Put back the apps you had, from a linked phone, a USB drive or your phone."), trc("button", "Open")},
+        {tr("Repair RecompStore"), tr("Downloads the store's list, charts and pictures again. Your apps, saves and settings stay."), trc("button", "Repair")},
     };
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         gfx.panel(cx, y, cw, 1.25f, kLine, 1.f, 0);
-        if (in_section_ && sto_row_ == i) ring(gfx, cx - 12, y + 6, cw + 24, 82, 18, 1.f, true);
-        gfx.text_mid(Font::SemiBold, 22, cx + 8, y + 20 + 13, C(kFrost), Align::Left, rows[i].title);
-        gfx.text_mid(Font::Regular, 17, cx + 8, y + 20 + 26 + 6 + 10, C(kMuted), Align::Left, fit(gfx, Font::Regular, 17, cw - 420, rows[i].help));
-        gfx.text_mid(Font::SemiBold, 19, cx + cw - 8, y + 47, i == 0 && cache_now_ ? C(kAmber) : C(kFrost), Align::Right, rows[i].value);
-        y += 94;
+        if (in_section_ && sto_row_ == i) ring(gfx, cx - 12, y + 4, cw + 24, 72, 18, 1.f, true);
+        gfx.text_mid(Font::SemiBold, 22, cx + 8, y + 18 + 12, C(kFrost), Align::Left, rows[i].title);
+        gfx.text_mid(Font::Regular, 17, cx + 8, y + 55, C(kMuted), Align::Left, fit(gfx, Font::Regular, 17, cw - 420, rows[i].help));
+        gfx.text_mid(Font::SemiBold, 19, cx + cw - 8, y + 42, i == 0 && cache_now_ ? C(kAmber) : C(kFrost), Align::Right, rows[i].value);
+        y += 80;
     }
     if (!settings_note_.empty())
     {
@@ -1379,12 +1420,13 @@ void Store::toggle_auto(const std::string &id)
     if (it != prefs_.auto_ids.end())
     {
         prefs_.auto_ids.erase(it);
-        toast(prefs_.auto_all ? "Off for " + a->name + ", but Update everything automatically is on" : "Auto-update off for " + a->name);
+        toast(prefs_.auto_all ? trf("Off for {name}, but Update everything automatically is on", {{"name", a->name}})
+                              : trf("Auto-update off for {name}", {{"name", a->name}}));
     }
     else
     {
         prefs_.auto_ids.push_back(id);
-        toast("Auto-update on for " + a->name);
+        toast(trf("Auto-update on for {name}", {{"name", a->name}}));
         auto_checks_ = 0; /* looked at now */
     }
     save_prefs();
@@ -1409,23 +1451,29 @@ void Store::tick_auto_update()
     }
     if (!added) return;
     queue_total_ += added;
-    toast(added == 1 ? "Updating " + first + " on its own" : "Updating " + std::to_string(added) + " apps on their own");
+    toast(added == 1 ? trf("Updating {name} on its own", {{"name", first}}) : trf("Updating {n} apps on their own", {{"n", std::to_string(added)}}));
 }
 
 /* ---- The rows under an app's page ---------------------------------------------------------- */
 
 std::vector<Store::RelRow> Store::related_rows(const App &a) const
 {
-    const std::string key = a.id + "#" + std::to_string(revision_) + "#" + std::to_string(charts_.also.size());
+    const std::string key = a.id + "#" + std::to_string(revision_) + "#" + std::to_string(charts_.also.size()) + "#" + language_code(language());
     if (key == rel_key_) return rel_cache_;
     rel_key_ = key;
     rel_cache_.clear();
     if (a.soon) return rel_cache_;
     auto ok = [&](const App &x) { return x.id != a.id && !x.beta && !x.soon; };
-    /* More from its author. */
+    /* More from its author: (2.7.2) its developer's apps when it has a page, their card first. */
     std::vector<const App *> from;
+    const Developer *dv = dev_of(a);
     const std::string author = lower_ascii(a.author);
-    if (!author.empty())
+    if (dv)
+    {
+        for (const App &x : catalog_.apps)
+            if (ok(x) && x.dev == dv->slug && from.size() < 14) from.push_back(&x);
+    }
+    else if (!author.empty())
         for (const App &x : catalog_.apps)
             if (ok(x) && lower_ascii(x.author) == author && from.size() < 14) from.push_back(&x);
     /* More like this: the same part of the store, the most labels in common first, then the same
@@ -1451,16 +1499,17 @@ std::vector<Store::RelRow> Store::related_rows(const App &a) const
         if (p.inst != q.inst) return !p.inst;
         return p.score > q.score;
     });
-    RelRow r1{"More like this", {}};
+    RelRow r1{tr("More like this"), {}, {}};
     for (const Score &s : like)
         if (r1.apps.size() < 14) r1.apps.push_back(s.app);
     /* People also installed (the charts): apps of the signed catalog only. */
-    RelRow r2{"People also installed", {}};
+    RelRow r2{tr("People also installed"), {}, {}};
     if (const std::vector<std::string> *also = charts_.also_for(a.id))
         for (const std::string &id : *also)
             for (const App &x : catalog_.apps)
                 if (x.id == id && ok(x) && !x.custom && r2.apps.size() < 8) { r2.apps.push_back(&x); break; }
-    RelRow r3{"More from " + a.author, from};
+    RelRow r3{trf("More from {name}", {{"name", dv ? dv->name : a.author}}), from, dv ? dv->slug : std::string()};
+    if (dv) r3.apps.insert(r3.apps.begin(), nullptr); /* (2.7.2) nullptr: the developer's card, first */
     for (RelRow *r : {&r1, &r2, &r3})
         if (!r->apps.empty()) rel_cache_.push_back(*r);
     return rel_cache_;
@@ -1476,6 +1525,8 @@ float Store::draw_related(Gfx &gfx, const App &a, float top)
     {
         const RelRow &row = rows[std::size_t(ri)];
         gfx.text_mid(Font::ExtraBold, 26, 96, y + 16, C(kFrost), Align::Left, row.title);
+        if (const Developer *rd = dev_by_slug(row.dev); rd && rd->verified)
+            draw_seal(gfx, 96 + gfx.measure(Font::ExtraBold, 26, row.title) + 10 + 14, y + 16, 28, C(kCyan)); /* (2.7.2) */
         const int n = int(row.apps.size());
         const bool on_row = ri == page_rel_;
         const int col = on_row ? std::clamp(page_rel_col_, 0, n - 1) : 0;
@@ -1485,7 +1536,10 @@ float Store::draw_related(Gfx &gfx, const App &a, float top)
         {
             float &f = rel_focus_[ri * 100 + k];
             f = approach(f, on_row && k == col ? 1.f : 0.f, 1.f / 60.f, prefs_.reduced_motion ? 60.f : 14.f);
-            draw_tile(gfx, *row.apps[std::size_t(k)], 96 + float(k - first) * (tile + gap), ty, tile, ease_out(f));
+            if (const App *ra = row.apps[std::size_t(k)])
+                draw_tile(gfx, *ra, 96 + float(k - first) * (tile + gap), ty, tile, ease_out(f));
+            else if (const Developer *dv = dev_by_slug(row.dev))
+                draw_dev_card(gfx, *dv, 96 + float(k - first) * (tile + gap), ty, tile, ease_out(f)); /* (2.7.2) */
         }
         if (first > 0) gfx.glyph(Glyph::Arrow, 60, ty + tile / 2, 16, C(kFrost, 0.55f), -1.5708f);
         if (first + shown < n) gfx.glyph(Glyph::Arrow, 1920 - 60, ty + tile / 2, 16, C(kFrost, 0.55f), 1.5708f);
@@ -1518,6 +1572,11 @@ bool Store::update_related(float dt, const App &a, bool l, bool r, bool u, bool 
         return true;
     }
     const App *pick = rows[std::size_t(page_rel_)].apps[std::size_t(page_rel_col_)];
+    if (pressed(pad::BtnCross) && !pick && !rows[std::size_t(page_rel_)].dev.empty())
+    {
+        open_dev(rows[std::size_t(page_rel_)].dev); /* (2.7.2) the developer's card */
+        return true;
+    }
     if (pressed(pad::BtnCross) && pick)
     {
         /* Its page; Circle comes back to this one. */

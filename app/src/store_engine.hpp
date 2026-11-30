@@ -1,4 +1,4 @@
-/* Recomp Store - the catalog, downloads and installs.
+/* RecompStore - the catalog, downloads and installs.
  *
  * Everything slow runs on one worker thread: reading the catalog from
  * recompstore.com, fetching the games' art, asking GitHub for a game's newest
@@ -9,6 +9,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
+#include "store_i18n.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,7 +18,7 @@
 namespace recomp
 {
 constexpr const char *kCatalogUrl = "https://recompstore.com/catalog.json";
-/* (2.1) Its signature from Recomp Store Signer, made on the owner's PC (rs_sig.h). */
+/* (2.1) Its signature from RecompStore Signer, made on the owner's PC (rs_sig.h). */
 constexpr const char *kCatalogSigUrl = "https://recompstore.com/catalog.sig";
 constexpr const char *kHomebrew = "/data/homebrew";
 /* (1.1.0) Beta codes: redeeming one, and the beta games this console has. */
@@ -72,7 +74,11 @@ struct DiscWant
 
 struct Slot
 {
-    std::string key, label, kind /* iso, stfs, image, file, arcade */, to /* folder under data_dir; "." = in it */, title_id;
+    std::string key, label, kind /* iso, stfs, image, file, arcade, (2.6) folder */, to /* folder under data_dir; "." = in it */, title_id;
+    /* (2.6) kind "folder": a folder of the player's own (Half-Life's valve, Doom 3 BFG's base)
+     * copied with everything in it into the slot's folder; a file there already stays as it is.
+     * pick: a file the right folder has at its top ("liblist.gam"), checked before copying, and
+     * there in the slot's folder once it's set up (ready, when given, is the test instead). */
     /* (1.1.2) kind "iso": only these folders or files of the disc are copied, each with its
      * path on the disc ("DBZ3": Budokai 3 from the Budokai HD Collection, without Budokai 1 and
      * the collection's menu). Empty: the whole disc. */
@@ -103,10 +109,17 @@ struct Slot
      * Title Update (kind "stfs") the store can download itself: the package's content ID
      * (its header's, as XboxUnity lists it) and the whole file's SHA-1, both lowercase. */
     std::string ready, update_id, update_sha1;
+    /* (2.7.1) kind "stfs": the media ID (8 hex digits, upper case) the Title Update has to be
+     * for, when the port only takes the one for its disc (GTA IV); "" any. */
+    std::string media;
     /* (2.0.1) kind "stfs": the package copied in as it is, named name ("" its own), not
      * unpacked: for a port whose own installer reads the Title Update file (GTA IV). Set up
      * once that file is there (ready defaults to name). */
     bool raw = false;
+    /* (2.7.4) kind "file": the player's file is moved into the game's folder instead of copied
+     * when it's on the same drive (big disc images the port's own installer reads and then
+     * offers to delete): instant, and no second copy. From another drive it's copied. */
+    bool move = false;
     bool n64 = false;
     int need = 1;
     bool required = true, multiple = false;
@@ -155,18 +168,19 @@ struct App
     std::string id, name, kind /* original, community */, author;
     std::string blurb, description, news, credits;
     std::string version, released, size, needs;
+    std::string manual; /* (2.6) not plug and play: what the player does by hand (catalog "manualSetup") */
     int build = 0;
     std::string source /* github, url */, repo, asset /* may hold * and ? */, url, sha256;
-    /* (2.1) A beta zip's signature from Recomp Store Signer (rs_sig.h): a beta installs only
+    /* (2.1) A beta zip's signature from RecompStore Signer (rs_sig.h): a beta installs only
      * with one that checks out. */
     std::string sig;
     /* Where the game's own zip is inside that download, when the release only has a bigger
      * zip (a source archive), its whole name in that zip: The Simpsons Game's is a star then
      * /prospero/builder/Assets/payload.zip (the star stands for the source folder's
      * versioned name). "" = the download is the game's zip. May hold * and ?, as asset
-     * does. Needs Recomp Store 1.0.4. */
+     * does. Needs RecompStore 1.0.4. */
     std::string inside;
-    /* The oldest Recomp Store that can install it ("" for any): an older one is told to
+    /* The oldest RecompStore that can install it ("" for any): an older one is told to
      * update first. Stores before 1.0.3 never see such a game (the site lists it apart). */
     std::string min_store;
     int order = 0; /* where the admin lists it */
@@ -212,7 +226,7 @@ struct App
      * install it under a new ID (it may only be installed over a clash, or not at all). */
     bool can_move = true;
     /* (2.0) An app from a source the player added (Settings > Sources), not the catalog:
-     * not checked by Recomp Store. source_name / source_value: which source (as the site
+     * not checked by RecompStore. source_name / source_value: which source (as the site
      * named it, and the repo or list address the player added). title_id: its title ID when
      * the site could read it from the release, "" until the store reads it on install.
      * stars and downloads: its repo's GitHub numbers (-1 when not known). */
@@ -233,6 +247,16 @@ struct App
         std::uint64_t size = 0;
     };
     std::vector<Mod> mods;
+    /* (2.7.2) Its developer's page (Catalog::developers), by slug: "" when none. */
+    std::string dev;
+    /* (2.7.2) A beta of an app that's already out for everyone (Redeem a code): the build a
+     * tester can choose from its page instead of the public one. Its version, its download (from
+     * the site), SHA-256, signature, size, notes. Empty version: none. */
+    struct BetaOptIn
+    {
+        std::string version, url, sha256, sig, size, notes;
+        std::uint64_t bytes = 0;
+    } beta_opt;
     /* Filled by the engine: where its art was saved, empty until it is. */
     std::string icon_file, hero_file, logo_file;
     /* (2.0) data_dir and saves as the catalog says them, before the engine points them at
@@ -255,7 +279,21 @@ struct Section
     /* (2.3.0) type "collection": the collection's id (Catalog::collections); "liked": Most liked
      * (the charts' likes), category optional. */
     std::string collection;
+    std::string dev; /* (2.7.2) type "developer": that developer's apps, under their name */
     std::vector<std::string> ids; /* "games": these, in this order; "spotlight": the first */
+};
+
+/* (2.7.2) What Versions passes install() for the beta build of an app that's out for everyone. */
+constexpr const char *kBetaPick = "#beta";
+
+/* (2.7.2) A developer's page on recompstore.com/dev/<slug>: their name, the Verified badge
+ * (RecompStore checked them), their picture, a line about them and their links, in the
+ * catalog's "developers"; an app's "dev" names one. */
+struct Developer
+{
+    std::string slug, name, about, avatar_url, avatar_file;
+    bool verified = false;
+    std::vector<std::pair<std::string, std::string>> links; /* kind (kofi, patreon, ...), https address */
 };
 
 /* (2.3.0) A collection the admin made: its name, a line about it, its apps in order. */
@@ -269,6 +307,7 @@ struct Catalog
 {
     std::vector<App> apps;
     std::vector<Collection> collections; /* (2.3.0) */
+    std::vector<Developer> developers; /* (2.7.2) */
     std::vector<App> soon; /* Coming soon */
     std::vector<Section> sections; /* empty: the store's own (Latest games, Coming soon) */
     std::vector<std::string> featured;
@@ -325,7 +364,7 @@ struct ConsoleApp
     long long size = -1;      /* bytes in its folder, -1 while it's still being worked out */
     long long mtime = 0;      /* (2.2.2) when its folder last changed (On this PS5's Newest) */
     bool app = false;         /* eboot.bin and sce_sys/param.json: a PS5 app (else a folder left behind) */
-    bool store = false;       /* Recomp Store itself: listed, never moved, renamed or deleted */
+    bool store = false;       /* RecompStore itself: listed, never moved, renamed or deleted */
 };
 
 /* (2.0) The charts (recompstore.com/api/charts.php): app IDs in order, and each app's numbers. */
@@ -369,7 +408,7 @@ struct Charts
 /* (2.0) What the player typed for a source, made plain: a repo ("owner/name", from its github.com
  * address too) or a list's https address. false and why when it's neither. */
 bool source_from_text(const std::string &text, std::string &kind, std::string &value, std::string &why);
-/* True when a game needs a newer Recomp Store than this one. */
+/* True when a game needs a newer RecompStore than this one. */
 bool store_too_old(const App &a);
 /* True when version a is newer than b ("v1.0.10" > "1.0.9"). */
 bool version_newer(const std::string &a, const std::string &b);
@@ -511,6 +550,12 @@ public:
     bool online() const;
     /* (2.1) Why the site's newest catalog wasn't taken (its signature didn't check out), "" if it was. */
     std::string catalog_note() const;
+    /* (2.7.3) Why recompstore.com couldn't be asked last time ("" it answered; see g.net_why), and
+     * the console's error code or the HTTP status with it. */
+    std::string net_problem(int &code) const;
+    /* (2.7.3) Settings > Storage > Repair: the saved catalog, charts and pictures are thrown away
+     * and asked for again. Installed apps, saves and settings stay. */
+    void repair();
     bool loading() const;
 
     /* Download and install a game's newest release (or the catalog's link). One job at a time.
@@ -593,7 +638,7 @@ public:
     JobState job() const;
     void acknowledge();
 
-    /* A newer Recomp Store release on GitHub (its tag), or "" when this is the newest. */
+    /* A newer RecompStore release on GitHub (its tag), or "" when this is the newest. */
     std::string store_update() const;
     /* Download and check that newer store (a job, kind "storeupdate"); when it's done,
      * update_store() hands it to the installer. */
@@ -613,8 +658,17 @@ public:
     /* Every release's patch notes from a game's GitHub repo, newest first. want_notes
      * asks for them (fetched in the background, kept on disk for when the console is
      * offline); notes: 1 here they are, 0 still coming, -1 none to show. */
-    void want_notes(const std::string &repo);
+    void want_notes(const std::string &repo, bool force = false); /* (2.7.2) force: now, the notes don't have the version wanted */
     int notes(const std::string &repo, std::vector<Release> &out) const;
+    long long notes_fetches(const std::string &repo) const; /* (2.7.2) how many times they came in */
+
+    /* (2.6) What people wrote (a description, patch notes) in the store's language, from
+     * recompstore.com (DeepL, once the site has a key; each text is translated once there and
+     * kept). want_translation asks; translation: 1 here it is (out), 0 coming, -1 none (show it
+     * as written), -2 not asked. translations_seen goes up each time some arrive. */
+    void want_translation(const std::string &text);
+    int translation(const std::string &text, std::string &out) const;
+    int translations_seen() const;
 
     /* (1.1.0) Settings > Redeem a code: an 8-digit code for a beta game, checked with
      * recompstore.com. redeem_state: 0 nothing asked, 1 checking, 2 unlocked, 3 refused or
@@ -687,9 +741,14 @@ public:
     /* (2.2) The App manager's jobs, as remove(): "mdelete" deletes the folder (one the store didn't
      * install: those go through remove()), "mmove" copies it to the homebrew folder dest, checks
      * it and deletes the old one, "mretitle" gives it the next free title ID (free_title_id) and
-     * renames its folder to it. Recomp Store itself, and anything that isn't a folder directly in
+     * renames its folder to it. RecompStore itself, and anything that isn't a folder directly in
      * a homebrew folder, is refused. */
     bool manage(const std::string &kind, const std::string &folder, const std::string &dest = "");
+    /* (2.6) Files (My Apps > Drives): "fcopy" or "fmove" puts src (a file or a folder) into the folder
+     * dest_dir, under a name of its own when that one's taken ("ROMs (2)"); "fdelete" deletes src.
+     * A job of kind "files" in the background (Cross stops a copy, as an install's download); false,
+     * with why, while something else is going or for a path the store keeps its hands off. */
+    bool files_job(const std::string &kind, const std::string &src, const std::string &dest_dir, std::string &why);
     std::string free_title_id() const;
     /* (2.2) ShadowMountPlus as last asked (look_console asks): 1 running (version: its own, "1.7"),
      * 0 it didn't answer, -1 not asked yet. (2.2.1) reload_smp hands the player's copy (Settings)
@@ -697,6 +756,8 @@ public:
      * sends it (which restarts a running one), waits for it and opens the store again. The store
      * never sends it itself (see refresh_smp). open_game_state and refresh_result as for Refresh. */
     int smp_state(std::string &version) const;
+    /* (2.6) ShadowMountPlus asked again, in the background, on its own (a game's Ready to play). */
+    void ask_smp();
     bool reload_smp(std::string &why);
     /* (2.2.1) The store's own folder (data_dir) worked when it started and can't be opened now:
      * ShadowMountPlus restarted while the store was open, which takes /data away from it until
@@ -803,10 +864,18 @@ std::vector<Place> places();
 /* A folder's sub-folders, then its files ending in ext (".iso"), or for ext "stfs" its Xbox 360
  * content packages; false when it can't be read. */
 bool list_dir(const std::string &path, std::vector<FsEntry> &out, const char *ext = ".iso");
+/* (2.6) Files: a path the file manager may rename, move or delete (why: when it may not); a folder it
+ * may put things in; a new folder in dir; path renamed to name (in its own folder). */
+bool files_may_change(const std::string &path, std::string &why);
+bool files_may_write_in(const std::string &dir);
+bool files_mkdir(const std::string &dir, const std::string &name, std::string &why);
+bool files_rename(const std::string &path, const std::string &name, std::string &why);
 /* A GameCube or Wii disc image's ID (GZLE01), "" when the file isn't one. */
 std::string disc_image_id(const std::string &path);
 /* Where a slot's files go: the game's data folder plus the slot's own folder. */
 std::string slot_target(const App &a, const Slot &s);
+/* (2.6) rel under dir, each part in any case (a slot's ready file). */
+bool exists_any_case(const std::string &dir, const std::string &rel);
 /* (1.0.8) A slot whose Title Update the store can download itself. */
 bool slot_fetchable(const Slot &s);
 /* (1.0.8) A file the store downloaded itself (a Title Update, in its own folder). */
@@ -851,8 +920,8 @@ void set_smp_path(const std::string &path);
  * home screen); 0: neither (why). Never sends anything to the loader. */
 int refresh_smp(std::string &why);
 /* (2.2.1) What the store says once it has lost its folder (Engine::storage_lost). */
-constexpr const char *kStorageLost =
-    "Recomp Store lost access to the console's storage (ShadowMountPlus restarted). Close Recomp Store and open it again.";
+constexpr const char *kStorageLost = N_(
+    "RecompStore lost access to the console's storage (ShadowMountPlus restarted). Close RecompStore and open it again.");
 /* (2.0) ShadowMountPlus passes over a folder changed in the last 10 seconds (a copy may still
  * be going on), and a folder just installed always has been: it's asked again 12 and 30
  * seconds from now, by the store's worker. */
@@ -871,6 +940,10 @@ bool unmount_smp(const std::string &title_id);
  * open_game_cancel: it took too long; it does nothing if it starts later.
  * open_game_failure: when the store opens again because a game wouldn't (once). */
 bool open_game(const std::string &title_id, std::string &why);
+/* (2.6) Whether the system knows this title yet, so Open can say what's coming: 1 it's on the
+ * home screen (its row in app.db), 0 not yet (just installed: ShadowMountPlus adds it once the
+ * store has closed), -1 can't tell (app.db can't be read from here). */
+int title_on_home(const std::string &title_id);
 /* (2.2) Refresh home screen: the launcher, once the store has closed, makes the home screen
  * changes waiting (Engine::home_waiting), has ShadowMountPlus look for apps, waits for it, and
  * opens the store again. open_game_state as for Open. refresh_result, once when the store is

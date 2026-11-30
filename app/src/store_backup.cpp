@@ -1,4 +1,4 @@
-/* Recomp Store (2.3.0) - save backups (store_backup.hpp).
+/* RecompStore (2.3.0) - save backups (store_backup.hpp).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "store_backup.hpp"
 
@@ -12,6 +12,37 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* (2.6) Its messages in the player's language. The copier and installer payloads build this file
+ * too, with no languages: there tr() and trf() give the English. */
+#if defined(RECOMP_STORE) || defined(PORPOISE_DESKTOP)
+#include "store_i18n.hpp"
+#else
+#include <initializer_list>
+#include <string>
+#include <utility>
+#ifndef N_
+#define N_(text) text
+#endif
+namespace recomp
+{
+namespace
+{
+[[maybe_unused]] const char *tr(const char *english) { return english; }
+[[maybe_unused]] std::string trf(const char *english, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+    std::string s = english;
+    for (const auto &v : values)
+    {
+        const std::string key = std::string("{") + v.first + "}";
+        for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + v.second.size()))
+            s.replace(at, key.size(), v.second);
+    }
+    return s;
+}
+} // namespace
+} // namespace recomp
+#endif
 
 namespace recomp::backup
 {
@@ -131,7 +162,7 @@ bool walk(const std::string &path, const std::string &name, int depth, const fs:
 {
     if (depth > 48)
     {
-        why = path + " is nested too deep to back up.";
+        why = trf("{path} is nested too deep to back up.", {{"path", path}});
         return false;
     }
     std::vector<std::string> names;
@@ -142,7 +173,7 @@ bool walk(const std::string &path, const std::string &name, int depth, const fs:
     if (!names_of(path, cur, owner, here, switched, names, err, act_as))
     {
         if (switched) act_as(cur);
-        why = path + " can't be read (error " + std::to_string(err) + ").";
+        why = trf("{path} can't be read (error {error}).", {{"path", path}, {"error", std::to_string(err)}});
         return false;
     }
     std::sort(names.begin(), names.end());
@@ -176,14 +207,14 @@ bool walk(const std::string &path, const std::string &name, int depth, const fs:
         items.push_back(it);
         if (items.size() > kMaxFiles)
         {
-            why = "There are too many save files to back up (65,000 at most).";
+            why = tr("There are too many save files to back up (65,000 at most).");
             ok = false;
             break;
         }
     }
     if (switched && !act_as(cur))
     {
-        why = "The copier couldn't go back to itself after reading " + path + ".";
+        why = trf("The copier couldn't go back to itself after reading {path}.", {{"path", path}});
         return false;
     }
     return ok;
@@ -246,7 +277,7 @@ bool entry_crc(int fd, const zip::Entry &e, std::uint8_t *buf, std::string &why)
     std::uint8_t lh[30];
     if (!read_at(fd, e.local, lh, sizeof lh) || le32(lh) != 0x04034b50)
     {
-        why = e.name + ": its header isn't right";
+        why = trf("{name}: its header isn't right", {{"name", e.name}});
         return false;
     }
     const std::uint64_t data = std::uint64_t(e.local) + 30 + le16(lh + 26) + le16(lh + 28);
@@ -257,7 +288,7 @@ bool entry_crc(int fd, const zip::Entry &e, std::uint8_t *buf, std::string &why)
         const std::size_t n = std::size_t(std::min<std::uint64_t>(kChunk, e.csize - at));
         if (!read_at(fd, data + at, buf, n))
         {
-            why = e.name + " can't be read";
+            why = trf("{name} can't be read", {{"name", e.name}});
             return false;
         }
         crc = zip::crc32(buf, n, crc);
@@ -265,7 +296,7 @@ bool entry_crc(int fd, const zip::Entry &e, std::uint8_t *buf, std::string &why)
     }
     if (crc != e.crc)
     {
-        why = e.name + " is damaged (its CRC-32 is wrong)";
+        why = trf("{name} is damaged (its CRC-32 is wrong)", {{"name", e.name}});
         return false;
     }
     return true;
@@ -284,13 +315,13 @@ bool unpack_entry(int fd, const zip::Entry &e, const std::string &dst, std::uint
     std::uint8_t lh[30];
     if (!read_at(fd, e.local, lh, sizeof lh) || le32(lh) != 0x04034b50)
     {
-        why = e.name + ": its header isn't right";
+        why = trf("{name}: its header isn't right", {{"name", e.name}});
         return false;
     }
     const int out = ::open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0777);
     if (out < 0)
     {
-        why = dst + " can't be written (error " + std::to_string(errno) + ")";
+        why = trf("{path} can't be written (error {error})", {{"path", dst}, {"error", std::to_string(errno)}});
         return false;
     }
     bool ok = true;
@@ -315,7 +346,7 @@ bool unpack_entry(int fd, const zip::Entry &e, const std::string &dst, std::uint
     if (!ok)
     {
         ::unlink(part.c_str());
-        why = dst + " couldn't be written whole. Is the storage full?";
+        why = trf("{path} couldn't be written whole. Is the storage full?", {{"path", dst}});
         return false;
     }
     ::chmod(part.c_str(), 0777);
@@ -323,7 +354,7 @@ bool unpack_entry(int fd, const zip::Entry &e, const std::string &dst, std::uint
     if (!zip::file_matches(part, e.usize, e.crc, &bad) || std::rename(part.c_str(), dst.c_str()) != 0)
     {
         ::unlink(part.c_str());
-        why = dst + " didn't read back right" + (bad.empty() ? std::string() : " (" + bad + ")");
+        why = bad.empty() ? trf("{path} didn't read back right", {{"path", dst}}) : trf("{path} didn't read back right ({why})", {{"path", dst}, {"why", bad}});
         return false;
     }
     return true;
@@ -382,7 +413,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     auto say = [&](const std::string &l) { if (log) log(l); };
     if (out.size() < 5 || out.compare(out.size() - 4, 4, ".zip") != 0)
     {
-        why = "A backup has to be a .zip.";
+        why = tr("A backup has to be a .zip.");
         return false;
     }
     /* What goes in: each save that's there, its files in order. */
@@ -391,7 +422,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     {
         if (s.as.empty() || !zip::safe_name(s.as) || s.as == kManifest)
         {
-            why = "A save's place in the backup isn't right (" + s.as + ").";
+            why = trf("A save's place in the backup isn't right ({path}).", {{"path", s.as}});
             return false;
         }
         struct stat st;
@@ -419,7 +450,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     }
     if (items.empty())
     {
-        why = "There are no saves on the console to back up yet.";
+        why = tr("There are no saves on the console to back up yet.");
         return false;
     }
     std::uint64_t total = manifest.size();
@@ -427,14 +458,14 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     {
         if (it.size >= 0xFFFFFFFFull)
         {
-            why = it.path + " is over 4 GB: too big for a backup.";
+            why = trf("{path} is over 4 GB: too big for a backup.", {{"path", it.path}});
             return false;
         }
         total += it.size + 30 + it.name.size() + 46 + it.name.size();
     }
     if (total > kZipMax)
     {
-        why = "These saves are over 4 GB: too big for a backup.";
+        why = tr("These saves are over 4 GB: too big for a backup.");
         return false;
     }
     const std::string part = out + ".part";
@@ -442,7 +473,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     const int fd = ::open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd < 0)
     {
-        why = "The backup can't be written (error " + std::to_string(errno) + ").";
+        why = trf("The backup can't be written (error {error}).", {{"error", std::to_string(errno)}});
         return false;
     }
     std::uint8_t *buf = static_cast<std::uint8_t *>(std::malloc(kChunk));
@@ -450,7 +481,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
     {
         ::close(fd);
         ::unlink(part.c_str());
-        why = "There isn't enough memory to make the backup.";
+        why = tr("There isn't enough memory to make the backup.");
         return false;
     }
     std::uint64_t at = 0, done = 0, end_at = 0;
@@ -492,7 +523,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
         Reader r;
         if (!r.open_item(it, act_as))
         {
-            why = it.path + " can't be read (error " + std::to_string(errno) + ").";
+            why = trf("{path} can't be read (error {error}).", {{"path", it.path}, {"error", std::to_string(errno)}});
             ok = false;
             break;
         }
@@ -507,7 +538,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
         }
         if (got != it.size)
         {
-            why = it.path + " couldn't be read whole.";
+            why = trf("{path} couldn't be read whole.", {{"path", it.path}});
             ok = false;
             break;
         }
@@ -515,7 +546,7 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
         it.local = std::uint32_t(at);
         if (!header(it.name, it.crc, std::uint32_t(it.size), it.mtime))
         {
-            why = "Writing the backup failed. Is the storage full?";
+            why = tr("Writing the backup failed. Is the storage full?");
             ok = false;
             break;
         }
@@ -526,30 +557,30 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
             const std::size_t n = std::size_t(std::min<std::uint64_t>(kChunk, it.size - got));
             if (!read_at(r.fd, got, buf, n))
             {
-                why = it.path + " couldn't be read whole.";
+                why = trf("{path} couldn't be read whole.", {{"path", it.path}});
                 ok = false;
                 break;
             }
             again = zip::crc32(buf, n, again);
             if (!write_all(fd, buf, n))
             {
-                why = "Writing the backup failed. Is the storage full?";
+                why = tr("Writing the backup failed. Is the storage full?");
                 ok = false;
                 break;
             }
             got += n;
             done += n;
-            if (progress) progress("Backing up", done, total);
+            if (progress) progress(N_("Backing up"), done, total);
         }
         at += it.size;
         if (!r.done())
         {
-            why = "The copier couldn't go back to itself after reading " + it.path + ".";
+            why = trf("The copier couldn't go back to itself after reading {path}.", {{"path", it.path}});
             ok = false;
         }
         if (ok && again != it.crc)
         {
-            why = it.path + " changed while it was backed up. Close the game and try again.";
+            why = trf("{path} changed while it was backed up. Close the game and try again.", {{"path", it.path}});
             ok = false;
         }
         ++files;
@@ -596,43 +627,43 @@ bool make(const std::string &out, const std::string &manifest, const std::vector
         put16(cd, 0);
         ok = write_all(fd, cd.data(), cd.size());
         end_at = at + cd.size();
-        if (!ok) why = "Writing the backup failed. Is the storage full?";
+        if (!ok) why = tr("Writing the backup failed. Is the storage full?");
     }
     ok = ::fsync(fd) == 0 && ok;
     if (::close(fd) != 0 && ok)
     {
         ok = false;
-        why = "Writing the backup failed. Is the storage full?";
+        why = tr("Writing the backup failed. Is the storage full?");
     }
     /* Read back: its size, then every file in it against what was read. */
     struct stat fin;
     if (ok && (stat(part.c_str(), &fin) != 0 || std::uint64_t(fin.st_size) != end_at))
     {
-        why = "The backup isn't the size it was written at.";
+        why = tr("The backup isn't the size it was written at.");
         ok = false;
     }
     if (ok)
     {
-        if (progress) progress("Checking the backup", 0, 0);
+        if (progress) progress(N_("Checking the backup"), 0, 0);
         std::string text;
         std::vector<zip::Entry> entries;
         std::string bad;
         if (!check(part, text, entries, {}, bad) || entries.size() != items.size() + 1 || text != manifest)
         {
-            why = "The backup didn't read back right" + (bad.empty() ? std::string(".") : ": " + bad + ".");
+            why = bad.empty() ? std::string(tr("The backup didn't read back right.")) : trf("The backup didn't read back right: {why}.", {{"why", bad}});
             ok = false;
         }
         for (std::size_t i = 0; ok && i < items.size(); ++i)
             if (entries[i + 1].name != items[i].name || entries[i + 1].crc != items[i].crc || entries[i + 1].usize != items[i].size)
             {
-                why = "The backup didn't read back right (" + items[i].name + ").";
+                why = trf("The backup didn't read back right ({name}).", {{"name", items[i].name}});
                 ok = false;
             }
     }
     std::free(buf);
     if (ok && std::rename(part.c_str(), out.c_str()) != 0)
     {
-        why = "The backup couldn't be saved (error " + std::to_string(errno) + ").";
+        why = trf("The backup couldn't be saved (error {error}).", {{"error", std::to_string(errno)}});
         ok = false;
     }
     if (!ok)
@@ -653,12 +684,12 @@ bool check(const std::string &zip, std::string &manifest, std::vector<zip::Entry
     const int fd = ::open(zip.c_str(), O_RDONLY);
     if (fd < 0)
     {
-        why = "it can't be opened";
+        why = tr("it can't be opened");
         return false;
     }
     std::uint8_t *buf = static_cast<std::uint8_t *>(std::malloc(kChunk));
     bool ok = buf != nullptr && zip::list(fd, entries);
-    if (!ok) why = buf ? "it isn't a zip" : "no memory";
+    if (!ok) why = buf ? tr("it isn't a zip") : tr("no memory");
     std::uint64_t total = 0, done = 0;
     for (const zip::Entry &e : entries) total += e.csize;
     std::size_t man = entries.size();
@@ -668,7 +699,7 @@ bool check(const std::string &zip, std::string &manifest, std::vector<zip::Entry
         if (e.name == kManifest) man = i;
         if (!zip::safe_name(e.name) || e.name.find("//") != std::string::npos)
         {
-            why = "it has a file named " + e.name;
+            why = trf("it has a file named {name}", {{"name", e.name}});
             ok = false;
             break;
         }
@@ -676,7 +707,7 @@ bool check(const std::string &zip, std::string &manifest, std::vector<zip::Entry
             if (c < 0x20 || c == 0x7F) ok = false;
         if (!ok)
         {
-            why = "it has a file with an odd name";
+            why = tr("it has a file with an odd name");
             break;
         }
         if (!e.name.empty() && e.name.back() == '/') continue; /* a folder */
@@ -686,19 +717,19 @@ bool check(const std::string &zip, std::string &manifest, std::vector<zip::Entry
         {
             std::vector<std::uint8_t> whole;
             ok = zip::extract(fd, e, whole);
-            if (!ok) why = e.name + " is damaged";
+            if (!ok) why = trf("{name} is damaged", {{"name", e.name}});
         }
         else
         {
-            why = e.name + " is packed in a way the store can't read";
+            why = trf("{name} is packed in a way the store can't read", {{"name", e.name}});
             ok = false;
         }
         done += e.csize;
-        if (progress) progress("Checking the backup", done, total);
+        if (progress) progress(N_("Checking the backup"), done, total);
     }
     if (ok && man == entries.size())
     {
-        why = "it has no " + std::string(kManifest) + ": it isn't a Recomp Store backup";
+        why = trf("it has no {file}: it isn't a RecompStore backup", {{"file", kManifest}});
         ok = false;
     }
     if (ok)
@@ -706,7 +737,7 @@ bool check(const std::string &zip, std::string &manifest, std::vector<zip::Entry
         std::vector<std::uint8_t> m;
         if (entries[man].usize > 65536 || !zip::extract(fd, entries[man], m))
         {
-            why = "its " + std::string(kManifest) + " can't be read";
+            why = trf("its {file} can't be read", {{"file", kManifest}});
             ok = false;
         }
         else
@@ -725,14 +756,14 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
     const int fd = ::open(zip.c_str(), O_RDONLY);
     if (fd < 0)
     {
-        why = "The backup can't be opened.";
+        why = tr("The backup can't be opened.");
         return false;
     }
     std::uint8_t *buf = static_cast<std::uint8_t *>(std::malloc(kChunk));
     if (!buf)
     {
         ::close(fd);
-        why = "There isn't enough memory to restore.";
+        why = tr("There isn't enough memory to restore.");
         return false;
     }
     std::uint64_t total = 0, done = 0;
@@ -749,7 +780,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
     {
         if (s.path.empty() || s.as.empty() || !zip::safe_name(s.as) || s.path.find("/../") != std::string::npos || s.path[0] != '/')
         {
-            why = "A save's place isn't right (" + s.path + ").";
+            why = trf("A save's place isn't right ({path}).", {{"path", s.path}});
             ok = false;
             break;
         }
@@ -763,7 +794,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
                 const std::string rel = e.name.substr(s.as.size() + 1);
                 if (!zip::safe_name(rel) || rel.find("//") != std::string::npos || rel.rfind("./", 0) == 0)
                 {
-                    why = "The backup has a file named " + e.name + ".";
+                    why = trf("The backup has a file named {name}.", {{"name", e.name}});
                     ok = false;
                     break;
                 }
@@ -778,7 +809,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
     }
     if (ok && plans.empty())
     {
-        why = "That backup has none of this game's saves in it.";
+        why = tr("That backup has none of this game's saves in it.");
         ok = false;
     }
     /* 1. Each one unpacked beside itself. */
@@ -789,7 +820,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
         std::string bad;
         if (!remove_all(fresh, act_as, bad))
         {
-            why = "An old " + fresh + " is in the way and can't be removed.";
+            why = trf("An old {path} is in the way and can't be removed.", {{"path", fresh}});
             ok = false;
             break;
         }
@@ -799,7 +830,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
         {
             if (::mkdir(fresh.c_str(), 0777) != 0)
             {
-                why = fresh + " can't be made (error " + std::to_string(errno) + ").";
+                why = trf("{path} can't be made (error {error}).", {{"path", fresh}, {"error", std::to_string(errno)}});
                 ok = false;
                 break;
             }
@@ -816,21 +847,21 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
             }
             done += e->usize;
             ++files;
-            if (progress) progress("Restoring", done, total);
+            if (progress) progress(N_("Restoring"), done, total);
         }
     }
     /* 2. Swapped in, one by one; the old ones put back if any swap fails. */
     std::vector<const Plan *> swapped;
     if (ok)
     {
-        if (progress) progress("Putting your saves back", total, total);
+        if (progress) progress(N_("Putting your saves back"), total, total);
         for (const Plan &p : plans)
         {
             const std::string &path = p.save->path, fresh = path + ".rs-new", old = path + ".rs-old";
             std::string bad;
             if (!remove_all(old, act_as, bad))
             {
-                why = "An old " + old + " is in the way and can't be removed.";
+                why = trf("An old {path} is in the way and can't be removed.", {{"path", old}});
                 ok = false;
                 break;
             }
@@ -838,13 +869,13 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
             const bool had = stat(path.c_str(), &st) == 0;
             if (had && !rename_as(path, old, act_as))
             {
-                why = path + " couldn't be moved aside (error " + std::to_string(errno) + ").";
+                why = trf("{path} couldn't be moved aside (error {error}).", {{"path", path}, {"error", std::to_string(errno)}});
                 ok = false;
                 break;
             }
             if (std::rename(fresh.c_str(), path.c_str()) != 0)
             {
-                why = path + " couldn't be put in place (error " + std::to_string(errno) + ").";
+                why = trf("{path} couldn't be put in place (error {error}).", {{"path", path}, {"error", std::to_string(errno)}});
                 if (had) rename_as(old, path, act_as);
                 ok = false;
                 break;
@@ -862,7 +893,7 @@ bool restore(const std::string &zip, const std::vector<zip::Entry> &entries, con
             std::string bad;
             if (!zip::file_matches(dst, e->usize, e->crc, &bad))
             {
-                why = dst + " isn't right after the restore (" + bad + ").";
+                why = trf("{path} isn't right after the restore ({why}).", {{"path", dst}, {"why", bad}});
                 ok = false;
                 break;
             }
@@ -906,7 +937,7 @@ bool copy_checked(const std::string &zip, const std::string &dir, const Log &log
     struct stat st;
     if (stat(zip.c_str(), &st) != 0)
     {
-        why = "The backup isn't there to copy.";
+        why = tr("The backup isn't there to copy.");
         return false;
     }
     const std::uint64_t size = std::uint64_t(st.st_size);
@@ -915,7 +946,7 @@ bool copy_checked(const std::string &zip, const std::string &dir, const Log &log
     if (in < 0 || out < 0)
     {
         if (in >= 0) ::close(in);
-        why = in < 0 ? "The backup can't be read." : "The USB drive can't be written to (error " + std::to_string(errno) + ").";
+        why = in < 0 ? std::string(tr("The backup can't be read.")) : trf("The USB drive can't be written to (error {error}).", {{"error", std::to_string(errno)}});
         return false;
     }
     std::uint8_t *buf = static_cast<std::uint8_t *>(std::malloc(kChunk));
@@ -937,7 +968,7 @@ bool copy_checked(const std::string &zip, const std::string &dir, const Log &log
     if (!ok || !zip::file_matches(part, size, crc, &bad) || std::rename(part.c_str(), dst.c_str()) != 0)
     {
         ::unlink(part.c_str());
-        why = "The copy on the USB drive didn't check out" + (bad.empty() ? std::string(".") : " (" + bad + ").");
+        why = bad.empty() ? std::string(tr("The copy on the USB drive didn't check out.")) : trf("The copy on the USB drive didn't check out ({why}).", {{"why", bad}});
         return false;
     }
     if (log) log("backup: copied to " + dst + " and checked");

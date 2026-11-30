@@ -1,7 +1,8 @@
-/* Recomp Store - reading catalog.json.
+/* RecompStore - reading catalog.json.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_engine.hpp"
+#include "store_i18n.hpp"
 #include "store_json.hpp"
 #include "ui_app_common.hpp"
 
@@ -78,7 +79,7 @@ bool plain_path(const std::string &p)
 
 bool slot_kind_known(const std::string &kind)
 {
-    return kind == "iso" || kind == "stfs" || kind == "image" || kind == "file" || kind == "arcade";
+    return kind == "iso" || kind == "stfs" || kind == "image" || kind == "file" || kind == "arcade" || kind == "folder" /* (2.6) */;
 }
 
 bool asset_matches(const std::string &pattern, const std::string &name)
@@ -157,14 +158,14 @@ bool parse_catalog(const std::string &text, Catalog &out)
         if (!v.empty() && v.size() <= 24 && !body.empty())
         {
             out.whats_new_version = v;
-            out.whats_new_title = w["title"].str("What's new in " + v);
+            out.whats_new_title = w["title"].str(trf("What's new in {version}", {{"version", v}}));
             out.whats_new_body = body.size() > 16000 ? body.substr(0, 16000) : body;
         }
     }
     /* (2.0) featuredV2: the admin's whole list, with apps 1.x stores don't get (v2Apps). */
     const Json &feat = j["featuredV2"].is_array() ? j["featuredV2"] : j["featured"];
     for (std::size_t i = 0; i < feat.size(); ++i) out.featured.push_back(feat[i].str());
-    /* "apps": every store sees them. "newerStoreApps": games that need Recomp Store 1.0.3 or
+    /* "apps": every store sees them. "newerStoreApps": games that need RecompStore 1.0.3 or
      * newer (each says which in "minStore"), which older stores don't read at all.
      * "comingSoon" (1.0.6): entries that can't be installed yet, read the same way. */
     auto add = [&](const Json &x, bool soon) {
@@ -259,6 +260,8 @@ bool parse_catalog(const std::string &text, Catalog &out)
         a.released = x["released"].str();
         a.size = x["size"].str();
         a.needs = x["needs"].str();
+        a.manual = x["manualSetup"].str(); /* (2.6) */
+        if (a.manual.size() > 600) a.manual.resize(600);
         a.build = int(x["build"].integer());
         a.source = x["source"]["type"].str("github");
         a.repo = x["source"]["repo"].str();
@@ -340,6 +343,11 @@ bool parse_catalog(const std::string &text, Catalog &out)
                     };
                     s.update_id = hex40(slots[k]["updateId"].str());
                     s.update_sha1 = hex40(slots[k]["updateSha1"].str());
+                    std::string md = slots[k]["media"].str();
+                    for (char &c : md) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+                    bool hex8 = md.size() == 8;
+                    for (char c : md) hex8 = hex8 && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'));
+                    if (hex8) s.media = md;
                 }
                 if (s.kind == "iso")
                 {
@@ -400,6 +408,8 @@ bool parse_catalog(const std::string &text, Catalog &out)
                 /* A name or a made file that isn't one plain name: a slot this store won't set up. */
                 if (s.kind == "file" && ((!s.name.empty() && !plain_leaf(s.name)) || (!s.made.empty() && !plain_leaf(s.made))))
                     s.kind = "file-bad";
+                /* (2.6) A folder's marker is one name (a pattern) at the folder's top. */
+                if (s.kind == "folder" && !s.pick.empty() && !plain_leaf(s.pick)) s.kind = "file-bad";
                 /* (2.0.1) A Title Update copied in as it is: set up once it's there, by the name
                  * it's given. A name that isn't one plain name: a slot this store won't set up. */
                 if (s.kind == "stfs" && slots[k]["raw"].boolean(false) && !slots[k]["multiple"].boolean(false))
@@ -411,8 +421,16 @@ bool parse_catalog(const std::string &text, Catalog &out)
                 if (!plain_leaf(s.key)) continue; /* its setup record is named after it */
                 s.required = slots[k]["required"].boolean(true);
                 s.multiple = slots[k]["multiple"].boolean(false);
+                s.move = s.kind == "file" && slots[k]["move"].boolean(false);
                 a.slots.push_back(s);
             }
+        }
+        {
+            /* (2.7.2) Its developer's page: a slug (a-z, 0-9, -), checked against "developers" below. */
+            const std::string d = x["dev"].str();
+            bool ok = !d.empty() && d.size() <= 40;
+            for (const char c : d) ok = ok && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-');
+            if (ok) a.dev = d;
         }
         if (soon)
         {
@@ -453,6 +471,42 @@ bool parse_catalog(const std::string &text, Catalog &out)
             if (!id.empty() && id.size() <= 64) out.header_games.push_back(id);
         }
         out.header_interval = int(std::clamp<long long>(h["interval"].integer(8), 4, 30));
+    }
+
+    /* (2.7.2) Developers' pages: who made the apps ("developers"); an app naming one that isn't
+     * here has none. Links: https addresses of the kinds the site knows. */
+    for (std::size_t i = 0; i < j["developers"].size() && out.developers.size() < 400; ++i)
+    {
+        const Json &x = j["developers"][i];
+        Developer d;
+        d.slug = x["slug"].str();
+        bool ok = !d.slug.empty() && d.slug.size() <= 40;
+        for (const char c : d.slug) ok = ok && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-');
+        d.name = x["name"].str().substr(0, 80);
+        if (!ok || d.name.empty()) continue;
+        d.verified = x["verified"].boolean(false);
+        d.about = x["about"].str().substr(0, 400);
+        const std::string av = x["avatar"].str();
+        if (av.rfind("https://", 0) == 0 && av.size() < 400) d.avatar_url = av;
+        static const char *const kinds[] = {"kofi", "patreon", "paypal", "support", "discord", "x", "youtube", "site", "github"};
+        for (const char *k : kinds)
+        {
+            const std::string u = x["links"][k].str();
+            if (u.rfind("https://", 0) == 0 && u.size() <= 300) d.links.push_back({k, u});
+        }
+        out.developers.push_back(d);
+    }
+    for (App &a : out.apps)
+    {
+        bool known = false;
+        for (const Developer &d : out.developers) known = known || d.slug == a.dev;
+        if (!known) a.dev.clear();
+    }
+    for (App &a : out.soon)
+    {
+        bool known = false;
+        for (const Developer &d : out.developers) known = known || d.slug == a.dev;
+        if (!known) a.dev.clear();
     }
 
     /* (2.3.0) Collections: a name, a line, apps in order (only ones in the catalog). */
@@ -520,6 +574,16 @@ bool parse_catalog(const std::string &text, Catalog &out)
             out.sections.push_back(s);
         }
         else if (s.type == "soon" && (s.layout == "row" || s.layout == "wide")) out.sections.push_back(s);
+        else if (s.type == "developer")
+        {
+            /* (2.7.2) One developer's apps, under their name: left out when they have none here. */
+            s.dev = x["dev"].str();
+            s.layout = "row";
+            s.ids.clear();
+            for (const App &a : out.apps)
+                if (!a.dev.empty() && a.dev == s.dev && s.ids.size() < 24) s.ids.push_back(a.id);
+            if (!s.ids.empty()) out.sections.push_back(s);
+        }
         else if (s.type == "spotlight" && !s.ids.empty())
         {
             bool there = false;

@@ -1,9 +1,10 @@
-/* Recomp Store - the catalog, downloads and installs.
+/* RecompStore - the catalog, downloads and installs.
  * The zip reading and SHA-256 come from Porpoise's updater (porpoise_update.cpp).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_engine.hpp"
 #include "store_backup.hpp"
+#include "store_i18n.hpp"
 #include "store_fs.hpp"
 
 #include "porpoise_http.hpp"
@@ -70,6 +71,11 @@ bool read_file(const std::string &path, std::string &out)
     std::fclose(f);
     return true;
 }
+
+/* (2.6) One of the store's payloads (assets/payloads/<name>): from the app's own folder, or else the
+ * copy the store keeps in its data folder (payloads/), made at each start. A PS5 that moved or
+ * copied the store's folder without everything in it can still open games. */
+bool read_payload(const char *name, std::string &elf);
 
 bool read_bytes(const std::string &path, std::vector<std::uint8_t> &out)
 {
@@ -172,6 +178,12 @@ struct Shared
     bool have_catalog = false, online = false, loading = true;
     /* (2.1) Why the last catalog from the site wasn't taken (its signature), "" when it was. */
     std::string catalog_note;
+    /* (2.7.3) Why the site couldn't be asked last time: "" (it answered), "offline" (the PS5 isn't
+     * connected), "setup" (its network couldn't be started for the store), "reach" (no answer;
+     * net_code the console's error), "http" (an error page; net_code its status). */
+    std::string net_why;
+    int net_code = 0;
+    bool repair = false; /* (2.7.3) Settings > Storage > Repair: the saved lists and pictures go first */
     unsigned revision = 0;
     JobState job;
     std::string pending_install; /* asked for, not yet started */
@@ -185,7 +197,7 @@ struct Shared
     std::string pending_delete;
     bool pending_delete_keep = false; /* the game's saves stay */
     bool started = false;
-    /* A newer Recomp Store on GitHub ("" when this is the newest), and its download once
+    /* A newer RecompStore on GitHub ("" when this is the newest), and its download once
      * the store has fetched and checked it for the installer. */
     std::string store_update;
     bool pending_store_dl = false;
@@ -200,7 +212,15 @@ struct Shared
     /* Patch notes by repo, and when each was last asked of GitHub (mono seconds). */
     std::map<std::string, std::vector<Release>> notes;
     std::map<std::string, double> notes_at;
+    std::map<std::string, long long> notes_fetches; /* (2.7.2) how many times each repo's notes came in */
     std::set<std::string> notes_failed, notes_wanted;
+    /* (2.6) What people wrote, in the store's language (recompstore.com/api/tr.php): by language
+     * code + '\x1f' + the text, its state (1 here, 0 asked, -1 none: shown as written) and words;
+     * the keys still to send; and a count that goes up each time some arrive. */
+    std::map<std::string, std::pair<int, std::string>> tr_done;
+    std::vector<std::string> tr_wanted;
+    int tr_gen = 0;
+    double tr_retry_at = 0; /* the site didn't answer: texts it failed on are asked again after this */
     /* (1.1.0) Beta codes: this console's ID and token on recompstore.com (beta.json), the
      * beta games it has (beta-apps.json, the site's last list), and a code being redeemed
      * (redeem: 0 none, 1 checking, 2 unlocked, 3 refused). */
@@ -253,10 +273,13 @@ struct Shared
     std::vector<ConsoleApp> console;
     unsigned console_rev = 0;
     bool console_looking = false, console_again = false;
+    bool smp_again = false; /* (2.6) ShadowMountPlus asked again on its own (ask_smp), without the look */
     int smp_state = -1;
     std::string smp_version;
     /* (2.2) An App manager job asked for (Engine::manage), not yet started. */
     std::string pending_manage, pending_manage_folder, pending_manage_dest;
+    /* (2.6) Files: a copy, move or delete asked for (Engine::files_job), not yet started. */
+    std::string pending_files, pending_files_src, pending_files_dir;
     /* (2.2.2) With pending_install: the homebrew folder picked for it. The install's download to
      * stop (cancel_job). The download queue (queue.txt) and the app it started. Folders to delete
      * at once (manage_many), ShadowMountPlus to get (get_smp). The drives as last looked, and the
@@ -424,6 +447,7 @@ namespace
 /* (2.2.4) The real space where path is (below, with ShadowMountPlus's storage figures). */
 bool real_space(const std::string &path, std::uint64_t &total, std::uint64_t &avail, bool &from_smp, bool may_ask = true);
 
+/* step stays in English (N_): the screens tell the steps apart by it, and translate it as they draw it. */
 void set_job(const std::string &step, std::uint64_t done, std::uint64_t total)
 {
     std::lock_guard<std::mutex> l(g.m);
@@ -500,6 +524,10 @@ void attach_art(Catalog &c)
             if (!a.logo_url.empty() && exists(g.data + "/art/" + art_name(a.logo_url)))
                 a.logo_file = g.data + "/art/" + art_name(a.logo_url);
         }
+    /* (2.7.2) Developers' pictures. */
+    for (Developer &d : c.developers)
+        if (!d.avatar_url.empty() && exists(g.data + "/art/" + art_name(d.avatar_url)))
+            d.avatar_file = g.data + "/art/" + art_name(d.avatar_url);
 }
 
 std::string beta_form(const char *action, const std::string &more);
@@ -521,7 +549,7 @@ void use_cached_catalog(bool test)
     ++g.revision;
 }
 
-/* ---- (2.1) Signatures from Recomp Store Signer (rs_sig.h) ------------------------------ */
+/* ---- (2.1) Signatures from RecompStore Signer (rs_sig.h) ------------------------------ */
 std::string sha256_hex(const std::string &bytes)
 {
     Sha256 h;
@@ -533,10 +561,10 @@ std::string sha256_hex(const std::string &bytes)
  * one of the keys built into the store; otherwise what's wrong, in words. */
 std::string sig_problem(const std::string &sigtext, const char *kind, const std::string &sha_hex, std::int64_t *signed_at = nullptr)
 {
-    if (sigtext.empty()) return "it isn't signed";
+    if (sigtext.empty()) return N_("it isn't signed");
     rs_sig s;
-    if (!rs_sig_parse(sigtext.data(), sigtext.size(), &s)) return "its signature is damaged";
-    if (!rs_sig_check(&s, kind, sha_hex.c_str())) return "its signature doesn't match it";
+    if (!rs_sig_parse(sigtext.data(), sigtext.size(), &s)) return N_("its signature is damaged");
+    if (!rs_sig_check(&s, kind, sha_hex.c_str())) return N_("its signature doesn't match it");
     if (signed_at) *signed_at = s.signed_unix;
     return "";
 }
@@ -582,7 +610,7 @@ std::string fetch_signed_catalog(porpoise::http::Session &http, bool test, std::
         if (why.empty())
         {
             const std::int64_t had = saved_sig_time(g.data + (test ? "/catalog-test.json.sig" : "/catalog.json.sig"));
-            if (when < had) return "it's older than the one this PS5 already has";
+            if (when < had) return N_("it's older than the one this PS5 already has");
             return "";
         }
     }
@@ -642,10 +670,16 @@ void refresh_catalog(porpoise::http::Session &http)
          * console trusted last stays. */
         std::lock_guard<std::mutex> l(g.m);
         g.online = true;
-        g.catalog_note = "The store's list from recompstore.com couldn't be checked (" + (why.empty() ? std::string("it couldn't be read") : why) +
-                         "), so the last one it trusted is shown.";
+        g.catalog_note = trf("The store's list from recompstore.com couldn't be checked ({why}), so the last one it trusted is shown.",
+                             {{"why", why.empty() ? std::string(tr("it couldn't be read")) : tr(why)}});
         ++g.revision;
     }
+    {
+        std::lock_guard<std::mutex> l(g.m);
+        g.net_why = status == 200 ? "" : status < 0 ? "reach" : "http";
+        g.net_code = status < 0 ? http.last_error() : status;
+    }
+    if (status != 200) slog("catalog: recompstore.com %s (%#x)", status < 0 ? "didn't answer" : "answered with an error", unsigned(status < 0 ? http.last_error() : status));
     slog("catalog%s: HTTP %d, %zu bytes, %zu games%s%s\n", from_test ? " (test)" : "", status, body.size(), c.apps.size(),
          why.empty() ? "" : ", not taken: ", why.c_str());
 }
@@ -664,10 +698,27 @@ bool lower_hex(const std::string &s, std::size_t n)
 void merge_beta(Catalog &c)
 {
     c.apps.erase(std::remove_if(c.apps.begin(), c.apps.end(), [](const App &a) { return a.beta; }), c.apps.end());
+    for (App &a : c.apps) a.beta_opt = App::BetaOptIn();
     for (const App &b : g.beta_apps)
     {
         bool there = false;
-        for (const App &a : c.apps) there = there || a.id == b.id;
+        for (App &a : c.apps)
+            if (a.id == b.id)
+            {
+                there = true;
+                /* (2.7.2) A beta of an app that's out for everyone: the tester can pick its build from
+                 * the app's page (Versions); the public one stays what everyone else gets. */
+                if (!a.custom && !b.url.empty() && !b.version.empty())
+                {
+                    a.beta_opt.version = b.version;
+                    a.beta_opt.url = b.url;
+                    a.beta_opt.sha256 = b.sha256;
+                    a.beta_opt.sig = b.sig;
+                    a.beta_opt.size = b.size;
+                    a.beta_opt.bytes = b.bytes;
+                    a.beta_opt.notes = b.beta_notes;
+                }
+            }
         for (const App &a : c.soon) there = there || a.id == b.id;
         if (!there) c.apps.push_back(b);
     }
@@ -799,7 +850,7 @@ void redeem_done(int state, const std::string &message, const std::string &app)
 void run_redeem(const std::string &code)
 {
     porpoise::http::Session http("beta", "RecompStore/1.1");
-    if (!http.init()) return redeem_done(3, "Your PS5 isn't online. Connect it and try again.", "");
+    if (!http.init()) return redeem_done(3, tr("Your PS5 isn't online. Connect it and try again."), "");
     const std::string form = beta_form("redeem", "&code=" + form_value(code));
     std::vector<std::uint8_t> body;
     const int status = http.request(kBetaUrl, &form, body, 64u << 10);
@@ -809,9 +860,9 @@ void run_redeem(const std::string &code)
     const std::string id = ok ? j["game"]["id"].str() : std::string();
     slog("beta: redeem HTTP %d, %s%s\n", status, !answered ? "no answer" : ok ? "unlocked " : "refused", id.c_str());
     if (!answered)
-        return redeem_done(3, status < 0 ? "recompstore.com didn't answer. Check your connection and try again."
-                                         : "recompstore.com can't check codes right now. Try again in a moment.", "");
-    if (!ok) return redeem_done(3, j["error"].str("That code didn't work."), "");
+        return redeem_done(3, status < 0 ? tr("recompstore.com didn't answer. Check your connection and try again.")
+                                         : tr("recompstore.com can't check codes right now. Try again in a moment."), "");
+    if (!ok) return redeem_done(3, j["error"].str(tr("That code didn't work.")), "");
     if (j["linked"].boolean(false))
     {
         /* (2.0) A code the website made: a phone is linked to this console now. */
@@ -819,7 +870,7 @@ void run_redeem(const std::string &code)
             std::lock_guard<std::mutex> l(g.m);
             g.link_poll_now = true;
         }
-        return redeem_done(2, j["message"].str("Your phone is linked."), "");
+        return redeem_done(2, j["message"].str(tr("Your phone is linked.")), "");
     }
     const std::string install = j["install"].str(), token = j["token"].str();
     if (lower_hex(install, 16) && lower_hex(token, 32))
@@ -833,7 +884,8 @@ void run_redeem(const std::string &code)
     }
     refresh_beta(http);
     std::string message = j["message"].str();
-    if (message.empty()) message = j["game"]["name"].str("The game") + " is unlocked. It's in your Library.";
+    if (message.empty())
+        message = trf("{name} is unlocked. It's in your Library.", {{"name", j["game"]["name"].str(tr("The game"))}});
     redeem_done(2, message, id);
 }
 
@@ -897,7 +949,7 @@ void run_send_logs(const std::string &id, const std::string &message, const std:
         g.logs_report_url.clear();
     }
     porpoise::http::Session http("logs", "RecompStore/1.1");
-    if (!http.init()) return logs_done(3, "Your PS5 isn't online. Connect it and try again.");
+    if (!http.init()) return logs_done(3, tr("Your PS5 isn't online. Connect it and try again."));
     std::vector<std::uint8_t> body;
     const int status = http.request(kLogsUrl, &form, body, 64u << 10);
     Json j;
@@ -906,9 +958,9 @@ void run_send_logs(const std::string &id, const std::string &message, const std:
     slog("logs: sent %zu files (%llu KB) for %s: HTTP %d, %s\n", n, (unsigned long long)(total >> 10), id.c_str(), status,
          ok ? "ok" : answered ? "refused" : "no answer");
     if (!answered)
-        return logs_done(3, status < 0 ? "recompstore.com didn't answer. Check your connection and try again."
-                                       : "recompstore.com couldn't take them right now. Try again in a moment.");
-    if (!ok) return logs_done(3, j["error"].str("They didn't go. Try again in a moment."));
+        return logs_done(3, status < 0 ? tr("recompstore.com didn't answer. Check your connection and try again.")
+                                       : tr("recompstore.com couldn't take them right now. Try again in a moment."));
+    if (!ok) return logs_done(3, j["error"].str(tr("They didn't go. Try again in a moment.")));
     {
         /* (2.0) The site's report for them, to finish on a phone (with pictures). */
         std::lock_guard<std::mutex> l(g.m);
@@ -916,7 +968,7 @@ void run_send_logs(const std::string &id, const std::string &message, const std:
         g.logs_report_url = j["url"].str();
         if (g.logs_report.size() > 12 || g.logs_report_url.rfind("https://", 0) != 0) g.logs_report.clear(), g.logs_report_url.clear();
     }
-    logs_done(2, j["message"].str("Sent. Thanks for helping."));
+    logs_done(2, j["message"].str(tr("Sent. Thanks for helping.")));
 }
 
 /* ---- Link a phone (2.0) ---------------------------------------------------------------
@@ -1136,7 +1188,7 @@ void link_poll(porpoise::http::Session &http)
         const Json &d = j["devices"][i];
         LinkDevice x;
         x.id = d["id"].str().substr(0, 32);
-        x.label = d["label"].str("A phone").substr(0, 60);
+        x.label = d["label"].str(tr("A phone")).substr(0, 60);
         x.since = d["since"].str().substr(0, 20);
         x.seen = d["seen"].str().substr(0, 32);
         if (!x.id.empty()) devices.push_back(x);
@@ -1194,8 +1246,8 @@ void link_code(porpoise::http::Session &http)
     else
     {
         g.link.code_state = 3;
-        g.link.error = answered ? j["error"].str("The site couldn't make a code. Try again in a moment.")
-                                : "recompstore.com didn't answer. Check your connection and try again.";
+        g.link.error = answered ? j["error"].str(tr("The site couldn't make a code. Try again in a moment."))
+                                : std::string(tr("recompstore.com didn't answer. Check your connection and try again."));
     }
     ++g.revision;
     slog("link: code HTTP %d, %s", st, g.link.code_state == 2 ? "got one" : g.link.error.c_str());
@@ -1444,13 +1496,13 @@ void fetch_source(porpoise::http::Session &http, const std::string &value)
     bool keep_apps = true, drop = false;
     if (!answered)
     {
-        s.error = st < 0 ? "recompstore.com didn't answer. It's tried again with the next refresh."
-                         : "recompstore.com couldn't read it right now. It's tried again with the next refresh.";
+        s.error = st < 0 ? tr("recompstore.com didn't answer. It's tried again with the next refresh.")
+                         : tr("recompstore.com couldn't read it right now. It's tried again with the next refresh.");
         if (s.state != 2) s.state = 3;
     }
     else if (!j["ok"].boolean(false))
     {
-        s.error = j["error"].str("It couldn't be read.").substr(0, 200);
+        s.error = j["error"].str(tr("It couldn't be read.")).substr(0, 200);
         s.state = j["blocked"].boolean(false) ? 4 : 3;
         drop = s.state == 4;
         keep_apps = !drop;
@@ -1472,7 +1524,7 @@ void fetch_source(porpoise::http::Session &http, const std::string &value)
     }
     else
     {
-        s.error = "recompstore.com's answer couldn't be read.";
+        s.error = tr("recompstore.com's answer couldn't be read.");
         if (s.state != 2) s.state = 3;
     }
     if (drop) std::remove(source_file(s.value).c_str());
@@ -1517,16 +1569,16 @@ void run_report_source(const std::string &value, const std::string &why)
         ++g.revision;
     };
     porpoise::http::Session http("source", "RecompStore/2.0");
-    if (!http.init()) return done(3, "Your PS5 isn't online. Connect it and try again.");
+    if (!http.init()) return done(3, tr("Your PS5 isn't online. Connect it and try again."));
     const std::string form = beta_form("report", "&value=" + form_value(value) + "&why=" + form_value(why));
     std::vector<std::uint8_t> body;
     const int st = http.request(kSourceUrl, &form, body, 64u << 10);
     Json j;
     const bool answered = Json::parse(std::string(body.begin(), body.end()), j) && j.is_object();
     slog("source report %s: HTTP %d", value.c_str(), st);
-    if (!answered) return done(3, "recompstore.com didn't answer. Try again in a moment.");
-    if (!j["ok"].boolean(false)) return done(3, j["error"].str("It didn't go. Try again in a moment."));
-    done(2, j["message"].str("Thanks. We'll look at it."));
+    if (!answered) return done(3, tr("recompstore.com didn't answer. Try again in a moment."));
+    if (!j["ok"].boolean(false)) return done(3, j["error"].str(tr("It didn't go. Try again in a moment.")));
+    done(2, j["message"].str(tr("Thanks. We'll look at it.")));
 }
 
 /* ---- The charts (2.0) ------------------------------------------------------------------ */
@@ -1638,7 +1690,7 @@ bool job_waiting()
     std::lock_guard<std::mutex> l(g.m);
     return !g.pending_install.empty() || !g.pending_setup_app.empty() || !g.pending_delete.empty() || g.pending_store_dl ||
            g.pending_bench || !g.pending_redeem.empty() || g.pending_logs || !g.sources_due.empty() || g.pending_src_report ||
-           !g.pending_manage.empty() /* (2.2) */ || !g.pending_task.empty() /* (2.3.0) */;
+           !g.pending_manage.empty() /* (2.2) */ || !g.pending_task.empty() /* (2.3.0) */ || !g.pending_files.empty() /* (2.6) */;
 }
 
 /* (2.0) Pictures on recompstore.com/media, up to 24 in one request (api/art.php). On a PS5
@@ -1716,6 +1768,8 @@ void fetch_art(porpoise::http::Session &http, int budget)
     {
         for (const App &a : c.apps) add(a.*field);
         for (const App &a : c.soon) add(a.*field);
+        if (field == &App::icon_url)
+            for (const Developer &d : c.developers) add(d.avatar_url); /* (2.7.2) after the icons */
     }
     const auto shown = [] {
         std::lock_guard<std::mutex> l(g.m);
@@ -1817,11 +1871,11 @@ bool resolve(porpoise::http::Session &http, const App &a, Target &t, std::string
         t.sha256 = a.sha256;
         t.version = a.version;
         t.size = a.bytes; /* (1.1.2) a beta's, from the site; 0 when it isn't said */
-        if (t.url.empty()) { err = "This game has no download link yet."; return false; }
+        if (t.url.empty()) { err = tr("This game has no download link yet."); return false; }
         /* (2.1) A beta needs its signature from the owner's PC; a fixed link, its checksum in
          * the signed catalog. */
-        if (a.beta && a.sig.empty()) { err = "This beta isn't signed yet, so it can't be installed. Try again later."; return false; }
-        if (!a.beta && t.sha256.empty()) { err = "This download has no checksum in the store's list, so it can't be checked."; return false; }
+        if (a.beta && a.sig.empty()) { err = tr("This beta isn't signed yet, so it can't be installed. Try again later."); return false; }
+        if (!a.beta && t.sha256.empty()) { err = tr("This download has no checksum in the store's list, so it can't be checked."); return false; }
         return true;
     }
     /* The newest release that has the game's zip. Pre-releases count: many ports ship as
@@ -1831,8 +1885,8 @@ bool resolve(porpoise::http::Session &http, const App &a, Target &t, std::string
     Json list;
     if (status != 200 || !Json::parse(std::string(body.begin(), body.end()), list) || !list.is_array())
     {
-        err = status == 404 ? "The store can't find this game's GitHub page. It may be private."
-                            : "GitHub didn't answer. Try again in a moment.";
+        err = status == 404 ? tr("The store can't find this game's GitHub page. It may be private.")
+                            : tr("GitHub didn't answer. Try again in a moment.");
         return false;
     }
     const Json *pick = nullptr;
@@ -1857,19 +1911,19 @@ bool resolve(porpoise::http::Session &http, const App &a, Target &t, std::string
     }
     if (!pick && !want.empty() && !t.newest.empty())
     {
-        err = "Version " + want + " isn't on GitHub any more, so nothing was installed. Pick another one.";
+        err = trf("Version {version} isn't on GitHub any more, so nothing was installed. Pick another one.", {{"version", want}});
         return false;
     }
     if (!pick)
     {
-        err = list.size() == 0 ? "This game has no release on GitHub yet."
-                               : "None of this game's GitHub releases has " + a.asset + ".";
+        err = list.size() == 0 ? std::string(tr("This game has no release on GitHub yet."))
+                               : trf("None of this game's GitHub releases has {asset}.", {{"asset", a.asset}});
         return false;
     }
     if (!from_own_repo(t.url, a.repo))
     {
         slog("resolve %s: refused %s (not github.com/%s's releases)", a.id.c_str(), t.url.c_str(), a.repo.c_str());
-        err = "This download isn't on " + a.repo + "'s own GitHub releases, so it wasn't installed.";
+        err = trf("This download isn't on {repo}'s own GitHub releases, so it wasn't installed.", {{"repo", a.repo}});
         return false;
     }
     remember_releases(a.repo, std::string(body.begin(), body.end()));
@@ -1877,7 +1931,7 @@ bool resolve(porpoise::http::Session &http, const App &a, Target &t, std::string
     if (!a.sha256.empty() && version_key(rel["tag_name"].str()) == version_key(a.version))
         t.sha256 = a.sha256; /* the catalog's own hash for the release it names */
     t.version = rel["tag_name"].str();
-    if (t.url.empty()) { err = "The newest release on GitHub has no " + a.asset + "."; return false; }
+    if (t.url.empty()) { err = trf("The newest release on GitHub has no {asset}.", {{"asset", a.asset}}); return false; }
     return true;
 }
 
@@ -1946,6 +2000,7 @@ int download_in_parts(porpoise::http::Session &http, const std::string &url, std
 enum class Copier : int { Done, Failed, Unavailable };
 Copier run_copier(const std::string &kind, const std::string &image, const std::string &target, bool *changed = nullptr,
                   const std::string &extra = "");
+void run_files(const std::string &kind, const std::string &src, const std::string &dir); /* (2.6) Files */
 
 /* (2.0) The title ID guard (below, with the games already on the console). */
 struct Clash
@@ -1961,6 +2016,7 @@ std::string tid_folder(const std::string &tid);
 /* (2.2.2) The same, with root in place of the usual homebrew folder for an app not on the console yet. */
 std::string tid_folder_in(const std::string &tid, const std::string &root);
 std::vector<std::string> homebrew_roots();
+std::string homebrew_view(const std::string &dir);
 int forget_tile(const std::string &tid); /* (2.2) with the App manager */
 std::string place_name(const std::string &root);
 std::string size_words(std::uint64_t b);
@@ -2031,7 +2087,7 @@ bool learn_title(const std::string &archive, const std::string &want, std::strin
     std::vector<zip::Entry> entries;
     if (!zip::list_any(archive, entries))
     {
-        why = "The download couldn't be read. Try installing it again.";
+        why = tr("The download couldn't be read. Try installing it again.");
         return false;
     }
     std::set<std::string> names;
@@ -2051,7 +2107,7 @@ bool learn_title(const std::string &archive, const std::string &want, std::strin
     });
     if (apps.empty())
     {
-        why = "This release isn't a PS5 app: it has no eboot.bin with an sce_sys/param.json beside it.";
+        why = tr("This release isn't a PS5 app: it has no eboot.bin with an sce_sys/param.json beside it.");
         return false;
     }
     /* A release with several apps in it: the one whose title ID the source named, else the
@@ -2078,25 +2134,25 @@ bool learn_title(const std::string &archive, const std::string &want, std::strin
     {
         /* The app the source named isn't in this release (it was dropped from it): never
          * another app in its place. */
-        why = want.empty() ? "The store couldn't read this release's sce_sys/param.json."
-                           : "This release doesn't have the app with title ID " + want + " any more, so nothing was installed.";
+        why = want.empty() ? std::string(tr("The store couldn't read this release's sce_sys/param.json."))
+                           : trf("This release doesn't have the app with title ID {id} any more, so nothing was installed.", {{"id", want}});
         return false;
     }
     for (const unsigned char ch : hint)
         if (ch < 0x20 || ch == 0x7F || ch == '\\')
         {
-            why = "This release's folder name has characters the store can't use, so it wasn't installed.";
+            why = tr("This release's folder name has characters the store can't use, so it wasn't installed.");
             return false;
         }
     tid = pj["titleId"].str();
     if (!title_id_ok(tid))
     {
-        why = "This release's param.json has no title ID a PS5 app can have (like PPSA12345).";
+        why = tr("This release's param.json has no title ID a PS5 app can have (like PPSA12345).");
         return false;
     }
     if (tid == "PPSA92000")
     {
-        why = "This release says it's Recomp Store itself (PPSA92000), so it wasn't installed.";
+        why = tr("This release says it's RecompStore itself (PPSA92000), so it wasn't installed.");
         return false;
     }
     return true;
@@ -2125,14 +2181,15 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         g.job.phase = Phase::Working;
         g.job.kind = "install";
         g.job.app_id = id;
-        g.job.step = "Finding the newest release";
+        g.job.step = N_("Finding the newest release");
         g.job.version = version; /* (2.1) */
         g.job.root = want_root;  /* (2.2.2) */
         g.cancel_wanted = false;
     }
-    if (!found) return fail_job("That game isn't in the catalog.");
+    if (!found) return fail_job(tr("That game isn't in the catalog."));
     if (store_too_old(a))
-        return fail_job(a.name + " needs Recomp Store " + a.min_store + " or newer. Update the store from the Library first (Updates).");
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+                            {{"name", a.name}, {"version", a.min_store}}));
     /* (2.1) Where it downloads from changed: an app the store installed from one GitHub repo
      * whose catalog entry names another now. Nothing is downloaded until the player says the new
      * place is fine (resolve_clash 3, this once). Not asked for a beta, a fixed link or an app
@@ -2153,7 +2210,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
                 g.job.source_moved = true;
                 g.job.source_old = src.substr(7);
                 g.job.source_new = a.repo;
-                g.job.error = "Where " + a.name + " downloads from changed, so it wasn't updated.";
+                g.job.error = trf("Where {name} downloads from changed, so it wasn't updated.", {{"name", a.name}});
                 return;
             }
         }
@@ -2170,9 +2227,9 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     } undo{a.id};
     if (answer == 1 && moved_id(a.id).empty())
     {
-        if (!a.can_move) return fail_job(a.name + " has to keep its own title ID, so it can't be installed under a new one.");
+        if (!a.can_move) return fail_job(trf("{name} has to keep its own title ID, so it can't be installed under a new one.", {{"name", a.name}}));
         const std::string fresh = free_move_id();
-        if (fresh.empty()) return fail_job("The store couldn't find a free title ID to give " + a.name + ".");
+        if (fresh.empty()) return fail_job(trf("The store couldn't find a free title ID to give {name}.", {{"name", a.name}}));
         remember_move(a.id, fresh);
         undo.armed = true;
         std::lock_guard<std::mutex> l(g.m);
@@ -2182,12 +2239,32 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     /* (2.1) An earlier beta build the player picked: its own download, checksum, size and
      * signature, checked below as the current build's are. */
     bool older = false;
-    if (!version.empty() && a.beta)
+    /* (2.7.2) The beta build of an app that's out for everyone (a tester's, from Versions): the
+     * site's download, checked and signed as any beta's; the app is kept at it (Update All leaves it)
+     * until a newer version comes out for everyone. */
+    bool opt_beta = false;
+    if (version == kBetaPick && !a.beta)
+    {
+        if (a.beta_opt.version.empty() || a.beta_opt.url.empty())
+            return fail_job(trf("The beta of {name} isn't there any more.", {{"name", a.name}}));
+        a.url = a.beta_opt.url;
+        a.sha256 = a.beta_opt.sha256;
+        a.bytes = a.beta_opt.bytes;
+        a.sig = a.beta_opt.sig;
+        a.version = a.beta_opt.version;
+        a.size = a.beta_opt.size;
+        a.source = "url";
+        a.asset.clear();
+        a.beta = true;
+        older = opt_beta = true;
+        slog("install %s: the beta build %s, picked by a tester", a.id.c_str(), a.version.c_str());
+    }
+    if (!version.empty() && a.beta && !opt_beta)
     {
         const BetaBuild *b = nullptr;
         for (const BetaBuild &x : a.beta_builds)
             if (x.file.empty() ? x.version == version : x.file == version) { b = &x; break; }
-        if (!b) return fail_job("That build of " + a.name + " isn't there any more. Pick another one.");
+        if (!b) return fail_job(trf("That build of {name} isn't there any more. Pick another one.", {{"name", a.name}}));
         const BetaBuild pick = *b;
         a.url = pick.url;
         a.sha256 = pick.sha256;
@@ -2197,7 +2274,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         older = true;
         slog("install %s: the earlier beta build %s (%s)", a.id.c_str(), pick.version.c_str(), pick.file.c_str());
     }
-    if (!http.init()) return fail_job("Your PS5 isn't online.");
+    if (!http.init()) return fail_job(tr("Your PS5 isn't online."));
 
     Target t;
     std::string err;
@@ -2234,8 +2311,8 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     /* (2.2.2) A new app goes to the homebrew folder the player picked for it, if they did. */
     const std::string dest = tid_folder_in(installed_id(a.id), want_root), drive = drive_of(dest);
     if (drive != "/data" && !drive_ready(drive))
-        return fail_job(a.name + " installs to " + dest.substr(0, dest.find_last_of('/')) +
-                        ", and that drive isn't connected. Connect it, or pick another place in Settings > Customize.");
+        return fail_job(trf("{name} installs to {folder}, and that drive isn't connected. Connect it, or pick another place in Settings > Customize.",
+                            {{"name", a.name}, {"folder", dest.substr(0, dest.find_last_of('/'))}}));
     /* Room for the zip and its unpacked files on disk, with some to spare: on the console for
      * the download, and where it unpacks. */
     /* (2.2.2) Said with the numbers, and before anything is downloaded. */
@@ -2245,15 +2322,16 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     {
         slog("install %s: refused before downloading: %llu bytes free on /data, %llu needed", a.id.c_str(), (unsigned long long)room,
              (unsigned long long)data_need);
-        return fail_job("Not enough space on Console storage for " + a.name + ": it needs about " + size_words(data_need) + " and " +
-                        size_words(room) + " is free. Clear the download cache in Settings > Storage, or make some room.");
+        return fail_job(trf("Not enough space on Console storage for {name}: it needs about {size} and {free} is free. Clear the download cache in Settings > Storage, or make some room.",
+                            {{"name", a.name}, {"size", size_words(data_need)}, {"free", size_words(room)}}));
     }
     if (!reused && drive != "/data" && t.size && free_bytes(drive, room) && room < t.size * 2 + (64ull << 20))
     {
         slog("install %s: refused before downloading: %llu bytes free on %s, %llu needed", a.id.c_str(), (unsigned long long)room,
              drive.c_str(), (unsigned long long)(t.size * 2 + (64ull << 20)));
-        return fail_job("Not enough space on " + place_name(dest.substr(0, dest.find_last_of('/'))) + " for " + a.name + ": it needs about " +
-                        size_words(t.size * 2 + (64ull << 20)) + " and " + size_words(room) + " is free. Pick another place, or make some room.");
+        return fail_job(trf("Not enough space on {drive} for {name}: it needs about {size} and {free} is free. Pick another place, or make some room.",
+                            {{"drive", place_name(dest.substr(0, dest.find_last_of('/')))}, {"name", a.name},
+                             {"size", size_words(t.size * 2 + (64ull << 20))}, {"free", size_words(room)}}));
     }
 
     /* Download to the store's own folder, checking the checksum as it arrives. */
@@ -2274,8 +2352,8 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     else
     {
         std::FILE *out = std::fopen(zip_path.c_str(), "wb");
-        if (!out) return fail_job("The store couldn't save the download on your PS5.");
-        set_job("Downloading", 0, t.size);
+        if (!out) return fail_job(tr("The store couldn't save the download on your PS5."));
+        set_job(N_("Downloading"), 0, t.size);
         timespec dl0;
         clock_gettime(CLOCK_MONOTONIC, &dl0);
         /* (2.2.3) While one long request streams, another thread waiting for the session (Send logs,
@@ -2293,7 +2371,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             if (now - told >= 0.1 || got == t.size)
             {
                 told = now;
-                set_job("Downloading", got, t.size);
+                set_job(N_("Downloading"), got, t.size);
             }
             if ((since_yield += n) >= (1u << 20))
             {
@@ -2325,7 +2403,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             hand_over = false;
             status = hand_session_over(http) ? download_in_parts(http, t.url, t.size, take, got, write_ok) : -1;
         }
-        set_job("Downloading", got, t.size);
+        set_job(N_("Downloading"), got, t.size);
         std::fclose(out);
         timespec dl1;
         clock_gettime(CLOCK_MONOTONIC, &dl1);
@@ -2351,20 +2429,20 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         g.cancel_wanted = false;
         g.job.phase = Phase::Failed;
         g.job.cancelled = true;
-        g.job.error = "Cancelled. Nothing was installed.";
+        g.job.error = tr("Cancelled. Nothing was installed.");
         return;
     }
-    if (!write_ok) return fail_job("Your PS5 ran out of room while downloading.");
+    if (!write_ok) return fail_job(tr("Your PS5 ran out of room while downloading."));
     if (status != 200 || got == 0 || (t.size && got != t.size))
-        return fail_job("The download didn't finish. Check your connection and try again.");
+        return fail_job(tr("The download didn't finish. Check your connection and try again."));
 
-    set_job("Checking the download", got, got);
+    set_job(N_("Checking the download"), got, got);
     const std::string got_hex = reused ? std::string() : sha.hex(); /* (finishes the hash: once) */
     if (!reused && !t.sha256.empty())
     {
         std::string want = t.sha256;
         for (char &c : want) c = char(std::tolower(static_cast<unsigned char>(c)));
-        if (got_hex != want) return fail_job("The download doesn't match its checksum, so it wasn't installed.");
+        if (got_hex != want) return fail_job(tr("The download doesn't match its checksum, so it wasn't installed."));
     }
     if (!reused && a.beta)
     {
@@ -2373,7 +2451,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         if (!why.empty())
         {
             slog("download %s: beta refused, %s", a.id.c_str(), why.c_str());
-            return fail_job("This beta zip couldn't be checked (" + why + "), so it wasn't installed.");
+            return fail_job(trf("This beta zip couldn't be checked ({why}), so it wasn't installed.", {{"why", tr(why)}}));
         }
     }
     /* A release that only has a bigger zip (a source archive): the game's own zip is taken
@@ -2391,7 +2469,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     else if (!a.inside.empty())
     {
-        set_job("Taking out the game's files", 0, 0);
+        set_job(N_("Taking out the game's files"), 0, 0);
         const std::string pattern = a.inside;
         std::string name, why;
         inner.path = g.data + "/downloads/" + a.id + ".inner.zip";
@@ -2422,7 +2500,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     const bool renamed = !a.custom && !a.title_id.empty() && a.title_id != a.id;
     if (a.custom || renamed)
     {
-        set_job("Reading the release", 0, 0);
+        set_job(N_("Reading the release"), 0, 0);
         std::string why;
         const std::string want = !a.title_id.empty() ? a.title_id : a.id.rfind("gh-", 0) != 0 ? a.id : std::string();
         if (!learn_title(install_zip, want, own, hint, learned_param, why))
@@ -2470,8 +2548,9 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             g.job.clash_with = c.with;
             g.job.clash_new = fresh;
             g.job.clash_tid = renamed ? a.id : own;
-            g.job.error = (c.with.empty() ? std::string("Another app") : c.with) + " already uses " + a.name + "'s title ID (" +
-                          (renamed ? a.id : own) + ") on your PS5, so nothing was installed.";
+            g.job.error = trf("{other} already uses {name}'s title ID ({id}) on your PS5, so nothing was installed.",
+                              {{"other", c.with.empty() ? std::string(tr("Another app")) : c.with}, {"name", a.name},
+                               {"id", renamed ? a.id : own}});
             return;
         }
     }
@@ -2520,13 +2599,34 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             if (!listed)
             {
                 std::remove(record.c_str());
-                return fail_job("The store couldn't read the download back to check the install. Install it again.");
+                return fail_job(tr("The store couldn't read the download back to check the install. Install it again."));
             }
             const std::string strip = zip::app_prefix(entries, hint);
+            /* (2.6.1) Some consoles' /data/homebrew isn't the one the store's sandbox sees (the
+             * copier, a payload, sees the real one): the folder the copier just filled looks empty
+             * or missing from here. The copier read every file back against the download itself
+             * (zip::unpack), so its check stands, and the store says why it couldn't look. */
+            bool sees = false;
+            if (DIR *d = opendir(root.c_str()))
+            {
+                while (dirent *x = readdir(d))
+                    if (x->d_name[0] != '.') { sees = true; break; }
+                closedir(d);
+            }
+            if (!sees)
+            {
+                const int err = errno;
+                for (const zip::Entry &e : entries)
+                    if (e.name.compare(0, strip.size(), strip) == 0 && !e.name.substr(strip.size()).empty() && e.name.back() != '/') ++nfiles;
+                slog("install: %s looks %s from the store (errno %d), though the copier wrote and checked %zu files there; %s",
+                     root.c_str(), fs::gone(root) ? "missing" : "empty", err, nfiles, homebrew_view(root).c_str());
+                slog("install: the copier's own check stands (it read every file back against the download)");
+                entries.clear();
+            }
             std::uint64_t i = 0;
             for (const zip::Entry &e : entries)
             {
-                set_job("Checking the installed files", ++i, entries.size());
+                set_job(N_("Checking the installed files"), ++i, entries.size());
                 if (e.name.compare(0, strip.size(), strip) != 0) continue; /* (1.1.3) not the game's folder */
                 const std::string name = e.name.substr(strip.size());
                 if (name.empty() || name.back() == '/') continue;
@@ -2534,13 +2634,13 @@ void run_install(const std::string &id, int answer, const std::string &version, 
                 std::string why;
                 if (!zip::safe_name(name) || !zip::entry_matches(root + "/" + name, e, &why))
                 {
-                    slog("install check %s: %s", name.c_str(), why.c_str());
+                    slog("install check %s: %s (%s)", name.c_str(), why.c_str(), homebrew_view(root).c_str());
                     std::remove(record.c_str());
-                    return fail_job(name + " doesn't match the download after installing. Install it again.");
+                    return fail_job(trf("{file} doesn't match the download after installing. Install it again.", {{"file", name}}));
                 }
                 ++nfiles;
             }
-            slog("install: the store checked all %zu files against the download", nfiles);
+            if (!entries.empty()) slog("install: the store checked all %zu files against the download", nfiles);
         }
     }
 
@@ -2554,7 +2654,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         {
             slog("install %s: giving it title ID %s failed: %s", a.id.c_str(), tid.c_str(), why.c_str());
             std::remove(record.c_str());
-            return fail_job("The store couldn't give " + a.name + " its new title ID (" + tid + "). Install it again.");
+            return fail_job(trf("The store couldn't give {name} its new title ID ({id}). Install it again.", {{"name", a.name}, {"id", tid}}));
         }
     }
     const std::string ver = t.version.empty() ? a.version : t.version;
@@ -2593,14 +2693,15 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
     g.job.home = home;
-    g.job.step = "Installed";
+    g.job.step = N_("Installed");
     g.job.installed_version = ver;
     g.job.done = g.job.total;
     /* (2.1.1) An app left open in the background keeps running the old version: Open only
      * brings it back. */
     if (was_there)
-        g.job.note = "Updated to " + ver + ". If " + a.name + " is still open in the background, close it first "
-                     "(Options > Close Application on its tile), or Open brings back the old version.";
+        g.job.note = trf("Updated to {version}. If {name} is still open in the background, close it first "
+                         "(Options > Close Application on its tile), or Open brings back the old version.",
+                         {{"version", ver}, {"name", a.name}});
 }
 
 /* ---- How files are written: the speed test (Settings > Diagnostics) tries each of
@@ -2612,13 +2713,14 @@ struct WriteMode
     std::uint64_t sync_every;
     bool presize, reserve, direct;
 };
+/* The names are kept in the saved setting too: they stay English there, translated when shown. */
 const WriteMode kModes[] = {
-    {"16 MB writes", 16u << 20, 0, false, false, false},
-    {"16 MB writes, saved every 64 MB", 16u << 20, 64ull << 20, false, false, false},
-    {"1 MB writes", 1u << 20, 0, false, false, false},
-    {"Size set first", 16u << 20, 0, true, false, false},
-    {"Direct writes", 16u << 20, 0, false, false, true},
-    {"Direct writes, size set first", 16u << 20, 0, true, false, true},
+    {N_("16 MB writes"), 16u << 20, 0, false, false, false},
+    {N_("16 MB writes, saved every 64 MB"), 16u << 20, 64ull << 20, false, false, false},
+    {N_("1 MB writes"), 1u << 20, 0, false, false, false},
+    {N_("Size set first"), 16u << 20, 0, true, false, false},
+    {N_("Direct writes"), 16u << 20, 0, false, false, true},
+    {N_("Direct writes, size set first"), 16u << 20, 0, true, false, true},
 };
 constexpr int kModeCount = int(sizeof kModes / sizeof kModes[0]);
 int g_write_mode = 0;
@@ -2715,10 +2817,8 @@ struct OutFile
 /* ---- Game files from the player's disc image ------------------------------------- */
 std::string fmt_mb(std::uint64_t b)
 {
-    char t[32];
-    if (b >= (1ull << 30)) std::snprintf(t, sizeof t, "%.1f GB", double(b) / double(1ull << 30));
-    else std::snprintf(t, sizeof t, "%llu MB", (unsigned long long)((b + (1u << 19)) >> 20));
-    return t;
+    if (b >= (1ull << 30)) return trf("{size} GB", {{"size", decimal(double(b) / double(1ull << 30), 1)}});
+    return trf("{size} MB", {{"size", std::to_string((unsigned long long)((b + (1u << 19)) >> 20))}});
 }
 
 /* ---- The copier payload: the setup's copy done outside the app ------------------- *
@@ -2794,13 +2894,14 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
 {
     const bool unzip = kind == "unzip", del = kind == "delete", tree = kind == "tree" /* (2.2) Move */;
     const bool bk = kind == "backup", rs = kind == "restore"; /* (2.3.0) save backups */
-    const char *what = unzip ? "install" : del ? "delete" : tree ? "move" : bk ? "backup" : rs ? "restore" : "setup";
+    const bool folder = kind == "folder";                      /* (2.6) a folder of the player's own */
+    const char *what = unzip ? "install" : del ? "delete" : tree ? "move" : bk ? "backup" : rs ? "restore" : folder ? "folder setup" : "setup";
     const char *fallback = unzip ? "installing in the store" : del ? "deleting in the store" : bk ? "backing up in the store"
                            : rs ? "restoring in the store" : "copying in the store";
     if (changed) *changed = false;
     const std::string elf_path = std::string(PORPOISE_APP) + "/assets/payloads/recompstore-copier.elf";
     std::string elf;
-    if (!read_file(elf_path, elf) || elf.size() < 64 || elf.compare(0, 4, "\x7F" "ELF") != 0)
+    if (!read_payload("recompstore-copier.elf", elf))
     {
         slog("%s: the app has no copier payload (%s); %s", what, elf_path.c_str(), fallback);
         return Copier::Unavailable;
@@ -2822,7 +2923,7 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
                               (last.find("\nphase=done\n") != std::string::npos || last.find("\nphase=failed\n") != std::string::npos);
         if (!finished && exists(jd + "/running") && stat((jd + "/status.txt").c_str(), &st) == 0 && std::time(nullptr) - st.st_mtime < 10)
         {
-            fail_job("A game setup or install is still running from before. Wait for it to finish, then try again.");
+            fail_job(tr("A game setup or install is still running from before. Wait for it to finish, then try again."));
             return Copier::Failed;
         }
     }
@@ -2844,7 +2945,7 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
         return Copier::Unavailable;
     }
     slog("%s: sent the copier (%zu KB) to the payload loader on port 9021", what, elf.size() / 1024);
-    set_job(unzip ? "Installing" : del ? "Deleting" : "Starting the copy", 0, 0);
+    set_job(unzip ? N_("Installing") : del ? N_("Deleting") : N_("Starting the copy"), 0, 0);
 
     const double sent = mono_s();
     double last_change = sent;
@@ -2867,21 +2968,21 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
             const std::uint64_t done = std::strtoull(field_of(st, "done").c_str(), nullptr, 10);
             const std::uint64_t total = std::strtoull(field_of(st, "total").c_str(), nullptr, 10);
             if (phase == "copying")
-                set_job(tree ? "Copying" : "Copying the game's files", done, total);
+                set_job(tree ? N_("Copying") : folder ? N_("Copying your folder") : N_("Copying the game's files"), done, total);
             else if (phase == "installing")
-                set_job("Installing", done, total);
+                set_job(N_("Installing"), done, total);
             else if (phase == "deleting")
-                set_job("Deleting", 0, 0);
+                set_job(N_("Deleting"), 0, 0);
             else if (phase == "backingup")
-                set_job("Backing up your saves", done, total);
+                set_job(N_("Backing up your saves"), done, total);
             else if (phase == "restoring")
-                set_job("Restoring your saves", done, total);
+                set_job(N_("Restoring your saves"), done, total);
             else if (phase == "checking")
-                set_job(unzip ? "Checking the installed files" : "Checking the copied files", unzip ? done : total, total);
+                set_job(unzip ? N_("Checking the installed files") : N_("Checking the copied files"), unzip ? done : total, total);
             else if (phase == "done")
             {
                 const double secs = std::strtod(field_of(st, "seconds").c_str(), nullptr);
-                if (unzip || del || tree || bk || rs)
+                if (unzip || del || tree || bk || rs || folder)
                     slog("%s: the copier finished: %s files in %.1f s", what, field_of(st, "files").c_str(), secs);
                 else
                 {
@@ -2897,11 +2998,11 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
             {
                 if (changed) *changed = field_of(st, "changed") == "1";
                 const std::string why = field_of(st, "error");
-                fail_job(why.empty() ? std::string("The copier stopped with an error.") : why);
+                fail_job(why.empty() ? std::string(tr("The copier stopped with an error.")) : why);
                 return Copier::Failed;
             }
             else if (!unzip && !del && !tree && !bk && !rs)
-                set_job("Reading the disc image", 0, 0);
+                set_job(folder ? N_("Reading your folder") : N_("Reading the disc image"), 0, 0);
         }
         if (!started && mono_s() - sent > 15)
         {
@@ -2914,12 +3015,12 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
         if (started && mono_s() - last_change > 30)
         {
             if (changed) *changed = true; /* can't tell how far it got */
-            fail_job(unzip ? "The copier stopped answering. Install the game again."
-                     : bk ? "The copier stopped answering. Back up again."
-                     : rs ? "The copier stopped answering. Check the game's saves before trying again."
-                     : tree ? "The copier stopped answering. Check both places before trying again."
-                     : del ? "The copier stopped answering. Press Delete again to finish."
-                           : "The copier stopped answering. Set up again to carry on where it stopped.");
+            fail_job(unzip ? tr("The copier stopped answering. Install the game again.")
+                     : bk ? tr("The copier stopped answering. Back up again.")
+                     : rs ? tr("The copier stopped answering. Check the game's saves before trying again.")
+                     : tree ? tr("The copier stopped answering. Check both places before trying again.")
+                     : del ? tr("The copier stopped answering. Press Delete again to finish.")
+                           : tr("The copier stopped answering. Set up again to carry on where it stopped."));
             return Copier::Failed;
         }
     }
@@ -2931,6 +3032,7 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
  * piece of DLC into a folder of its own named after it. By the copier payload at the drive's
  * full speed, or here when there's no loader. */
 bool copy_file_in(const std::string &src, const std::string &target, std::uint64_t size);
+bool move_file_in(const std::string &src, const std::string &dst, std::uint64_t size);
 bool port_name(const std::string &leaf);
 std::string lower_ascii(std::string s);
 
@@ -2943,10 +3045,10 @@ void run_setup_stfs_raw(const App &a, const Slot &slot, const std::string &image
     const std::string own = image.substr(image.find_last_of('/') + 1);
     const std::string want = slot.name.empty() ? own : slot.name;
     if (!plain_leaf(want) || port_name(want))
-        return fail_job("The store's listing for " + a.name + " names this file oddly, so it wasn't set up. The listing needs fixing.");
-    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job("Install " + a.name + " first.");
+        return fail_job(trf("The store's listing for {name} names this file oddly, so it wasn't set up. The listing needs fixing.", {{"name", a.name}}));
+    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job(trf("Install {name} first.", {{"name", a.name}}));
     struct stat src;
-    if (stat(image.c_str(), &src) != 0 || !S_ISREG(src.st_mode)) return fail_job("The Title Update can't be read.");
+    if (stat(image.c_str(), &src) != 0 || !S_ISREG(src.st_mode)) return fail_job(tr("The Title Update can't be read."));
     const std::uint64_t size = std::uint64_t(src.st_size);
     const std::string target = slot_target(a, slot), dst = target + "/" + want;
     make_dirs(target);
@@ -2955,52 +3057,60 @@ void run_setup_stfs_raw(const App &a, const Slot &slot, const std::string &image
         write_file(g.data + "/setup/" + id + "." + slot.key + ".txt", image.data(), image.size());
         std::lock_guard<std::mutex> l(g.m);
         g.job.phase = Phase::Done;
-        g.job.step = "The Title Update is ready";
+        g.job.step = N_("The Title Update is ready");
         g.job.note = note;
         g.job.done = g.job.total;
     };
     struct stat ds;
     if (stat(dst.c_str(), &ds) == 0 && ds.st_dev == src.st_dev && ds.st_ino == src.st_ino)
-        return done("The Title Update is already in place."); /* chosen from where it goes */
+        return done(tr("The Title Update is already in place.")); /* chosen from where it goes */
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
     if (free_bytes(target, fs_free) && fs_free < size + (16ull << 20))
-        return fail_job("There isn't room for the Title Update.");
+        return fail_job(tr("There isn't room for the Title Update."));
     /* Copied under its own name, then renamed: never over a different file of the game's. */
     if (own != want && exists(target + "/" + own))
-        return fail_job("The game's folder already has a file called " + own + ", so the Title Update wasn't copied over it.");
-    set_job("Copying the Title Update", 0, size);
+        return fail_job(trf("The game's folder already has a file called {file}, so the Title Update wasn't copied over it.", {{"file", own}}));
+    set_job(N_("Copying the Title Update"), 0, size);
     if (!copy_file_in(image, target, size)) return;
     if (own != want && std::rename((target + "/" + own).c_str(), dst.c_str()) != 0)
     {
         std::remove((target + "/" + own).c_str());
-        return fail_job("The Title Update couldn't be named " + want + " in the game's folder.");
+        return fail_job(trf("The Title Update couldn't be named {file} in the game's folder.", {{"file", want}}));
     }
     slog("setup %s: %s -> %s (%s, as it is)", id.c_str(), image.c_str(), dst.c_str(), fmt_mb(size).c_str());
-    done(std::string("The Title Update is in place") + (slot.to.empty() || slot.to == "." ? "." : ", in the game's " + slot.to + " folder."));
+    done(slot.to.empty() || slot.to == "." ? std::string(tr("The Title Update is in place."))
+                                           : trf("The Title Update is in place, in the game's {folder} folder.", {{"folder", slot.to}}));
 }
 
 void run_setup_stfs(const App &a, const Slot &slot, const std::string &image)
 {
     const std::string id = a.id;
     const bool arcade = slot.kind == "arcade";
-    if (arcade && !exists(app_folder(id) + "/eboot.bin")) return fail_job("Install " + a.name + " first.");
+    if (arcade && !exists(app_folder(id) + "/eboot.bin")) return fail_job(trf("Install {name} first.", {{"name", a.name}}));
     stfs::Package first;
     std::string err;
     if (!first.open(image, err)) return fail_job(err);
     const bool several = slot.multiple && !arcade;
     char tid[16];
     std::snprintf(tid, sizeof tid, "%08X", first.title_id());
-    slog("setup %s: %s is a package for title %s, type %08X, \"%s\", %zu files", id.c_str(), image.c_str(), tid,
-         first.content_type(), first.display_name().c_str(), first.entries().size());
+    char media[16];
+    std::snprintf(media, sizeof media, "%08X", first.media_id());
+    slog("setup %s: %s is a package for title %s, type %08X, media %s, version %08X, \"%s\", %zu files", id.c_str(), image.c_str(), tid,
+         first.content_type(), media, first.version(), first.display_name().c_str(), first.entries().size());
     if (!slot.title_id.empty() && std::strtoul(slot.title_id.c_str(), nullptr, 16) != first.title_id())
-        return fail_job(std::string("This package is for a different game (title ID ") + tid + ").");
+        return fail_job(trf("This package is for a different game (title ID {id}).", {{"id", tid}}));
     if (arcade && first.content_type() != stfs::kArcade)
-        return fail_job(std::string(first.content_type() == stfs::kTitleUpdate || first.content_type() == stfs::kMarketplace
-                                        ? "That's a Title Update or DLC, not the game."
-                                        : "That isn't an Xbox Live Arcade game.") +
-                        " Choose " + a.name + "'s own file, from its 000D0000 folder on the console.");
+        return fail_job(first.content_type() == stfs::kTitleUpdate || first.content_type() == stfs::kMarketplace
+                            ? trf("That's a Title Update or DLC, not the game. Choose {name}'s own file, from its 000D0000 folder on the console.", {{"name", a.name}})
+                            : trf("That isn't an Xbox Live Arcade game. Choose {name}'s own file, from its 000D0000 folder on the console.", {{"name", a.name}}));
     if (!arcade && !several && first.content_type() != stfs::kTitleUpdate)
-        return fail_job("That isn't a Title Update. It's the file whose name starts with TU_.");
+        return fail_job(tr("That isn't a Title Update. It's the file whose name starts with TU_."));
+    /* (2.7.1) A Title Update for another release of the game (another disc) looks the same, but
+     * a port that patches its own disc can't use it. */
+    if (!arcade && !several && !slot.media.empty() && slot.media != media)
+        return fail_job(trf("That Title Update is for another release of {name} (media ID {got}), so it won't work. "
+                            "Let the store download the right one, or choose the one for media ID {want}.",
+                            {{"name", a.name}, {"got", media}, {"want", slot.media}}));
     if (slot.raw && !arcade && !several)
     {
         first.close();
@@ -3008,14 +3118,14 @@ void run_setup_stfs(const App &a, const Slot &slot, const std::string &image)
         return;
     }
     if (several && first.content_type() != stfs::kMarketplace)
-        return fail_job("That isn't DLC. Choose one of the game's downloadable content files.");
+        return fail_job(tr("That isn't DLC. Choose one of the game's downloadable content files."));
     std::size_t arcade_files = 0;
     if (arcade)
     {
         /* A game: its default.xex at the top (in any case), where the port and slot_ready look. */
         const stfs::Entry *xex = first.find("default.xex");
         if (!xex || xex->name.find('/') != std::string::npos)
-            return fail_job("That package has no default.xex, so it isn't a game " + a.name + " can use.");
+            return fail_job(trf("That package has no default.xex, so it isn't a game {name} can use.", {{"name", a.name}}));
         /* Room for the game's files, less the ones already there whole (an unpack that stopped
          * carries on from them). */
         const std::string base = slot_target(a, slot);
@@ -3029,7 +3139,7 @@ void run_setup_stfs(const App &a, const Slot &slot, const std::string &image)
         arcade_files = first.entries().size();
         std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
         if (free_bytes(base, fs_free) && fs_free < need + (64ull << 20))
-            return fail_job("There isn't room for the game's files: they need " + fmt_mb(need) + " free.");
+            return fail_job(trf("There isn't room for the game's files: they need {size} free.", {{"size", fmt_mb(need)}}));
     }
 
     /* The packages: this one, and for DLC every other one of the same game beside it. */
@@ -3075,7 +3185,7 @@ void run_setup_stfs(const App &a, const Slot &slot, const std::string &image)
         {
             std::string error;
             std::size_t files = 0;
-            const std::string step = work.size() > 1 ? "Setting up " + std::to_string(n) + " of " + std::to_string(work.size()) : "Setting up";
+            const std::string step = work.size() > 1 ? "Setting up " + std::to_string(n) + " of " + std::to_string(work.size()) : N_("Setting up");
             if (!stfs::unpack(
                     w.first, w.second, [&](std::uint64_t d, std::uint64_t t) { set_job(step, d, t); },
                     [](const std::string &l) { slog("%s", l.c_str()); }, nullptr, error, files))
@@ -3087,12 +3197,13 @@ void run_setup_stfs(const App &a, const Slot &slot, const std::string &image)
     write_file(g.data + "/setup/" + id + "." + slot.key + ".txt", image.data(), image.size());
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = arcade    ? "The game's files are ready"
+    g.job.step = arcade    ? N_("The game's files are ready")
                  : several ? std::to_string(work.size()) + (work.size() == 1 ? " pack is ready" : " packs are ready")
-                           : "The Title Update is ready";
-    g.job.note = arcade    ? "Unpacked " + std::to_string(arcade_files) + (arcade_files == 1 ? " file" : " files") + " from your Xbox Live Arcade game."
-                 : several ? (work.size() == 1 ? "Your DLC is set up: 1 package." : "Your DLC is set up: " + std::to_string(work.size()) + " packages.")
-                           : "The Title Update is set up.";
+                           : N_("The Title Update is ready");
+    g.job.note = arcade    ? plural((long long)arcade_files, "Unpacked 1 file from your Xbox Live Arcade game.",
+                                    "Unpacked {n} files from your Xbox Live Arcade game.")
+                 : several ? plural((long long)work.size(), "Your DLC is set up: 1 package.", "Your DLC is set up: {n} packages.")
+                           : std::string(tr("The Title Update is set up."));
     g.job.done = g.job.total;
 }
 
@@ -3106,17 +3217,17 @@ void run_setup_image(const App &a, const Slot &slot, const std::string &image)
     slog("setup %s: %s is disc %s (wants %s)", id.c_str(), image.c_str(), got.empty() ? "?" : got.c_str(),
          slot.disc_id.empty() ? "any" : slot.disc_id.c_str());
     if (got.empty())
-        return fail_job("That isn't a GameCube or Wii disc image. Choose your own " + a.name + " disc (.iso, .gcm or .ciso).");
+        return fail_job(trf("That isn't a GameCube or Wii disc image. Choose your own {name} disc (.iso, .gcm or .ciso).", {{"name", a.name}}));
     std::string want_id = slot.disc_id;
     for (char &c : want_id) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A'); /* gzle01 is GZLE01 */
     if (!want_id.empty() && got != want_id)
-        return fail_job("That's a different disc (" + got + "). " + a.name + " needs " + want_id + ".");
+        return fail_job(trf("That's a different disc ({disc}). {name} needs {want}.", {{"disc", got}, {"name", a.name}, {"want", want_id}}));
     const std::string target = slot_target(a, slot);
-    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job("Install " + a.name + " first.");
+    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job(trf("Install {name} first.", {{"name", a.name}}));
     make_dirs(target);
     const std::string leaf = image.substr(image.find_last_of('/') + 1), dst = target + "/" + leaf;
     struct stat src;
-    if (stat(image.c_str(), &src) != 0) return fail_job("The disc image can't be read.");
+    if (stat(image.c_str(), &src) != 0) return fail_job(tr("The disc image can't be read."));
     const std::uint64_t size = std::uint64_t(src.st_size);
 
     /* The right disc already in the folder (the one chosen, or another copy of it): nothing
@@ -3136,21 +3247,21 @@ void run_setup_image(const App &a, const Slot &slot, const std::string &image)
         write_file(g.data + "/setup/" + id + "." + slot.key + ".txt", image.data(), image.size());
         std::string n = note;
         if (!other.empty())
-            n += " There's also " + other + " in the game's folder, which isn't this disc: if the game won't start, delete it over FTP.";
+            n += " " + trf("There's also {file} in the game's folder, which isn't this disc: if the game won't start, delete it over FTP.", {{"file", other}});
         std::lock_guard<std::mutex> l(g.m);
         g.job.phase = Phase::Done;
-        g.job.step = "The disc image is ready";
+        g.job.step = N_("The disc image is ready");
         g.job.note = n;
         g.job.done = g.job.total;
     };
     if (!already.empty())
     {
         slog("setup %s: %s is already in the game's folder", id.c_str(), already.c_str());
-        return finish("Your disc image is already in the game's folder.");
+        return finish(tr("Your disc image is already in the game's folder."));
     }
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
     if (free_bytes(target, fs_free) && fs_free < size + (64ull << 20))
-        return fail_job("There isn't room for the disc image: it needs " + fmt_mb(size) + " free.");
+        return fail_job(trf("There isn't room for the disc image: it needs {size} free.", {{"size", fmt_mb(size)}}));
 
     const Copier c = run_copier("copy", image, target);
     if (c == Copier::Failed) return; /* run_copier said why */
@@ -3163,7 +3274,7 @@ void run_setup_image(const App &a, const Slot &slot, const std::string &image)
         if (!in || !out)
         {
             if (in) std::fclose(in);
-            return fail_job(in ? "The game's folder can't be written to." : "The disc image can't be read.");
+            return fail_job(in ? tr("The game's folder can't be written to.") : tr("The disc image can't be read."));
         }
         std::vector<char> buf(8u << 20);
         std::uint64_t done = 0;
@@ -3174,22 +3285,22 @@ void run_setup_image(const App &a, const Slot &slot, const std::string &image)
             if (n == 0) break; /* the end, or a read that failed: the size check below says which */
             if (std::fwrite(buf.data(), 1, n, out) != n) { ok = false; break; }
             done += n;
-            set_job("Copying the game's files", done, size);
+            set_job(N_("Copying the game's files"), done, size);
         }
         std::fclose(in);
         ok = std::fclose(out) == 0 && ok && done == size;
         if (!ok || std::rename(part.c_str(), dst.c_str()) != 0)
         {
             std::remove(part.c_str());
-            return fail_job("Copying the disc image failed. Is the storage full?");
+            return fail_job(tr("Copying the disc image failed. Is the storage full?"));
         }
         chmod(dst.c_str(), 0777);
     }
     struct stat st;
     if (stat(dst.c_str(), &st) != 0 || std::uint64_t(st.st_size) != size)
-        return fail_job("The disc image didn't copy whole. Set it up again.");
+        return fail_job(tr("The disc image didn't copy whole. Set it up again."));
     slog("setup %s: %s -> %s (%s)", id.c_str(), image.c_str(), dst.c_str(), fmt_mb(size).c_str());
-    finish("Your disc image is in place.");
+    finish(tr("Your disc image is in place."));
 }
 
 /* ---- Kind "file" (1.0.6): one of the player's own files into the game's folder -------- *
@@ -3268,6 +3379,30 @@ bool port_name(const std::string &leaf)
 
 /* src into the folder target under its own name: by the copier, else here. size is
  * src's. false: it failed, and fail_job said why. */
+/* (2.7.4) The player's file moved to dst when it's on the same drive as the game's folder: a
+ * rename, so nothing is copied and no second copy is left. false: another drive (or the move
+ * didn't work), and nothing was changed: it's copied as before. */
+bool move_file_in(const std::string &src, const std::string &dst, std::uint64_t size)
+{
+    struct stat s, t;
+    const std::string dir = dst.substr(0, dst.find_last_of('/'));
+    if (stat(src.c_str(), &s) != 0 || stat(dir.c_str(), &t) != 0 || s.st_dev != t.st_dev) return false;
+    if (exists(dst)) return false; /* never over a file of the game's */
+    if (std::rename(src.c_str(), dst.c_str()) != 0)
+    {
+        slog("setup: moving %s failed (errno %d); copying it instead", src.c_str(), errno);
+        return false;
+    }
+    struct stat d;
+    if (stat(dst.c_str(), &d) != 0 || std::uint64_t(d.st_size) != size)
+    {
+        std::rename(dst.c_str(), src.c_str()); /* put back where it was */
+        return false;
+    }
+    chmod(dst.c_str(), 0777);
+    return true;
+}
+
 bool copy_file_in(const std::string &src, const std::string &target, std::uint64_t size)
 {
     const std::string dst = target + "/" + src.substr(src.find_last_of('/') + 1);
@@ -3281,7 +3416,7 @@ bool copy_file_in(const std::string &src, const std::string &target, std::uint64
         if (!in || !out)
         {
             if (in) std::fclose(in);
-            fail_job(in ? "The game's folder can't be written to." : "Your file can't be read.");
+            fail_job(in ? tr("The game's folder can't be written to.") : tr("Your file can't be read."));
             return false;
         }
         std::vector<char> buf(8u << 20);
@@ -3293,14 +3428,14 @@ bool copy_file_in(const std::string &src, const std::string &target, std::uint64
             if (n == 0) break;
             if (std::fwrite(buf.data(), 1, n, out) != n) { ok = false; break; }
             done += n;
-            set_job("Copying your files", done, size);
+            set_job(N_("Copying your files"), done, size);
         }
         std::fclose(in);
         ok = std::fclose(out) == 0 && ok && done == size;
         if (!ok || std::rename(part.c_str(), dst.c_str()) != 0)
         {
             std::remove(part.c_str());
-            fail_job("Copying your file failed. Is the storage full?");
+            fail_job(tr("Copying your file failed. Is the storage full?"));
             return false;
         }
         chmod(dst.c_str(), 0777);
@@ -3308,7 +3443,7 @@ bool copy_file_in(const std::string &src, const std::string &target, std::uint64
     struct stat st;
     if (stat(dst.c_str(), &st) != 0 || std::uint64_t(st.st_size) != size)
     {
-        fail_job("Your file didn't copy whole. Set it up again.");
+        fail_job(tr("Your file didn't copy whole. Set it up again."));
         return false;
     }
     return true;
@@ -3358,9 +3493,9 @@ int files_in_place(const App &a, const Slot &s)
 void run_setup_file(const App &a, const Slot &slot, const std::string &file)
 {
     const std::string id = a.id;
-    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job("Install " + a.name + " first.");
+    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job(trf("Install {name} first.", {{"name", a.name}}));
     if (!slot.name.empty() && !plain_leaf(slot.name))
-        return fail_job("The store's listing for " + a.name + " names this file oddly, so it wasn't set up. The listing needs fixing.");
+        return fail_job(trf("The store's listing for {name} names this file oddly, so it wasn't set up. The listing needs fixing.", {{"name", a.name}}));
     const std::string leaf = file.substr(file.find_last_of('/') + 1);
     /* What to choose, in words: pak0.pk3; your own Super Mario 64 ROM (.z64, .n64 or .v64);
      * a .mpq file. */
@@ -3368,16 +3503,19 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
     {
         const std::vector<std::string> e = words(slot.ext);
         for (std::size_t i = 0; i < e.size(); ++i)
-            exts += (i == 0 ? "" : i + 1 == e.size() ? " or " : ", ") + (e[i][0] == '.' ? e[i] : "." + e[i]);
+        {
+            const std::string x = e[i][0] == '.' ? e[i] : "." + e[i];
+            exts = i == 0 ? x : i + 1 == e.size() ? trf("{list} or {last}", {{"list", exts}, {"last", x}}) : exts + ", " + x;
+        }
     }
     const std::string what = !slot.pick.empty() ? slot.pick
-                             : slot.n64         ? "your own " + a.name + " ROM (" + (exts.empty() ? std::string(".z64, .n64 or .v64") : exts) + ")"
-                             : !exts.empty()    ? "a " + exts + " file"
-                                                : "your file";
+                             : slot.n64         ? trf("your own {name} ROM ({types})", {{"name", a.name}, {"types", exts.empty() ? std::string(tr(".z64, .n64 or .v64")) : exts}})
+                             : !exts.empty()    ? trf("a {types} file", {{"types", exts}})
+                                                : std::string(tr("your file"));
     struct stat src;
-    if (stat(file.c_str(), &src) != 0 || !S_ISREG(src.st_mode)) return fail_job("Your file can't be read.");
+    if (stat(file.c_str(), &src) != 0 || !S_ISREG(src.st_mode)) return fail_job(tr("Your file can't be read."));
     if (!file_ext_ok(slot, leaf) || (!slot.pick.empty() && !name_like(slot.pick, leaf)))
-        return fail_job("That isn't the file " + a.name + " needs here. Choose " + what + ".");
+        return fail_job(trf("That isn't the file {name} needs here. Choose {what}.", {{"name", a.name}, {"what", what}}));
     const std::string target = slot_target(a, slot);
     make_dirs(target);
     const std::uint64_t size = std::uint64_t(src.st_size);
@@ -3402,23 +3540,23 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
     {
         /* A ROM: read whole (a Nintendo 64 cartridge is 64 MB at most), put in .z64's byte
          * order, checked, and written here as a .z64. */
-        if (size > (128ull << 20)) return fail_job("That's too big to be a Nintendo 64 ROM.");
+        if (size > (128ull << 20)) return fail_job(tr("That's too big to be a Nintendo 64 ROM."));
         std::vector<std::uint8_t> rom;
-        if (!read_bytes(file, rom) || rom.size() != size) return fail_job("Your ROM can't be read.");
+        if (!read_bytes(file, rom) || rom.size() != size) return fail_job(tr("Your ROM can't be read."));
         const int order = n64_order(rom.data(), rom.size());
-        if (order < 0) return fail_job("That isn't a Nintendo 64 ROM. Choose your own " + a.name + " ROM (.z64, .n64 or .v64).");
+        if (order < 0) return fail_job(trf("That isn't a Nintendo 64 ROM. Choose your own {name} ROM (.z64, .n64 or .v64).", {{"name", a.name}}));
         n64_to_z64(rom, order);
-        set_job("Checking your ROM", 0, 0);
+        set_job(N_("Checking your ROM"), 0, 0);
         Sha1 h;
         h.update(rom.data(), rom.size());
         const std::string hex = h.hex();
         slog("setup %s: %s, a %s ROM, SHA-1 %s", id.c_str(), file.c_str(), order == 0 ? ".z64" : order == 1 ? ".v64" : ".n64", hex.c_str());
         if (!sum_ok(hex))
-            return fail_job("That ROM isn't one " + a.name + " takes: it has to be the original game, not a hack or another "
-                            "release. (Its SHA-1 is " + hex + ".)");
+            return fail_job(trf("That ROM isn't one {name} takes: it has to be the original game, not a hack or another "
+                                "release. (Its SHA-1 is {sha1}.)", {{"name", a.name}, {"sha1", hex}}));
         std::string out = slot.name;
         if (out.empty()) out = leaf.substr(0, leaf.find_last_of('.')) + ".z64";
-        if (port_name(out)) return fail_job("The store won't write " + out + " into the game's folder.");
+        if (port_name(out)) return fail_job(trf("The store won't write {file} into the game's folder.", {{"file", out}}));
         const std::string dst = target + "/" + out;
         struct stat ds;
         if (stat(dst.c_str(), &ds) == 0 && std::uint64_t(ds.st_size) == rom.size())
@@ -3435,16 +3573,16 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
                 ok = got == rom.size();
             }
             if (ok && dh.hex() == hex)
-                return finish("Your ROM is ready", "Your ROM is already in the game's folder.");
+                return finish(N_("Your ROM is ready"), tr("Your ROM is already in the game's folder."));
         }
         std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
         if (free_bytes(target, fs_free) && fs_free < size + (16ull << 20))
-            return fail_job("There isn't room for the ROM.");
+            return fail_job(tr("There isn't room for the ROM."));
         if (!write_file(dst, rom.data(), rom.size())) /* written beside it, then renamed into place */
-            return fail_job("Writing your ROM into the game's folder failed. Is the storage full?");
+            return fail_job(tr("Writing your ROM into the game's folder failed. Is the storage full?"));
         chmod(dst.c_str(), 0777);
         slog("setup %s: wrote %s (%s)", id.c_str(), dst.c_str(), fmt_mb(size).c_str());
-        return finish("Your ROM is ready", order == 0 ? "Your ROM is in place." : "Your ROM is in place, turned into a .z64.");
+        return finish(N_("Your ROM is ready"), order == 0 ? tr("Your ROM is in place.") : tr("Your ROM is in place, turned into a .z64."));
     }
 
     /* The file, and the ones from its folder that go with it. */
@@ -3470,7 +3608,7 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
     {
         /* Its SHA-1, read through before anything is copied. */
         const int fd = open(file.c_str(), O_RDONLY);
-        if (fd < 0) return fail_job("Your file can't be read.");
+        if (fd < 0) return fail_job(tr("Your file can't be read."));
         Sha1 h;
         std::vector<std::uint8_t> buf(4u << 20);
         std::uint64_t done = 0;
@@ -3482,20 +3620,31 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
             if (n <= 0) { ok = false; break; }
             h.update(buf.data(), std::size_t(n));
             done += std::uint64_t(n);
-            set_job("Checking your file", done, size);
+            set_job(N_("Checking your file"), done, size);
         }
         close(fd);
-        if (!ok) return fail_job("Your file can't be read.");
+        if (!ok) return fail_job(tr("Your file can't be read."));
         const std::string hex = h.hex();
         slog("setup %s: %s, SHA-1 %s", id.c_str(), file.c_str(), hex.c_str());
-        if (!sum_ok(hex)) return fail_job("That file isn't one " + a.name + " takes. (Its SHA-1 is " + hex + ".)");
+        if (!sum_ok(hex)) return fail_job(trf("That file isn't one {name} takes. (Its SHA-1 is {sha1}.)", {{"name", a.name}, {"sha1", hex}}));
     }
     std::uint64_t total = 0;
     for (const auto &f : files) total += f.second;
+    /* (2.7.4) Files that will be moved (same drive) need no room. */
+    if (slot.move)
+    {
+        struct stat t;
+        if (stat(target.c_str(), &t) == 0)
+            for (const auto &f : files)
+            {
+                struct stat s;
+                if (stat(f.first.c_str(), &s) == 0 && s.st_dev == t.st_dev) total -= f.second;
+            }
+    }
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
-    if (free_bytes(target, fs_free) && fs_free < total + (64ull << 20))
-        return fail_job("There isn't room for your files: they need " + fmt_mb(total) + " free.");
-    int copied = 0;
+    if (total > 0 && free_bytes(target, fs_free) && fs_free < total + (64ull << 20))
+        return fail_job(trf("There isn't room for your files: they need {size} free.", {{"size", fmt_mb(total)}}));
+    int copied = 0, moved = 0;
     for (std::size_t i = 0; i < files.size(); ++i)
     {
         const std::string &path = files[i].first;
@@ -3506,10 +3655,11 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
         else
             for (const std::string &p : also)
                 if (name_like(p, own)) { want = spelled_like(p, own); break; }
-        if (port_name(own) || port_name(want)) return fail_job("The store won't write " + want + " into the game's folder.");
+        if (port_name(own) || port_name(want)) return fail_job(trf("The store won't write {file} into the game's folder.", {{"file", want}}));
         /* Copied under its own name, then renamed: never over a different file of the game's. */
         if (lower_ascii(own) != lower_ascii(want) && exists(target + "/" + own))
-            return fail_job("The game's folder already has a file called " + own + ", so yours wasn't copied over it. Rename yours to " + want + " and choose it again.");
+            return fail_job(trf("The game's folder already has a file called {file}, so yours wasn't copied over it. Rename yours to {want} and choose it again.",
+                                {{"file", own}, {"want", want}}));
         struct stat st;
         /* Already there (same size). Not for the one its SHA-1 was checked for: that one is copied, so it's the right one. */
         if (!(i == 0 && !sums.empty()) && stat((target + "/" + want).c_str(), &st) == 0 && std::uint64_t(st.st_size) == files[i].second)
@@ -3517,22 +3667,120 @@ void run_setup_file(const App &a, const Slot &slot, const std::string &file)
             slog("setup %s: %s is already in the game's folder", id.c_str(), want.c_str());
             continue;
         }
-        set_job("Copying your files", 0, files[i].second);
+        /* (2.7.4) On the same drive: moved straight to its name, nothing copied. */
+        if (slot.move && path != target + "/" + want)
+        {
+            set_job(N_("Moving your files"), 0, files[i].second);
+            if (move_file_in(path, target + "/" + want, files[i].second))
+            {
+                slog("setup %s: moved %s -> %s/%s (%s)", id.c_str(), path.c_str(), target.c_str(), want.c_str(), fmt_mb(files[i].second).c_str());
+                ++copied;
+                ++moved;
+                continue;
+            }
+        }
+        set_job(N_("Copying your files"), 0, files[i].second);
         if (!copy_file_in(path, target, files[i].second)) return;
         if (want != own && std::rename((target + "/" + own).c_str(), (target + "/" + want).c_str()) != 0)
-            return fail_job("Your file couldn't be named " + want + " in the game's folder.");
+            return fail_job(trf("Your file couldn't be named {file} in the game's folder.", {{"file", want}}));
         slog("setup %s: %s -> %s/%s (%s)", id.c_str(), path.c_str(), target.c_str(), want.c_str(), fmt_mb(files[i].second).c_str());
         ++copied;
     }
     const int have = files_in_place(a, slot);
-    std::string note = copied == 0                        ? "Your files are already in the game's folder."
-                       : copied == 1 && files.size() == 1 ? "Your file is in place."
-                       : copied == 1                      ? "1 file copied into the game's folder; the others were there already."
-                                                          : std::to_string(copied) + " files copied into the game's folder.";
+    std::string note = copied == 0                        ? std::string(tr("Your files are already in the game's folder."))
+                       : moved == copied && copied == 1 && files.size() == 1 ? std::string(tr("Your file was moved into the game's folder."))
+                       : moved == copied                  ? plural(moved, "1 file moved into the game's folder.", "{n} files moved into the game's folder.")
+                       : copied == 1 && files.size() == 1 ? std::string(tr("Your file is in place."))
+                       : copied == 1                      ? std::string(tr("1 file copied into the game's folder; the others were there already."))
+                                                          : plural(copied, "1 file copied into the game's folder.", "{n} files copied into the game's folder.");
     if (have < slot.need)
-        note += " " + a.name + " needs " + std::to_string(slot.need) + " of these files and has " + std::to_string(have) +
-                ": put the rest beside the one you chose, then set it up again.";
-    finish(have < slot.need ? "Some files are missing" : "Your files are ready", note);
+        note += " " + trf("{name} needs {need} of these files and has {have}: put the rest beside the one you chose, then set it up again.",
+                          {{"name", a.name}, {"need", std::to_string(slot.need)}, {"have", std::to_string(have)}});
+    finish(have < slot.need ? N_("Some files are missing") : N_("Your files are ready"), note);
+}
+
+/* ---- Kind "folder" (2.6): a folder of the player's own, with everything in it ------------- *
+ * A game's data folder from a PC (Half-Life's valve, Doom 3 BFG's base) copied whole into the
+ * slot's folder by the copier payload (or here without one). pick is a file the right folder
+ * has at its top, checked before anything is copied; a file the game's folder has already is
+ * left as it is (the port's own .cfg files), so setting it up again carries on a stopped copy. */
+bool folder_has(const std::string &dir, const std::string &pattern)
+{
+    std::vector<FsEntry> here;
+    if (!list_dir(dir, here, "*")) return false;
+    for (const FsEntry &e : here)
+        if (!e.is_dir && name_like(pattern, e.name)) return true;
+    return false;
+}
+
+void run_setup_folder(const App &a, const Slot &slot, std::string dir)
+{
+    const std::string id = a.id;
+    if (!exists(app_folder(id) + "/eboot.bin")) return fail_job(trf("Install {name} first.", {{"name", a.name}}));
+    while (dir.size() > 1 && dir.back() == '/') dir.pop_back();
+    struct stat st;
+    if (dir.empty() || dir[0] != '/' || stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+        return fail_job(trf("That folder can't be read. Choose {what} again.", {{"what", slot.label}}));
+    if (!slot.pick.empty() && !folder_has(dir, slot.pick))
+        return fail_job(trf("That folder has no {file} at its top, so it isn't {what}. Open the right folder, then choose Use this folder.",
+                            {{"file", slot.pick}, {"what", slot.label}}));
+    const std::string target = slot_target(a, slot);
+    if (target == dir || target.rfind(dir + "/", 0) == 0 || dir.rfind(target + "/", 0) == 0)
+        return fail_job(tr("That's the game's own folder. Choose your copy on a USB drive or somewhere else on the console."));
+    set_job(N_("Reading your folder"), 0, 0);
+    std::uint64_t total = 0;
+    std::size_t nfiles = 0;
+    recomp::fs::tree_size(dir, total, nfiles);
+    if (nfiles == 0) return fail_job(tr("That folder is empty, or it can't be read."));
+    make_dirs(target);
+    std::uint64_t fs_free = 0;
+    if (free_bytes(target, fs_free) && fs_free < total + (64ull << 20))
+        return fail_job(trf("There isn't room for your folder: it needs {size} free.", {{"size", fmt_mb(total)}}));
+    slog("setup %s: folder %s (%zu files, %s) -> %s", id.c_str(), dir.c_str(), nfiles, fmt_mb(total).c_str(), target.c_str());
+    std::size_t copied = 0, skipped = 0;
+    const Copier c = run_copier("folder", dir, target);
+    if (c == Copier::Failed) return; /* run_copier said why */
+    if (c == Copier::Done)
+    {
+        std::string done;
+        if (read_file(g.data + "/copyjob/status.txt", done))
+        {
+            copied = std::size_t(std::strtoull(field_of(done, "files").c_str(), nullptr, 10));
+            skipped = std::size_t(std::strtoull(field_of(done, "skipped").c_str(), nullptr, 10));
+        }
+    }
+    else
+    {
+        /* No payload loader: copied here, slower past a gigabyte or so. */
+        std::uint64_t bytes = 0;
+        std::string bad;
+        int err = 0;
+        const bool ok = recomp::fs::merge_tree(
+            dir, target, bytes, copied, skipped, bad, err,
+            [&](std::uint64_t so_far) {
+                set_job(N_("Copying your folder"), so_far, total);
+                return true;
+            },
+            [](const std::string &rel) { return port_name(rel.substr(0, rel.find('/'))); }, {},
+            [&](const std::string &line) { slog("setup %s: %s", id.c_str(), line.c_str()); });
+        if (!ok)
+            return fail_job(err == ENOSPC ? std::string(tr("The storage filled up while copying. Make room, then set it up again to carry on."))
+                                          : trf("{file} couldn't be copied. Set it up again to carry on.", {{"file", bad.substr(bad.find_last_of('/') + 1)}}));
+    }
+    slog("setup %s: folder done: %zu copied, %zu there already", id.c_str(), copied, skipped);
+    make_dirs(g.data + "/setup");
+    write_file(g.data + "/setup/" + id + "." + slot.key + ".txt", dir.data(), dir.size());
+    const bool there = !slot.ready.empty() ? exists_any_case(target, slot.ready) : slot.pick.empty() || folder_has(target, slot.pick);
+    std::string note = copied == 0 ? std::string(tr("Everything was in the game's folder already."))
+                                   : plural((long long)copied, "1 file copied into the game's folder.", "{n} files copied into the game's folder.");
+    if (skipped && copied)
+        note += " " + plural((long long)skipped, "1 was there already and stayed as it was.", "{n} were there already and stayed as they were.");
+    if (!there) note += " " + trf("{file} still isn't there: check it's the right folder.", {{"file", slot.ready.empty() ? slot.pick : slot.ready}});
+    std::lock_guard<std::mutex> l(g.m);
+    g.job.phase = Phase::Done;
+    g.job.step = there ? N_("Your folder is ready") : N_("Something is missing");
+    g.job.note = note;
+    g.job.done = g.job.total;
 }
 
 /* ---- (1.0.8) A Title Update the store downloads itself -------------------------------- *
@@ -3576,7 +3824,7 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
 {
     if (!exists(app_folder(a.id) + "/eboot.bin"))
     {
-        fail_job("Install " + a.name + " first.");
+        fail_job(trf("Install {name} first.", {{"name", a.name}}));
         return false;
     }
     std::string tid = slot.title_id;
@@ -3588,16 +3836,16 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
         slog("update %s: %s is already here", a.id.c_str(), path.c_str());
         return true;
     }
-    const std::string own = "Choose it from your own files instead.";
+    const std::string own = tr("Choose it from your own files instead.");
     porpoise::http::Session http("store-update", "RecompStore/1.0");
     if (!http.init())
     {
-        fail_job("Your PS5 isn't online, so the update can't be downloaded. " + own);
+        fail_job(tr("Your PS5 isn't online, so the update can't be downloaded.") + std::string(" ") + own);
         return false;
     }
 
     /* Which of the game's updates it is. */
-    set_job("Finding the update", 0, 0);
+    set_job(N_("Finding the update"), 0, 0);
     std::vector<std::uint8_t> body;
     std::string scheme = "https://";
     int status = http.get(scheme + kUpdateLookup + tid, body, {}, 1u << 20);
@@ -3611,7 +3859,7 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
     if (status != 200 || !Json::parse(std::string(body.begin(), body.end()), j))
     {
         slog("update %s: the update list answered HTTP %d", a.id.c_str(), status);
-        fail_job("The update couldn't be found online just now. Try again later, or " + std::string("choose it from your own files."));
+        fail_job(tr("The update couldn't be found online just now. Try again later, or choose it from your own files."));
         return false;
     }
     std::string tuid;
@@ -3635,7 +3883,7 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
     if (!digits)
     {
         slog("update %s: %s isn't in the list for %s", a.id.c_str(), slot.update_id.c_str(), tid.c_str());
-        fail_job("The update this game needs isn't available online. " + own);
+        fail_job(tr("The update this game needs isn't available online.") + std::string(" ") + own);
         return false;
     }
 
@@ -3644,27 +3892,27 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
     if (free_bytes(dir, fs_free) && fs_free < expect + (64ull << 20))
     {
-        fail_job("There isn't room for the update: it needs " + fmt_mb(expect) + " free.");
+        fail_job(trf("There isn't room for the update: it needs {size} free.", {{"size", fmt_mb(expect)}}));
         return false;
     }
     const std::string part = path + ".part";
     std::FILE *out = std::fopen(part.c_str(), "wb");
     if (!out)
     {
-        fail_job("The store couldn't save the update on your PS5.");
+        fail_job(tr("The store couldn't save the update on your PS5."));
         return false;
     }
     Sha1 sha;
     std::uint64_t got = 0;
     bool write_ok = true, too_big = false;
     const std::uint64_t cap = expect ? expect + (1u << 20) : (8ull << 30);
-    set_job("Downloading the update", 0, expect);
+    set_job(N_("Downloading the update"), 0, expect);
     status = http.get_stream(scheme + kUpdateFile + tuid, [&](const std::uint8_t *p, std::size_t n) {
         if (got + n > cap) { too_big = true; return false; }
         if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
         sha.update(p, n);
         got += n;
-        set_job("Downloading the update", got, expect ? expect : got);
+        set_job(N_("Downloading the update"), got, expect ? expect : got);
         return true;
     });
     const bool closed = std::fclose(out) == 0;
@@ -3674,25 +3922,25 @@ bool fetch_title_update(const App &a, const Slot &slot, std::string &path)
     if (!write_ok || !closed)
     {
         std::remove(part.c_str());
-        fail_job("Your PS5 ran out of room while downloading the update.");
+        fail_job(tr("Your PS5 ran out of room while downloading the update."));
         return false;
     }
     if (status != 200 || too_big || got == 0)
     {
         std::remove(part.c_str());
-        fail_job("The update didn't download. Check your connection and try again, or " + std::string("choose it from your own files."));
+        fail_job(tr("The update didn't download. Check your connection and try again, or choose it from your own files."));
         return false;
     }
     if (hex != slot.update_sha1)
     {
         std::remove(part.c_str());
-        fail_job("The downloaded update isn't the one this game needs, so it wasn't used. " + own);
+        fail_job(tr("The downloaded update isn't the one this game needs, so it wasn't used.") + std::string(" ") + own);
         return false;
     }
     if (std::rename(part.c_str(), path.c_str()) != 0)
     {
         std::remove(part.c_str());
-        fail_job("The store couldn't save the update on your PS5.");
+        fail_job(tr("The store couldn't save the update on your PS5."));
         return false;
     }
     chmod(path.c_str(), 0666);
@@ -3711,22 +3959,25 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
                 for (const Slot &s : x.slots)
                     if (s.key == slot_key) { a = x; slot = s; found = true; }
     }
-    set_job(slot.kind == "stfs" || slot.kind == "arcade" ? "Reading the package" : slot.kind == "file" ? "Reading your file" : "Reading the disc image", 0, 0);
-    if (!found) return fail_job("This game doesn't take that file.");
+    set_job(slot.kind == "stfs" || slot.kind == "arcade" ? N_("Reading the package") : slot.kind == "file" ? N_("Reading your file")
+            : slot.kind == "folder" ? N_("Reading your folder") : N_("Reading the disc image"), 0, 0);
+    if (!found) return fail_job(tr("This game doesn't take that file."));
     if (store_too_old(a))
-        return fail_job(a.name + " needs Recomp Store " + a.min_store + " or newer. Update the store from the Library first (Updates).");
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+                            {{"name", a.name}, {"version", a.min_store}}));
     if (fetch)
     {
-        if (!slot_fetchable(slot)) return fail_job("The store can't download this update. Choose it from your own files instead.");
+        if (!slot_fetchable(slot)) return fail_job(tr("The store can't download this update. Choose it from your own files instead."));
         std::string path;
         if (!fetch_title_update(a, slot, path)) return; /* fetch_title_update said why */
-        set_job("Reading the package", 0, 0);
+        set_job(N_("Reading the package"), 0, 0);
         return run_setup_stfs(a, slot, path);
     }
     if (slot.kind == "stfs" || slot.kind == "arcade") return run_setup_stfs(a, slot, image);
     if (slot.kind == "image") return run_setup_image(a, slot, image);
     if (slot.kind == "file") return run_setup_file(a, slot, image);
-    if (slot.kind != "iso") return fail_job("Setting up " + slot.label + " isn't something this version of the store can do.");
+    if (slot.kind == "folder") return run_setup_folder(a, slot, image); /* (2.6) */
+    if (slot.kind != "iso") return fail_job(trf("Setting up {what} isn't something this version of the store can do.", {{"what", slot.label}}));
 
     Disc disc;
     std::string err;
@@ -3734,18 +3985,18 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
     /* (1.1.1) A game disc: an Xbox 360 one has default.xex, an original Xbox one default.xbe
      * (Def Jam: Fight for NY). The copier payload checks the same. */
     if (!disc.find("default.xex") && !disc.find("default.xbe"))
-        return fail_job("This disc image has no default.xex or default.xbe: it isn't a game disc, or it's the wrong one.");
+        return fail_job(tr("This disc image has no default.xex or default.xbe: it isn't a game disc, or it's the wrong one."));
     if (!slot.title_id.empty())
     {
         const std::uint32_t want = std::uint32_t(std::strtoul(slot.title_id.c_str(), nullptr, 16));
         const std::uint32_t got = disc.title_id();
         slog("setup %s: disc title ID %08X, want %08X\n", id.c_str(), got, want);
-        if (got == 0) return fail_job("This disc image's default.xex couldn't be read. The image may be incomplete.");
+        if (got == 0) return fail_job(tr("This disc image's default.xex couldn't be read. The image may be incomplete."));
         if (got != want)
         {
-            char t[160];
-            std::snprintf(t, sizeof t, "This is a different game's disc (title ID %08X). %s needs its own.", got, a.name.c_str());
-            return fail_job(t);
+            char t[16];
+            std::snprintf(t, sizeof t, "%08X", got);
+            return fail_job(trf("This is a different game's disc (title ID {id}). {name} needs its own.", {{"id", t}, {"name", a.name}}));
         }
     }
 
@@ -3753,7 +4004,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
      * another disc (another region's, or another game's), refused before anything is copied. */
     if (!slot.files.empty())
     {
-        const std::string wrong = slot.wrong.empty() ? "This isn't the disc " + a.name + " needs." : slot.wrong;
+        const std::string wrong = slot.wrong.empty() ? trf("This isn't the disc {name} needs.", {{"name", a.name}}) : slot.wrong;
         for (const DiscWant &w : slot.files)
         {
             const DiscFile *f = disc.find(w.path);
@@ -3769,16 +4020,16 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
         {
             if (!w.has_crc) continue;
             const DiscFile *f = disc.find(w.path);
-            set_job("Checking the disc", 0, f->size);
+            set_job(N_("Checking the disc"), 0, f->size);
             std::uint32_t crc = 0;
             for (std::uint64_t at = 0; at < f->size;)
             {
                 const std::size_t n = std::size_t(std::min<std::uint64_t>(buf.size(), f->size - at));
                 if (!disc.read(std::uint64_t(f->sector) * 2048 + at, buf.data(), n))
-                    return fail_job("The disc image couldn't be read at " + f->path + ". It may be incomplete.");
+                    return fail_job(trf("The disc image couldn't be read at {file}. It may be incomplete.", {{"file", f->path}}));
                 crc = zip::crc32(buf.data(), n, crc);
                 at += n;
-                set_job("Checking the disc", at, f->size);
+                set_job(N_("Checking the disc"), at, f->size);
             }
             if (crc != w.crc)
             {
@@ -3817,25 +4068,25 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
     /* In the order they lie on the disc: one pass along the image. */
     std::sort(order.begin(), order.end(), [](const DiscFile *x, const DiscFile *y) { return x->sector < y->sector; });
 
-    if (order.empty()) return fail_job("This disc image doesn't have the files " + a.name + " needs.");
+    if (order.empty()) return fail_job(trf("This disc image doesn't have the files {name} needs.", {{"name", a.name}}));
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
     if (free_bytes(target, fs_free) && fs_free < needed + (256ull << 20))
-        return fail_job("There isn't enough free space: the game's files need " + fmt_mb(needed) + ".");
+        return fail_job(trf("There isn't enough free space: the game's files need {size}.", {{"size", fmt_mb(needed)}}));
     slog("setup %s from %s: %zu files, %llu bytes, %llu still to copy, into %s\n", id.c_str(),
                  image.c_str(), order.size(), (unsigned long long)total, (unsigned long long)needed, target.c_str());
 
     /* The check at the end, whichever way the files were copied. */
     auto finish = [&]() {
-        set_job("Checking the copied files", total, total);
+        set_job(N_("Checking the copied files"), total, total);
         for (const DiscFile *f : order)
         {
             struct stat st;
             if (stat((target + "/" + f->path).c_str(), &st) != 0 || std::uint64_t(st.st_size) != f->size)
-                return fail_job(f->path + " didn't copy whole. Set up again to finish it.");
+                return fail_job(trf("{file} didn't copy whole. Set up again to finish it.", {{"file", f->path}}));
         }
         for (const DiscWant &w : slot.files) /* (1.1.2) and every file it must have */
             if (!at_size_any_case(target, w.path, w.size))
-                return fail_job(w.path + " didn't copy whole. Set up again to finish it.");
+                return fail_job(trf("{file} didn't copy whole. Set up again to finish it.", {{"file", w.path}}));
         make_dirs(g.data + "/setup");
         write_file(g.data + "/setup/" + id + "." + slot_key + ".txt", image.data(), image.size());
         slog("setup %s: done", id.c_str());
@@ -3846,7 +4097,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
         std::lock_guard<std::mutex> l(g.m);
         g.job.phase = Phase::Done;
         g.job.home = home;
-        g.job.step = "Game files are ready";
+        g.job.step = N_("Game files are ready");
         g.job.done = g.job.total;
     };
     if (needed > 0)
@@ -3897,7 +4148,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
     {
         pipe.blocks[std::size_t(i)].buf = std::make_unique<Aligned>(kBlock);
         pipe.blocks[std::size_t(i)].cap = kBlock;
-        if (!pipe.blocks[std::size_t(i)].buf->p) return fail_job("The store ran out of memory for copying.");
+        if (!pipe.blocks[std::size_t(i)].buf->p) return fail_job(tr("The store ran out of memory for copying."));
         pipe.free_q.push_back(i);
     }
     pipe.disc = &disc;
@@ -3952,7 +4203,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
         return nullptr;
     };
     if (create_title_thread(&reader, reader_main, &pipe) != 0)
-        return fail_job("The store couldn't start copying.");
+        return fail_job(tr("The store couldn't start copying."));
     auto finish_reader = [&] {
         {
             std::lock_guard<std::mutex> l(pipe.m);
@@ -3974,7 +4225,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
         double t0 = now_s();
         if (made.insert(dir).second) make_dirs(dir);
         OutFile out;
-        if (!out.open_for(dst, f->size, wm)) { err_msg = "Couldn't create " + f->path + " on your PS5."; break; }
+        if (!out.open_for(dst, f->size, wm)) { err_msg = trf("Couldn't create {file} on your PS5.", {{"file", f->path}}); break; }
         open_s += now_s() - t0;
         std::uint32_t left = f->size;
         bool ok = true;
@@ -3988,7 +4239,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
                 wait_s += now_s() - w0;
                 if (pipe.full_q.empty())
                 {
-                    err_msg = "The disc image couldn't be read at " + (pipe.bad.empty() ? f->path : pipe.bad) + ". It may be incomplete.";
+                    err_msg = trf("The disc image couldn't be read at {file}. It may be incomplete.", {{"file", pipe.bad.empty() ? f->path : pipe.bad}});
                     ok = false;
                     break;
                 }
@@ -4000,7 +4251,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
             if (!out.write(b.buf->p, b.size))
             {
                 ok = false;
-                err_msg = "Writing " + f->path + " failed. Is your PS5's storage full?";
+                err_msg = trf("Writing {file} failed. Is your PS5's storage full?", {{"file", f->path}});
             }
             write_s += now_s() - w0;
             left -= std::uint32_t(b.size);
@@ -4011,7 +4262,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
                 pipe.free_q.push_back(bi);
                 pipe.cv.notify_all();
             }
-            set_job("Copying the game's files", done, total);
+            set_job(N_("Copying the game's files"), done, total);
             const double t = now_s();
             if (t - last_log > 5)
             {
@@ -4040,7 +4291,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
     }
     finish_reader();
     if (!err_msg.empty()) return fail_job(err_msg);
-    set_job("Checking the copied files", total, total);
+    set_job(N_("Checking the copied files"), total, total);
     {
         const double t0 = now_s();
         sync(); /* once, at the end */
@@ -4066,10 +4317,10 @@ void run_bench()
     const std::string path = dir + "/speedtest.tmp";
     std::uint64_t fs_free = 0; /* (2.2.4) the real figures */
     if (free_bytes(dir, fs_free) && fs_free < (1ull << 30))
-        return fail_job("The speed test needs 1 GB free on the console.");
+        return fail_job(tr("The speed test needs 1 GB free on the console."));
     constexpr std::uint64_t kSize = 512ull << 20;
     Aligned buf(16u << 20);
-    if (!buf.p) return fail_job("The store ran out of memory for the speed test.");
+    if (!buf.p) return fail_job(tr("The store ran out of memory for the speed test."));
     for (std::size_t i = 0; i < buf.n; ++i) buf.p[i] = std::uint8_t(i * 2654435761u >> 13);
     slog("speed test: writing up to %llu MB to %s each way (stopping after 15 s)", (unsigned long long)(kSize >> 20), dir.c_str());
     double best = 0;
@@ -4116,7 +4367,7 @@ void run_bench()
     slog("speed test: fastest is \"%s\" at %.1f MB/s; game setups use it from now on", kModes[best_i].name, best);
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = "Speed test done";
+    g.job.step = N_("Speed test done");
 }
 
 /* ---- ShadowMountPlus ------------------------------------------------------------- */
@@ -4131,7 +4382,7 @@ std::string smp_file() { return g.data + "/shadowmountplus.txt"; }
  * failure that says so, never "Deleted". */
 void run_delete(const std::string &id, bool keep_saves)
 {
-    set_job("Deleting", 0, 0);
+    set_job(N_("Deleting"), 0, 0);
     const std::string folder = app_folder(id);
     /* Only a game's own folder inside a homebrew folder: never the homebrew folder itself,
      * never the store, never anything with ".." in it. */
@@ -4142,7 +4393,7 @@ void run_delete(const std::string &id, bool keep_saves)
         id == "PPSA92000" || leaf == "PPSA92000" || !fs::deletable(folder, g.data))
     {
         slog("delete %s: refused for %s", id.c_str(), folder.c_str());
-        return fail_job("The store won't delete that folder.");
+        return fail_job(tr("The store won't delete that folder."));
     }
     std::vector<std::string> paths{folder};
     {
@@ -4199,7 +4450,7 @@ void run_delete(const std::string &id, bool keep_saves)
         if (bad || kept == 0)
         {
             slog("delete %s: keeping saves asked for, but the listing's save folders can't be kept (%zu listed)", id.c_str(), saves.size());
-            return fail_job("The store can't tell where this game keeps its saves, so nothing was deleted. Choose Delete everything to delete it all.");
+            return fail_job(tr("The store can't tell where this game keeps its saves, so nothing was deleted. Choose Delete everything to delete it all."));
         }
     }
     for (const std::string &p : paths) slog("delete %s: %s", id.c_str(), p.c_str());
@@ -4229,7 +4480,7 @@ void run_delete(const std::string &id, bool keep_saves)
             std::string bad;
             int e = 0;
             if (!fs::remove_tree(
-                    paths[i], n, bad, e, [&](std::size_t so_far) { set_job("Deleting", files + so_far, 0); }, {},
+                    paths[i], n, bad, e, [&](std::size_t so_far) { set_job(N_("Deleting"), files + so_far, 0); }, {},
                     [&](const std::string &line) { slog("delete %s: %s", id.c_str(), line.c_str()); }, &keep))
             {
                 slog("delete %s: stopped at %s (errno %d) after %zu files", id.c_str(), bad.c_str(), e, files + n);
@@ -4237,10 +4488,11 @@ void run_delete(const std::string &id, bool keep_saves)
                 /* A folder the game made for itself alone: only the copier payload can act as
                  * its owner, and it wasn't there. */
                 if (e == EACCES)
-                    return fail_job(bad + " couldn't be deleted: the game made it for itself, and only the store's "
-                                          "helper payload can remove it. Make sure your payload loader is running "
-                                          "(port 9021), then press Delete again.");
-                return fail_job(bad + " couldn't be deleted (error " + std::to_string(e) + "). Close the game if it's running, then try again.");
+                    return fail_job(trf("{file} couldn't be deleted: the game made it for itself, and only the store's "
+                                        "helper payload can remove it. Make sure your payload loader is running "
+                                        "(port 9021), then press Delete again.", {{"file", bad}}));
+                return fail_job(trf("{file} couldn't be deleted (error {error}). Close the game if it's running, then try again.",
+                                    {{"file", bad}, {"error", std::to_string(e)}}));
             }
             files += n;
             slog("delete %s: %s, %zu files", id.c_str(), paths[i].c_str(), n);
@@ -4255,7 +4507,7 @@ void run_delete(const std::string &id, bool keep_saves)
         {
             slog("delete %s: %s is still there afterwards", id.c_str(), p.c_str());
             scan_homebrew();
-            return fail_job(p + " is still there. Close the game if it's running, then press Delete again.");
+            return fail_job(trf("{folder} is still there. Close the game if it's running, then press Delete again.", {{"folder", p}}));
         }
     std::remove((g.data + "/installed/" + id + ".txt").c_str());
     std::remove((g.data + "/installed/" + id + ".hold").c_str()); /* (2.1) */
@@ -4290,7 +4542,7 @@ void run_delete(const std::string &id, bool keep_saves)
     if (!another) g.stats_due.push_back("-" + id); /* (2.0) for the charts */
     g.job.phase = Phase::Done;
     g.job.home = tile;
-    g.job.step = "Deleted";
+    g.job.step = N_("Deleted");
     if (!keep.empty() || !whole.empty())
     {
         std::string where;
@@ -4299,13 +4551,14 @@ void run_delete(const std::string &id, bool keep_saves)
         for (const std::string &k : keep)
             if (exists(k)) where += (where.empty() ? "" : ", ") + k;
         if (!where.empty())
-            g.job.note = "Your saves stayed in " + where + ": install the game again and it picks up where you left off.";
+            g.job.note = trf("Your saves stayed in {folders}: install the game again and it picks up where you left off.", {{"folders", where}});
     }
     if (another)
-        g.job.note = "Deleted " + folder + ". Another copy of this game is still at " + other + ": press Delete again to remove it too.";
+        g.job.note = trf("Deleted {folder}. Another copy of this game is still at {other}: press Delete again to remove it too.",
+                         {{"folder", folder}, {"other", other}});
 }
 
-/* ---- Recomp Store's own updates ------------------------------------------------------ */
+/* ---- RecompStore's own updates ------------------------------------------------------ */
 const char *kStoreRepo = "elripalda/RecompStore";
 
 /* 1 once GitHub answered (whether or not there's anything newer), 0 when it couldn't be
@@ -4332,6 +4585,9 @@ int check_store_update(porpoise::http::Session &http)
             if (zip && sig) newest = r["tag_name"].str();
         }
     const bool newer = !newest.empty() && version_newer(newest, kVersion);
+    /* (2.7.2) The same list as the store's patch notes: the update's own notes, never older ones
+     * kept from before it came out. */
+    if (answered) remember_releases(kStoreRepo, std::string(body.begin(), body.end()));
     slog("store: newest release on GitHub: %s (HTTP %d; this is %s)%s", newest.empty() ? "none" : newest.c_str(), status, kVersion,
          newer ? "; an update is ready" : "");
     std::lock_guard<std::mutex> l(g.m);
@@ -4357,11 +4613,11 @@ void run_store_download()
         g.job.phase = Phase::Working;
         g.job.kind = "storeupdate";
         g.job.app_id = "PPSA92000";
-        g.job.step = "Finding the newest release";
+        g.job.step = N_("Finding the newest release");
         g.store_zip.clear();
     }
     porpoise::http::Session http("store-update", "RecompStore/1.0");
-    if (!http.init()) return fail_job("Your PS5 isn't online.");
+    if (!http.init()) return fail_job(tr("Your PS5 isn't online."));
     std::vector<std::uint8_t> body;
     const int status = http.get(std::string("https://api.github.com/repos/") + kStoreRepo + "/releases?per_page=10", body, {}, 4u << 20);
     Json j;
@@ -4391,24 +4647,24 @@ void run_store_download()
         }
     /* (2.1) Only from the store's own GitHub releases. */
     if (!from_own_repo(url, kStoreRepo) || !from_own_repo(sig_url, kStoreRepo))
-        return fail_job(status == 200 ? "There's no signed Recomp Store release to update to." : "GitHub didn't answer. Try again in a moment.");
+        return fail_job(status == 200 ? tr("There's no signed RecompStore release to update to.") : tr("GitHub didn't answer. Try again in a moment."));
     std::vector<std::uint8_t> sigb;
     const int sst = http.get(sig_url, sigb, {}, 64u << 10);
     const std::string sigtext(sigb.begin(), sigb.end());
-    if (sst != 200) return fail_job("The update's signature didn't download. Try again in a moment.");
+    if (sst != 200) return fail_job(tr("The update's signature didn't download. Try again in a moment."));
     make_dirs(g.data + "/downloads");
     const std::string zip = g.data + "/downloads/PPSA92000.zip", part = zip + ".part";
     std::FILE *out = std::fopen(part.c_str(), "wb");
-    if (!out) return fail_job("The store couldn't save the download on your PS5.");
+    if (!out) return fail_job(tr("The store couldn't save the download on your PS5."));
     Sha256 sha;
     std::uint64_t got = 0;
     bool write_ok = true;
-    set_job("Downloading", 0, size);
+    set_job(N_("Downloading"), 0, size);
     const int st = http.get_stream(url, [&](const std::uint8_t *p, std::size_t n) {
         if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
         sha.update(p, n);
         got += n;
-        set_job("Downloading", got, size);
+        set_job(N_("Downloading"), got, size);
         return got < (std::uint64_t(512) << 20);
     });
     std::fclose(out);
@@ -4417,12 +4673,12 @@ void run_store_download()
     if (!write_ok || st != 200 || got == 0 || (size && got != size))
     {
         std::remove(part.c_str());
-        return fail_job(write_ok ? "The download didn't finish. Check your connection and try again." : "Your PS5 ran out of room while downloading.");
+        return fail_job(write_ok ? tr("The download didn't finish. Check your connection and try again.") : tr("Your PS5 ran out of room while downloading."));
     }
     if (digest.rfind("sha256:", 0) == 0 && digest.substr(7) != hash)
     {
         std::remove(part.c_str());
-        return fail_job("The download doesn't match its checksum, so nothing changed.");
+        return fail_job(tr("The download doesn't match its checksum, so nothing changed."));
     }
     {
         /* (2.1) Signed on the owner's PC: an update put on GitHub by anyone else stops here. */
@@ -4431,25 +4687,25 @@ void run_store_download()
         {
             slog("store update: refused, %s", why.c_str());
             std::remove(part.c_str());
-            return fail_job("This update couldn't be checked (" + why + "), so nothing changed.");
+            return fail_job(trf("This update couldn't be checked ({why}), so nothing changed.", {{"why", tr(why)}}));
         }
         if (!write_file(zip + ".sig", sigtext.data(), sigtext.size()))
         {
             std::remove(part.c_str());
-            return fail_job("The store couldn't save the download on your PS5.");
+            return fail_job(tr("The store couldn't save the download on your PS5."));
         }
     }
     if (std::rename(part.c_str(), zip.c_str()) != 0)
     {
         std::remove(part.c_str());
-        return fail_job("The store couldn't save the download on your PS5.");
+        return fail_job(tr("The store couldn't save the download on your PS5."));
     }
     std::lock_guard<std::mutex> l(g.m);
     g.store_zip = zip;
     g.store_zip_sha = hash;
     g.store_zip_ver = tag;
     g.job.phase = Phase::Done;
-    g.job.step = "Downloaded";
+    g.job.step = N_("Downloaded");
     g.job.installed_version = tag;
 }
 
@@ -4495,6 +4751,7 @@ void remember_releases(const std::string &repo, const std::string &text)
     g.notes[repo] = rel;
     g.notes_at[repo] = mono_s();
     g.notes_failed.erase(repo);
+    ++g.notes_fetches[repo];
 }
 
 bool fetch_notes(porpoise::http::Session &http, const std::string &repo)
@@ -4514,6 +4771,7 @@ bool fetch_notes(porpoise::http::Session &http, const std::string &repo)
     slog("patch notes %s: HTTP %d, %zu releases", repo.c_str(), status, rel.size());
     std::lock_guard<std::mutex> l(g.m);
     g.notes_at[repo] = mono_s();
+    ++g.notes_fetches[repo]; /* (2.7.2) answered, or not */
     if (ok)
     {
         g.notes[repo] = rel;
@@ -4579,6 +4837,37 @@ void *worker(void *)
             rescan = g.rescan;
             g.rescan = false;
         }
+        bool repair = false;
+        {
+            std::lock_guard<std::mutex> l(g.m);
+            repair = g.repair;
+            g.repair = false;
+        }
+        if (repair)
+        {
+            /* (2.7.3) Repair: the saved catalog, its signature, the charts, the title IDs and every
+             * picture go, and all of it is asked for again just below. Installed apps, saves and
+             * settings stay. */
+            int gone = 0;
+            for (const char *f : {"/catalog.json", "/catalog.json.sig", "/catalog-test.json", "/catalog-test.json.sig", "/charts.json", "/ids.json"})
+                if (std::remove((g.data + f).c_str()) == 0) ++gone;
+            if (DIR *d = opendir((g.data + "/art").c_str()))
+            {
+                while (dirent *e = readdir(d))
+                {
+                    if (e->d_name[0] == '.') continue;
+                    if (std::remove((g.data + "/art/" + e->d_name).c_str()) == 0) ++gone;
+                }
+                closedir(d);
+            }
+            {
+                std::lock_guard<std::mutex> l(g.m);
+                g.catalog_note.clear();
+                ++g.revision;
+            }
+            slog("repair: %d saved files removed; asking recompstore.com again", gone);
+            forced = true;
+        }
         if (rescan)
         {
             /* (2.0) Refresh: an app installed some other way while the store was open shows up. */
@@ -4605,7 +4894,15 @@ void *worker(void *)
             bool ok = false, store_ok = true, games_ok = true;
             {
                 porpoise::http::Session http("store", "RecompStore/1.0");
-                if (http.init())
+                const bool up = http.init();
+                if (!up)
+                {
+                    std::lock_guard<std::mutex> l(g.m);
+                    g.net_why = http.offline() ? "offline" : "setup";
+                    g.net_code = 0;
+                    slog("refresh: %s", http.offline() ? "the PS5 isn't connected" : "the PS5's network couldn't be started for the store");
+                }
+                if (up)
                 {
                     refresh_catalog(http);
                     refresh_beta(http);
@@ -4636,12 +4933,20 @@ void *worker(void *)
                          * minutes after a try GitHub didn't answer). */
                         /* Check for updates asks GitHub again, but not about a repo it read
                          * in the last two minutes (GitHub allows 60 questions an hour). */
+                        /* (2.6) Something the player asked for (the store's own update, an install)
+                         * goes first: the rest are asked about half a minute later. Before, an
+                         * Update pressed while this went waited for every installed app's notes,
+                         * with nothing on screen to say it had been pressed. */
+                        bool cut = false;
                         for (const std::string &repo : installed_repos())
+                        {
+                            if (job_waiting()) { cut = true; break; }
                             if (!fresh_notes(repo, forced ? 120 : 1800) && !fetch_notes(http, repo)) games_ok = false;
-                        next_games_check = now + (games_ok ? 6 * 3600 : 600);
+                        }
+                        next_games_check = now + (cut ? 30 : games_ok ? 6 * 3600 : 600);
                         std::lock_guard<std::mutex> l(g.m);
                         ++g.revision; /* the screens show what's newer */
-                        if (games_ok) ++g.games_checks; /* (2.2.2) auto-update looks then */
+                        if (games_ok && !cut) ++g.games_checks; /* (2.2.2) auto-update looks then */
                     }
                     ok = true;
                 }
@@ -4655,6 +4960,8 @@ void *worker(void *)
             next_refresh = now + (ok ? 600 : 60);
             if (next_store_check > now && next_store_check < next_refresh)
                 next_refresh = next_store_check; /* the store's own check, retried sooner */
+            if (next_games_check > now && next_games_check < next_refresh)
+                next_refresh = next_games_check; /* (2.6) the games' check, finished after a job */
         }
         {
             /* (1.1.0) A code to redeem: before any job waiting, as it takes a moment. */
@@ -4702,7 +5009,7 @@ void *worker(void *)
                         if (x.state == 0 || x.state == 1)
                         {
                             x.state = 3;
-                            x.error = "Your PS5 isn't online. It's read once it is.";
+                            x.error = tr("Your PS5 isn't online. It's read once it is.");
                         }
                     ++g.revision;
                 }
@@ -4715,6 +5022,7 @@ void *worker(void *)
         bool store_dl = false, del_keep = false;
         int answer = 0;
         std::string mkind, mfolder, mdest; /* (2.2) */
+        std::string fkind, fsrc, fdir;      /* (2.6) Files */
         std::string want_root;              /* (2.2.2) */
         std::vector<std::string> mdeletes;
         bool smpget = false;
@@ -4730,6 +5038,9 @@ void *worker(void *)
             smpget = g.pending_smpget;
             g.pending_smpget = false;
             mkind.swap(g.pending_manage);
+            fkind.swap(g.pending_files); /* (2.6) */
+            fsrc.swap(g.pending_files_src);
+            fdir.swap(g.pending_files_dir);
             mfolder.swap(g.pending_manage_folder);
             mdest.swap(g.pending_manage_dest);
             answer = g.pending_resolve;
@@ -4760,6 +5071,8 @@ void *worker(void *)
         {
             if (backup_first.empty() || run_backup_first(backup_first)) run_delete(del, del_keep);
         }
+        else if (!fkind.empty())
+            run_files(fkind, fsrc, fdir); /* (2.6) */
         else if (!mkind.empty())
         {
             if (backup_first.empty() || run_backup_first(backup_first)) run_manage(mkind, mfolder, mdest); /* (2.2) */
@@ -4814,6 +5127,57 @@ void *worker(void *)
     return nullptr;
 }
 
+/* (2.6) Up to 20 texts asked for at once, in one language, sent to recompstore.com/api/tr.php.
+ * Each comes back translated (kept), or as it was (already in that language, or the site has no
+ * DeepL key, or this month's allowance is used): then it's shown as written. false: nothing to do. */
+bool run_translations()
+{
+    std::vector<std::string> keys;
+    std::string lang;
+    {
+        std::lock_guard<std::mutex> l(g.m);
+        std::size_t chars = 0;
+        for (auto it = g.tr_wanted.begin(); it != g.tr_wanted.end() && keys.size() < 20;)
+        {
+            const std::size_t bar = it->find('\x1f');
+            const std::string code = it->substr(0, bar);
+            if (lang.empty()) lang = code;
+            if (code != lang || chars + it->size() > 30000) { ++it; continue; }
+            chars += it->size();
+            keys.push_back(*it);
+            it = g.tr_wanted.erase(it);
+        }
+    }
+    if (keys.empty()) return false;
+    std::string form = "lang=" + form_value(lang);
+    for (const std::string &k : keys)
+        form += "&texts%5B%5D=" + form_value(k.substr(k.find('\x1f') + 1));
+    std::vector<std::uint8_t> body;
+    int st = -1;
+    {
+        porpoise::http::Session http("tr", "RecompStore/2.6");
+        if (http.init())
+            st = http.request(kSite + "/api/tr.php", &form, body, 2u << 20);
+    }
+    Json j;
+    const bool ok = st == 200 && Json::parse(std::string(body.begin(), body.end()), j) && j["texts"].is_array();
+    if (!ok) slog("tr: %zu texts in %s: HTTP %d", keys.size(), lang.c_str(), st);
+    std::lock_guard<std::mutex> l(g.m);
+    int got = 0;
+    for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        const std::string was = keys[i].substr(keys[i].find('\x1f') + 1);
+        const std::string now = ok && i < j["texts"].size() ? j["texts"][i].str() : std::string();
+        auto &slot = g.tr_done[keys[i]];
+        if (!ok) slot = {-3, ""}; /* asked again in a minute (offline, the site busy) */
+        else if (!now.empty() && now != was) { slot = {1, now}; ++got; }
+        else slot = {-1, ""};
+    }
+    if (!ok) g.tr_retry_at = mono_s() + 60;
+    if (got) ++g.tr_gen;
+    return true;
+}
+
 /* (2.2.3) The quick thread: what mustn't wait for an install. Send logs any time; and while the
  * worker is busy with a job, the patch notes and Versions a page asks for, and a few pictures. Each
  * takes the one HTTP session for a moment; a download hands it over between pieces. */
@@ -4838,6 +5202,8 @@ void *quick_main(void *)
             run_send_logs(lapp, lmsg, lextra);
             continue;
         }
+        if (run_translations()) /* (2.6) */
+            continue;
         bool busy = false, art = false;
         std::set<std::string> repos;
         {
@@ -4887,6 +5253,45 @@ std::string g_install_root = kHomebrew;       /* (2.0) where a new app goes; und
 
 /* (2.0) The homebrew folders the store looks in for apps, and can install to: the console's own,
  * then the drives' (the ones ShadowMountPlus scans: the M.2 SSD, extended storage, USB). */
+/* (2.6.1) How a folder and its parent look from the store: a link (and where to), its mode, owner
+ * and device, or why it can't be read. For telling a sandbox that sees another /data/homebrew
+ * apart from a missing or locked one, in the log. */
+std::string homebrew_view(const std::string &dir)
+{
+    std::string out;
+    for (const std::string &p : {dir.substr(0, dir.find_last_of('/')), dir})
+    {
+        struct stat st;
+        char b[400];
+        /* (2.7) stat(): lstat() is refused in the store's sandbox (errno 1), which told nothing. */
+        if (stat(p.c_str(), &st) != 0)
+            std::snprintf(b, sizeof b, "%s: stat errno %d", p.c_str(), errno);
+        else
+        {
+            std::string link;
+            struct stat ls;
+            if (lstat(p.c_str(), &ls) == 0 && S_ISLNK(ls.st_mode))
+            {
+                char t[300];
+                const ssize_t n = readlink(p.c_str(), t, sizeof t - 1);
+                link = " -> " + std::string(t, n > 0 ? std::size_t(n) : 0);
+            }
+            int n = -1;
+            if (DIR *d = opendir(p.c_str()))
+            {
+                n = 0;
+                while (dirent *x = readdir(d)) if (x->d_name[0] != '.') ++n;
+                closedir(d);
+            }
+            std::snprintf(b, sizeof b, "%s: mode %o uid %u dev %llu ino %llu%s, %s", p.c_str(), unsigned(st.st_mode & 07777),
+                          unsigned(st.st_uid), (unsigned long long)st.st_dev, (unsigned long long)st.st_ino, link.c_str(),
+                          n < 0 ? ("can't be listed, errno " + std::to_string(errno)).c_str() : (std::to_string(n) + " entries").c_str());
+        }
+        out += (out.empty() ? "" : "; ") + std::string(b);
+    }
+    return out;
+}
+
 std::vector<std::string> homebrew_roots()
 {
     std::vector<std::string> r{kHomebrew, "/mnt/ext1/homebrew", "/mnt/ext0/homebrew"};
@@ -4897,6 +5302,12 @@ std::vector<std::string> homebrew_roots()
 void scan_homebrew()
 {
     std::map<std::string, std::string> found;
+    static bool told = false; /* (2.6.1) once a run: how each homebrew folder looks from here */
+    if (!told)
+    {
+        told = true;
+        for (const std::string &root : homebrew_roots()) slog("homebrew folder %s", homebrew_view(root).c_str());
+    }
     for (const std::string &root : homebrew_roots())
     {
         DIR *d = opendir(root.c_str());
@@ -5303,9 +5714,9 @@ bool retitle(const std::string &folder, const std::string &from, const std::stri
     const std::string path = folder + "/sce_sys/param.json";
     std::string text;
     Json pj;
-    if (!read_file(path, text) || !Json::parse(text, pj) || !pj.is_object()) { why = "no readable param.json"; return false; }
+    if (!read_file(path, text) || !Json::parse(text, pj) || !pj.is_object()) { why = tr("no readable param.json"); return false; }
     if (pj["titleId"].str() == to) return true;
-    if (pj["titleId"].str() != from) { why = "its param.json has title ID " + pj["titleId"].str(); return false; }
+    if (pj["titleId"].str() != from) { why = trf("its param.json has title ID {id}", {{"id", pj["titleId"].str()}}); return false; }
     if (!set_string(text, "titleId", [&](const std::string &) { return to; })) { why = "titleId"; return false; }
     /* The ID inside the content ID (UP9000-PPSA93004_00-...), and a concept ID that's the
      * ID's own number. */
@@ -5316,12 +5727,12 @@ bool retitle(const std::string &folder, const std::string &from, const std::stri
     });
     set_string(text, "conceptId", [&](const std::string &v) { return v == from.substr(4) ? to.substr(4) : v; });
     Json check;
-    if (!Json::parse(text, check) || check["titleId"].str() != to) { why = "the changed param.json didn't read back"; return false; }
+    if (!Json::parse(text, check) || check["titleId"].str() != to) { why = tr("the changed param.json didn't read back"); return false; }
     const std::string tmp = path + ".new";
     if (!write_file(tmp, text.data(), text.size()) || std::rename(tmp.c_str(), path.c_str()) != 0)
     {
         std::remove(tmp.c_str());
-        why = "couldn't write param.json (errno " + std::to_string(errno) + ")";
+        why = trf("couldn't write param.json (error {error})", {{"error", std::to_string(errno)}});
         return false;
     }
     slog("title ID guard: %s now says %s (was %s)", path.c_str(), to.c_str(), from.c_str());
@@ -5624,8 +6035,22 @@ void Engine::start(const std::string &data_dir)
         L.file = f;
     }
     data_works_now(data_dir); /* (2.2.1) so losing it later can be told apart from never having it */
-    slog("Recomp Store %s (build %d) started; data in %s; copier payload %s", kVersion, kBuild, data_dir.c_str(),
+    slog("RecompStore %s (build %d) started; data in %s; copier payload %s", kVersion, kBuild, data_dir.c_str(),
          exists(std::string(PORPOISE_APP) + "/assets/payloads/recompstore-copier.elf") ? "included" : "MISSING");
+    /* (2.6) A copy of each payload in the data folder, for when the app's own folder lacks one. */
+    for (const char *name : {"recompstore-launcher.elf", "recompstore-copier.elf", "recompstore-receiver.elf", "RecompStore-Installer.elf"})
+    {
+        std::string have, kept;
+        const std::string from = std::string(PORPOISE_APP) + "/assets/payloads/" + name, to = data_dir + "/payloads/" + name;
+        if (!read_file(from, have) || have.size() < 64)
+        {
+            slog("payload %s: not in the app's folder (%s)%s", name, from.c_str(), exists(to) ? "; the kept copy is used" : "; no kept copy either");
+            continue;
+        }
+        if (read_file(to, kept) && kept == have) continue;
+        make_dirs(data_dir + "/payloads");
+        if (!write_file(to, have.data(), have.size())) slog("payload %s: couldn't keep a copy in %s", name, to.c_str());
+    }
     for (const char *where : {"/data", "/mnt/usb0", "/mnt/usb1", "/mnt/ext0", "/mnt/ext1"})
     {
         struct statvfs fs;
@@ -5733,6 +6158,16 @@ bool Engine::catalog(Catalog &out) const
 unsigned Engine::revision() const { std::lock_guard<std::mutex> l(g.m); return g.revision; }
 bool Engine::online() const { std::lock_guard<std::mutex> l(g.m); return g.online; }
 std::string Engine::catalog_note() const { std::lock_guard<std::mutex> l(g.m); return g.catalog_note; }
+std::string Engine::net_problem(int &code) const { std::lock_guard<std::mutex> l(g.m); code = g.net_code; return g.net_why; }
+void Engine::repair()
+{
+    {
+        std::lock_guard<std::mutex> l(g.m);
+        g.repair = true;
+    }
+    slog("repair: asked by the player");
+    refresh();
+}
 bool Engine::loading() const { std::lock_guard<std::mutex> l(g.m); return g.loading; }
 
 /* (2.2.2) A homebrew folder the player may pick for a new app: one the store knows ("" the usual). */
@@ -5757,7 +6192,7 @@ bool Engine::install(const std::string &app_id, const std::string &version, cons
     g.job.phase = Phase::Working;
     g.job.kind = "install";
     g.job.app_id = app_id;
-    g.job.step = "Starting";
+    g.job.step = N_("Starting");
     g.job.version = version;
     g.job.root = root;
     if (!version.empty()) slog("install %s: version %s asked for", app_id.c_str(), version.c_str());
@@ -5799,7 +6234,7 @@ bool Engine::resolve_clash(const std::string &app_id, int choice, const std::str
     g.job.phase = Phase::Working;
     g.job.kind = "install";
     g.job.app_id = app_id;
-    g.job.step = "Starting";
+    g.job.step = N_("Starting");
     g.job.version = version;
     g.job.root = root;
     if (choice == 3) slog("install %s: updating from its new GitHub repo, as the player said", app_id.c_str());
@@ -5954,7 +6389,7 @@ bool source_from_text(const std::string &text, std::string &kind, std::string &v
             value = owner + "/" + name;
             return true;
         }
-        why = "That GitHub address doesn't name a repo. It looks like github.com/owner/name.";
+        why = tr("That GitHub address doesn't name a repo. It looks like github.com/owner/name.");
         return false;
     }
     if (t.find("://") == std::string::npos && repo_text_ok(t))
@@ -5969,9 +6404,9 @@ bool source_from_text(const std::string &text, std::string &kind, std::string &v
         value = t;
         return true;
     }
-    why = t.empty() ? "Type a GitHub repo (owner/name) or a list's https:// address."
-          : t.find("://") != std::string::npos && !https ? "A list has to be at an https:// address."
-                                                         : "That isn't a GitHub repo (owner/name) or a list's https:// address.";
+    why = t.empty() ? tr("Type a GitHub repo (owner/name) or a list's https:// address.")
+          : t.find("://") != std::string::npos && !https ? tr("A list has to be at an https:// address.")
+                                                         : tr("That isn't a GitHub repo (owner/name) or a list's https:// address.");
     return false;
 }
 
@@ -5994,13 +6429,13 @@ bool Engine::add_source(const std::string &text, std::string &why)
             for (char &c : b) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (a == b)
             {
-                why = "That source is in your list already.";
+                why = tr("That source is in your list already.");
                 return false;
             }
         }
         if (g.sources.size() >= 30)
         {
-            why = "That's 30 sources, as many as the store keeps. Remove one first.";
+            why = tr("That's 30 sources, as many as the store keeps. Remove one first.");
             return false;
         }
         Source s;
@@ -6184,7 +6619,7 @@ bool Engine::bench()
     g.job = JobState();
     g.job.phase = Phase::Working;
     g.job.kind = "bench";
-    g.job.step = "Starting the speed test";
+    g.job.step = N_("Starting the speed test");
     return true;
 }
 
@@ -6200,13 +6635,26 @@ bool Engine::remove(const std::string &app_id, bool keep_saves)
     g.job.phase = Phase::Working;
     g.job.kind = "delete";
     g.job.app_id = app_id;
-    g.job.step = "Deleting";
+    g.job.step = N_("Deleting");
     return true;
 }
 
-void Engine::want_notes(const std::string &repo)
+void Engine::want_notes(const std::string &repo, bool force)
 {
     if (repo.find('/') == std::string::npos || repo.find("..") != std::string::npos) return;
+    if (force)
+    {
+        /* (2.7.2) The notes don't have the version wanted (kept from before it came out): asked again
+         * now, whatever the half hour says, but not more than every 20 seconds. */
+        std::lock_guard<std::mutex> l(g.m);
+        static std::map<std::string, double> forced;
+        double &last = forced[repo];
+        if (last > 0 && mono_s() - last < 20) return;
+        last = mono_s();
+        g.notes_at[repo] = mono_s();
+        g.notes_wanted.insert(repo);
+        return;
+    }
     std::lock_guard<std::mutex> l(g.m);
     if (!g.notes.count(repo))
     {
@@ -6224,6 +6672,13 @@ void Engine::want_notes(const std::string &repo)
     }
 }
 
+long long Engine::notes_fetches(const std::string &repo) const
+{
+    std::lock_guard<std::mutex> l(g.m);
+    auto it = g.notes_fetches.find(repo);
+    return it == g.notes_fetches.end() ? 0 : it->second;
+}
+
 int Engine::notes(const std::string &repo, std::vector<Release> &out) const
 {
     if (repo.find('/') == std::string::npos || repo.find("..") != std::string::npos) return -1;
@@ -6239,6 +6694,39 @@ int Engine::notes(const std::string &repo, std::vector<Release> &out) const
     return 0;
 }
 
+/* (2.6) */
+void Engine::want_translation(const std::string &text)
+{
+    if (text.empty() || text.size() > 12000) return;
+    const std::string key = std::string(language_code(language())) + '\x1f' + text;
+    std::lock_guard<std::mutex> l(g.m);
+    if (g.tr_done.count(key)) return;
+    g.tr_done[key] = {0, std::string()};
+    g.tr_wanted.push_back(key);
+}
+
+int Engine::translation(const std::string &text, std::string &out) const
+{
+    const std::string key = std::string(language_code(language())) + '\x1f' + text;
+    std::lock_guard<std::mutex> l(g.m);
+    const auto it = g.tr_done.find(key);
+    if (it == g.tr_done.end()) return -2; /* not asked */
+    if (it->second.first == -3)
+    {
+        if (mono_s() < g.tr_retry_at) return -1;
+        g.tr_done.erase(it); /* time to ask again */
+        return -2;
+    }
+    if (it->second.first == 1) out = it->second.second;
+    return it->second.first;
+}
+
+int Engine::translations_seen() const
+{
+    std::lock_guard<std::mutex> l(g.m);
+    return g.tr_gen;
+}
+
 /* The payloads read and write /data/recompstore: a store that couldn't reach /data
  * (running sandboxed, its folder elsewhere) can't hand them anything. */
 static bool payloads_can_reach(std::string &why)
@@ -6246,7 +6734,7 @@ static bool payloads_can_reach(std::string &why)
     if (g.data == "/data/recompstore" || std::getenv("RECOMP_TEST_COPIER") != nullptr)
         return true;
     slog("the store's folder is %s, not /data/recompstore: the payloads can't see its requests", g.data.c_str());
-    why = "Recomp Store doesn't have full access right now. Close it, check that your jailbreak (kstuff) is running, and open it again.";
+    why = tr("RecompStore doesn't have full access right now. Close it, check that your jailbreak (kstuff) is running, and open it again.");
     return false;
 }
 
@@ -6285,7 +6773,7 @@ static bool smp_file_ok(std::string &path, std::string &why)
     path = smp_path();
     if (path.empty())
     {
-        why = "Choose your ShadowMountPlus file in Settings first.";
+        why = tr("Choose your ShadowMountPlus file in Settings first.");
         return false;
     }
     char head[4] = {0};
@@ -6295,7 +6783,7 @@ static bool smp_file_ok(std::string &path, std::string &why)
     if (f) std::fclose(f);
     if (!got || std::memcmp(head, "\x7F" "ELF", 4) != 0 || stat(path.c_str(), &st) != 0 || st.st_size < 64)
     {
-        why = "That ShadowMountPlus file couldn't be read.";
+        why = tr("That ShadowMountPlus file couldn't be read.");
         slog("ShadowMountPlus: can't read %s", path.c_str());
         return false;
     }
@@ -6390,19 +6878,19 @@ int refresh_smp(std::string &why)
     {
         /* Running, but not taking requests (busy). */
         slog("ShadowMountPlus answered but didn't take the rescan: %s", reply.c_str());
-        why = "ShadowMountPlus is busy; it finds the game on its next look (every 15 seconds or so).";
+        why = tr("ShadowMountPlus is busy; it finds the game on its next look (every 15 seconds or so).");
         return 0;
     }
     std::string path;
     if (!smp_file_ok(path, why))
     {
-        if (smp_path().empty()) why = "ShadowMountPlus isn't running, and no file is chosen to start it.";
+        if (smp_path().empty()) why = tr("ShadowMountPlus isn't running, and no file is chosen to start it.");
         return 0;
     }
     /* (2.2.1) Not sent from here (see smp_file_ok): the launcher starts it once the store has
      * closed, for Open and Refresh home screen. */
     slog("ShadowMountPlus didn't answer on port 10101; the launcher starts it once the store closes");
-    why = "ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh home screen.";
+    why = tr("ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh home screen.");
     return 1;
 }
 
@@ -6540,7 +7028,7 @@ bool forget_smp(const std::string &title_id)
  * The list is looked for on its own thread (folders first, then each one's size), so the screens
  * never wait for it. Delete, Move and New title ID are jobs on the worker, as Delete on a game's
  * page is. Each acts only on a folder directly inside a homebrew folder the store knows, never on
- * Recomp Store's own, and checks afterwards that it did what it says. */
+ * RecompStore's own, and checks afterwards that it did what it says. */
 namespace
 {
 std::mutex g_home_m; /* home-todo.txt */
@@ -6548,16 +7036,16 @@ std::mutex g_home_m; /* home-todo.txt */
 /* A homebrew folder by name, as Customize's "Install new apps to" says it. */
 std::string place_name(const std::string &root)
 {
-    if (root == kHomebrew) return "Console storage";
-    if (root == "/mnt/ext1/homebrew") return "M.2 SSD";
-    if (root == "/mnt/ext0/homebrew") return "Extended storage";
+    if (root == kHomebrew) return tr("Console storage");
+    if (root == "/mnt/ext1/homebrew") return tr("M.2 SSD");
+    if (root == "/mnt/ext0/homebrew") return tr("Extended storage");
     if (root.rfind("/mnt/usb", 0) == 0 && root.size() > 8 && root[8] >= '0' && root[8] <= '7')
-        return std::string("USB drive ") + char('1' + (root[8] - '0'));
+        return trf("USB drive {n}", {{"n", std::string(1, char('1' + (root[8] - '0')))}});
     return root;
 }
 
 /* A folder the App manager may change: directly in a homebrew folder the store knows, named
- * plainly, never Recomp Store's own (by its name or its param.json), and one fs::deletable allows. */
+ * plainly, never RecompStore's own (by its name or its param.json), and one fs::deletable allows. */
 bool manageable(const std::string &folder, std::string &root, std::string &leaf, std::string &why)
 {
     const std::size_t slash = folder.find_last_of('/');
@@ -6569,7 +7057,7 @@ bool manageable(const std::string &folder, std::string &root, std::string &leaf,
         plain = plain && static_cast<unsigned char>(c) >= 0x20 && c != 0x7F && c != '\\';
     if (!plain)
     {
-        why = "That isn't a folder in a homebrew folder.";
+        why = tr("That isn't a folder in a homebrew folder.");
         return false;
     }
     std::string text;
@@ -6577,12 +7065,12 @@ bool manageable(const std::string &folder, std::string &root, std::string &leaf,
     const bool has_param = read_file(folder + "/sce_sys/param.json", text) && Json::parse(text, pj) && pj.is_object();
     if (leaf == "PPSA92000" || (has_param && pj["titleId"].str() == "PPSA92000"))
     {
-        why = "That's Recomp Store itself.";
+        why = tr("That's RecompStore itself.");
         return false;
     }
     if (!fs::deletable(folder, g.data))
     {
-        why = "The store won't change that folder.";
+        why = tr("The store won't change that folder.");
         return false;
     }
     return true;
@@ -6672,12 +7160,27 @@ void *console_main(void *)
 {
     for (;;)
     {
-        bool look = false;
+        bool look = false, smp_only = false;
         {
             std::lock_guard<std::mutex> l(g.m);
             look = g.console_again;
             g.console_again = false;
             g.console_looking = look;
+            smp_only = !look && g.smp_again;
+            if (look || smp_only) g.smp_again = false;
+        }
+        if (smp_only)
+        {
+            /* (2.6) A game's Ready to play: only ShadowMountPlus asked, not the folders looked in.
+             * Before, it was asked only by a look (Library > On this PS5, Settings > Storage), so a
+             * game's page said "Looking..." until one of those had been opened. */
+            std::string ver;
+            const int smp = ask_smp_version(ver);
+            std::lock_guard<std::mutex> l(g.m);
+            g.smp_state = smp;
+            g.smp_version = ver;
+            ++g.console_rev;
+            continue;
         }
         if (!look)
         {
@@ -6803,18 +7306,16 @@ void manage_done(int home, const std::string &note)
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
     g.job.home = home;
-    g.job.step = "Done";
+    g.job.step = N_("Done");
     g.job.note = note;
     g.console_again = true;
 }
 
 std::string size_words(std::uint64_t b)
 {
-    char t[32];
-    if (b >= (1ull << 30)) std::snprintf(t, sizeof t, "%.1f GB", double(b) / 1073741824.0);
-    else if (b >= (1ull << 20)) std::snprintf(t, sizeof t, "%.0f MB", double(b) / 1048576.0);
-    else std::snprintf(t, sizeof t, "%.0f KB", double(b) / 1024.0);
-    return t;
+    if (b >= (1ull << 30)) return trf("{size} GB", {{"size", decimal(double(b) / 1073741824.0, 1)}});
+    if (b >= (1ull << 20)) return trf("{size} MB", {{"size", decimal(double(b) / 1048576.0, 0)}});
+    return trf("{size} KB", {{"size", decimal(double(b) / 1024.0, 0)}});
 }
 
 /* The folder's app, by its param.json: its title ID and name ("" when it has none). */
@@ -6846,7 +7347,7 @@ void run_manage_delete(const std::string &folder)
         if (!app.empty())
         {
             slog("manage delete %s: refused: the store installed it as %s", folder.c_str(), app.c_str());
-            return fail_job("The store installed " + name + ": delete it from its page, so its game files and saves go with it as they should.");
+            return fail_job(trf("The store installed {name}: delete it from its page, so its game files and saves go with it as they should.", {{"name", name}}));
         }
     }
     const double t0 = mono_s();
@@ -6865,7 +7366,7 @@ void run_manage_delete(const std::string &folder)
     {
         std::string bad;
         int e = 0;
-        if (!fs::remove_tree(folder, files, bad, e, [&](std::size_t n) { set_job("Deleting", n, 0); }, {},
+        if (!fs::remove_tree(folder, files, bad, e, [&](std::size_t n) { set_job(N_("Deleting"), n, 0); }, {},
                              [&](const std::string &line) { slog("manage delete: %s", line.c_str()); }))
         {
             slog("manage delete %s: stopped at %s (errno %d) after %zu files", folder.c_str(), bad.c_str(), e, files);
@@ -6875,9 +7376,10 @@ void run_manage_delete(const std::string &folder)
                 g.console_again = true;
             }
             if (e == EACCES)
-                return fail_job(bad + " couldn't be deleted: the app made it for itself, and only the store's helper payload "
-                                      "can remove it. Make sure your payload loader is running (port 9021), then try again.");
-            return fail_job(bad + " couldn't be deleted (error " + std::to_string(e) + "). Close the app if it's running, then try again.");
+                return fail_job(trf("{file} couldn't be deleted: the app made it for itself, and only the store's helper payload "
+                                    "can remove it. Make sure your payload loader is running (port 9021), then try again.", {{"file", bad}}));
+            return fail_job(trf("{file} couldn't be deleted (error {error}). Close the app if it's running, then try again.",
+                                {{"file", bad}, {"error", std::to_string(e)}}));
         }
     }
     if (!fs::gone(folder))
@@ -6888,7 +7390,7 @@ void run_manage_delete(const std::string &folder)
             std::lock_guard<std::mutex> l(g.m);
             g.console_again = true;
         }
-        return fail_job(folder + " is still there. Close the app if it's running, then try again.");
+        return fail_job(trf("{folder} is still there. Close the app if it's running, then try again.", {{"folder", folder}}));
     }
     slog("manage delete %s: gone, in %.1f s", folder.c_str(), mono_s() - t0);
     scan_homebrew();
@@ -6896,10 +7398,10 @@ void run_manage_delete(const std::string &folder)
     int home = 0;
     const bool another = title_id_ok(tid) && !title_folder(tid).empty();
     if (title_id_ok(tid) && !another) home = forget_tile(tid);
-    std::string note = "Deleted " + name + ".";
-    if (another) note += " Another copy is still at " + title_folder(tid) + ".";
-    else if (home == 3) note += " Its tile comes off your home screen once the store closes.";
-    else if (home == 2) note += " ShadowMountPlus took its tile off your home screen.";
+    std::string note = trf("Deleted {name}.", {{"name", name}});
+    if (another) note += " " + trf("Another copy is still at {folder}.", {{"folder", title_folder(tid)}});
+    else if (home == 3) note += " " + std::string(tr("Its tile comes off your home screen once the store closes."));
+    else if (home == 2) note += " " + std::string(tr("ShadowMountPlus took its tile off your home screen."));
     manage_done(home, note);
 }
 
@@ -6912,14 +7414,14 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
     if (!manageable(folder, root, leaf, why)) { slog("manage move %s: refused: %s", folder.c_str(), why.c_str()); return fail_job(why); }
     const auto roots = homebrew_roots();
     if (std::find(roots.begin(), roots.end(), dest_root) == roots.end() || dest_root == root)
-        return fail_job("Pick another place to move it to.");
-    if (!exists(folder + "/eboot.bin")) return fail_job("Only an app can be moved (this folder has no eboot.bin).");
-    if (!drive_ready(drive_of(dest_root))) return fail_job(place_name(dest_root) + " isn't connected.");
+        return fail_job(tr("Pick another place to move it to."));
+    if (!exists(folder + "/eboot.bin")) return fail_job(tr("Only an app can be moved (this folder has no eboot.bin)."));
+    if (!drive_ready(drive_of(dest_root))) return fail_job(trf("{drive} isn't connected.", {{"drive", place_name(dest_root)}}));
     const std::string target = dest_root + "/" + leaf;
-    if (exists(target)) return fail_job(place_name(dest_root) + " already has a folder called " + leaf + ".");
+    if (exists(target)) return fail_job(trf("{drive} already has a folder called {folder}.", {{"drive", place_name(dest_root)}, {"folder", leaf}}));
     std::string tid, name;
     folder_app(folder, tid, name);
-    set_job("Working out its size", 0, 0);
+    set_job(N_("Working out its size"), 0, 0);
     std::uint64_t bytes = 0;
     std::size_t nfiles = 0;
     fs::tree_size(folder, bytes, nfiles);
@@ -6929,7 +7431,8 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
         if (free_bytes(drive, free_b)) /* (2.2.4) the real figures */
         {
             if (free_b < bytes + (64ull << 20))
-                return fail_job(place_name(dest_root) + " has " + size_words(free_b) + " free, and " + name + " needs " + size_words(bytes) + ".");
+                return fail_job(trf("{drive} has {free} free, and {name} needs {size}.",
+                                    {{"drive", place_name(dest_root)}, {"free", size_words(free_b)}, {"name", name}, {"size", size_words(bytes)}}));
         }
         else
             slog("manage move: couldn't read the free space on %s; trying anyway", drive.c_str());
@@ -6951,8 +7454,8 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
         std::size_t files = 0;
         std::string bad;
         int e = 0;
-        set_job("Copying", 0, bytes);
-        const bool ok = fs::copy_tree(folder, target, done, files, bad, e, [&](std::uint64_t so_far) { set_job("Copying", so_far, bytes); return true; }, {},
+        set_job(N_("Copying"), 0, bytes);
+        const bool ok = fs::copy_tree(folder, target, done, files, bad, e, [&](std::uint64_t so_far) { set_job(N_("Copying"), so_far, bytes); return true; }, {},
                                       [&](const std::string &line) { slog("manage move: %s", line.c_str()); });
         std::string bad2;
         if (!ok || !fs::same_tree(folder, target, bad2))
@@ -6965,15 +7468,15 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
                  fs::gone(target) ? "; the half copy is gone" : "; the half copy couldn't be removed");
             std::lock_guard<std::mutex> l(g.m);
             g.console_again = true;
-            fail_job(ok ? bad2 + " didn't copy whole. Nothing was moved."
-                        : e == ENOSPC ? place_name(dest_root) + " is full. Nothing was moved."
-                                      : (ok ? bad2 : bad) + " couldn't be copied (error " + std::to_string(e) + "). Nothing was moved.");
+            fail_job(ok ? trf("{file} didn't copy whole. Nothing was moved.", {{"file", bad2}})
+                        : e == ENOSPC ? trf("{drive} is full. Nothing was moved.", {{"drive", place_name(dest_root)}})
+                                      : trf("{file} couldn't be copied (error {error}). Nothing was moved.", {{"file", ok ? bad2 : bad}, {"error", std::to_string(e)}}));
             return;
         }
         slog("manage move: copied %zu files in the store, all checked", files);
     }
     /* Whole in the new place: the old folder goes. */
-    set_job("Deleting the old copy", 0, 0);
+    set_job(N_("Deleting the old copy"), 0, 0);
     std::size_t files = 0;
     const Copier d = run_copier("delete", "", folder, nullptr, "path0=" + folder + "\n");
     bool old_gone = d == Copier::Done;
@@ -6997,8 +7500,8 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
         std::lock_guard<std::mutex> l(g.m);
         g.console_again = true;
         g.job.phase = Phase::Failed;
-        g.job.error = name + " is copied to " + place_name(dest_root) + ", but the old copy in " + place_name(root) +
-                      " couldn't be deleted. Close the app if it's running, then delete the old one here.";
+        g.job.error = trf("{name} is copied to {drive}, but the old copy in {old} couldn't be deleted. Close the app if it's running, then delete the old one here.",
+                          {{"name", name}, {"drive", place_name(dest_root)}, {"old", place_name(root)}});
         return;
     }
     slog("manage move %s: done in %.1f s", folder.c_str(), mono_s() - t0);
@@ -7009,8 +7512,8 @@ void run_manage_move(const std::string &folder, const std::string &dest_root)
         ++g.revision;
     }
     if (title_id_ok(tid)) queue_home("unmount", tid);
-    manage_done(title_id_ok(tid) ? 3 : 0, "Moved " + name + " to " + place_name(dest_root) + "." +
-                                             (title_id_ok(tid) ? " Its tile opens it from there once the store closes." : ""));
+    manage_done(title_id_ok(tid) ? 3 : 0, trf("Moved {name} to {drive}.", {{"name", name}, {"drive", place_name(dest_root)}}) +
+                                             (title_id_ok(tid) ? " " + std::string(tr("Its tile opens it from there once the store closes.")) : std::string()));
 }
 
 /* New title ID: the next one free in the block the title ID guard uses, in its param.json, and
@@ -7021,11 +7524,11 @@ void run_manage_retitle(const std::string &folder)
     if (!manageable(folder, root, leaf, why)) { slog("manage retitle %s: refused: %s", folder.c_str(), why.c_str()); return fail_job(why); }
     std::string old, name;
     folder_app(folder, old, name);
-    if (!exists(folder + "/eboot.bin") || !title_id_ok(old)) return fail_job("Only an app with a title ID in its param.json can get a new one.");
+    if (!exists(folder + "/eboot.bin") || !title_id_ok(old)) return fail_job(tr("Only an app with a title ID in its param.json can get a new one."));
     const std::string fresh = free_move_id();
-    if (fresh.empty()) return fail_job("There's no free title ID left in the store's block.");
+    if (fresh.empty()) return fail_job(tr("There's no free title ID left in the store's block."));
     const std::string target = root + "/" + fresh;
-    if (exists(target)) return fail_job(place_name(root) + " already has a folder called " + fresh + ".");
+    if (exists(target)) return fail_job(trf("{drive} already has a folder called {folder}.", {{"drive", place_name(root)}, {"folder", fresh}}));
     std::vector<std::pair<std::string, std::string>> none;
     const std::string app = store_app_of(folder, none);
     slog("manage retitle %s: %s -> %s (%s)%s", folder.c_str(), old.c_str(), fresh.c_str(), name.c_str(),
@@ -7034,7 +7537,7 @@ void run_manage_retitle(const std::string &folder)
     if (!retitle(folder, old, fresh, why))
     {
         slog("manage retitle %s: %s", folder.c_str(), why.c_str());
-        return fail_job("Its param.json couldn't be changed (" + why + "). Nothing changed.");
+        return fail_job(trf("Its param.json couldn't be changed ({why}). Nothing changed.", {{"why", tr(why)}}));
     }
     if (std::rename(folder.c_str(), target.c_str()) != 0)
     {
@@ -7042,7 +7545,7 @@ void run_manage_retitle(const std::string &folder)
         std::string back;
         if (!retitle(folder, fresh, old, back)) slog("manage retitle %s: couldn't put its param.json back: %s", folder.c_str(), back.c_str());
         slog("manage retitle %s: rename to %s failed (errno %d)", folder.c_str(), target.c_str(), e);
-        return fail_job("Its folder couldn't be renamed (error " + std::to_string(e) + "). Close the app if it's running. Nothing changed.");
+        return fail_job(trf("Its folder couldn't be renamed (error {error}). Close the app if it's running. Nothing changed.", {{"error", std::to_string(e)}}));
     }
     if (!app.empty())
     {
@@ -7056,8 +7559,9 @@ void run_manage_retitle(const std::string &folder)
     else
         scan_homebrew();
     const int home = forget_tile(old);
-    manage_done(3, name + " is " + fresh + " now. Its new tile shows up once the store closes" +
-                       (home == 3 ? ", and the old one goes." : ".") + " Saves it made as " + old + " stay with " + old + ".");
+    manage_done(3, (home == 3 ? trf("{name} is {id} now. Its new tile shows up once the store closes, and the old one goes.", {{"name", name}, {"id", fresh}})
+                              : trf("{name} is {id} now. Its new tile shows up once the store closes.", {{"name", name}, {"id", fresh}})) +
+                       " " + trf("Saves it made as {old} stay with {old}.", {{"old", old}}));
 }
 } // namespace
 
@@ -7066,7 +7570,7 @@ void run_manage(const std::string &kind, const std::string &folder, const std::s
     if (kind == "mdelete") run_manage_delete(folder);
     else if (kind == "mmove") run_manage_move(folder, dest);
     else if (kind == "mretitle") run_manage_retitle(folder);
-    else fail_job("The store doesn't know that.");
+    else fail_job(tr("The store doesn't know that."));
 }
 
 std::vector<ConsoleApp> Engine::console_apps(bool *looking) const
@@ -7082,17 +7586,356 @@ unsigned Engine::console_revision() const
     return g.console_rev;
 }
 
-void Engine::look_console()
+static void start_console_thread() /* (g.m held) */
 {
     static bool started = false;
-    std::lock_guard<std::mutex> l(g.m);
     if (!started)
     {
         pthread_t t;
         started = create_title_thread(&t, console_main, nullptr) == 0;
         if (started) pthread_detach(t);
     }
+}
+
+void Engine::look_console()
+{
+    std::lock_guard<std::mutex> l(g.m);
+    start_console_thread();
     g.console_again = true;
+}
+
+void Engine::ask_smp()
+{
+    std::lock_guard<std::mutex> l(g.m);
+    start_console_thread();
+    g.smp_again = true;
+}
+
+/* ---- (2.6) Files: My Apps > Drives' file manager ------------------------------------------------
+ * The player's own files on the console's storage and on drives: folders opened, files and folders
+ * copied, moved, renamed, deleted, new folders made. Never the store's own folder or data, never a
+ * homebrew folder or an app's folder in one (My Apps moves and deletes apps, keeping track of them). */
+namespace
+{
+/* "/data", "/mnt/usb0".."/mnt/usb7", "/mnt/ext0", "/mnt/ext1": the roots the file manager shows. */
+bool files_root(const std::string &p)
+{
+    if (p == "/data") return true;
+    for (int i = 0; i < 8; ++i) if (p == "/mnt/usb" + std::to_string(i)) return true;
+    return p == "/mnt/ext0" || p == "/mnt/ext1";
+}
+std::string files_root_of(const std::string &p)
+{
+    if (p.rfind("/data/", 0) == 0 || p == "/data") return "/data";
+    if (p.rfind("/mnt/", 0) != 0) return "";
+    const std::size_t end = p.find('/', 5);
+    const std::string r = end == std::string::npos ? p : p.substr(0, end);
+    return files_root(r) ? r : std::string();
+}
+/* Spelled plainly under one of the roots: no ".", ".." or empty parts, no control characters. */
+bool files_plain(const std::string &p)
+{
+    if (files_root_of(p).empty() || p.size() > 1000 || p.back() == '/') return false;
+    if (p.find("//") != std::string::npos || p.find("/./") != std::string::npos || p.find("/../") != std::string::npos) return false;
+    if (p.size() >= 3 && (p.compare(p.size() - 3, 3, "/..") == 0 || p.compare(p.size() - 2, 2, "/.") == 0)) return false;
+    for (const char c : p) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F || c == '\\') return false;
+    return true;
+}
+/* The store's own: its data (/data/recompstore) and its app's folder, wherever it is. */
+bool files_store_own(const std::string &p0)
+{
+    std::string data;
+    {
+        std::lock_guard<std::mutex> l(g.m);
+        data = lower_text(g.data);
+    }
+    /* In any case: a drive may not tell capitals apart, and a PC may have named it "Homebrew". */
+    const std::string p = lower_text(p0);
+    auto in = [&](const std::string &d) { return p == d || p.rfind(d + "/", 0) == 0; };
+    /* What came from a phone (Uploads) is the player's: what's in it may be moved or deleted. */
+    if (!data.empty() && p.rfind(data + "/uploads/", 0) == 0) return false;
+    if (in(data) || in("/data/recompstore")) return true;
+    const std::string r = files_root_of(p);
+    if (r.empty()) return false;
+    if (in(r + "/homebrew/ppsa92000")) return true;
+    /* (2.7.1) Its folder by any other name ("RecompStore" on an M.2 drive): its param.json says so. */
+    const std::string hb = r + "/homebrew/";
+    if (p.size() <= hb.size() || p.rfind(hb, 0) != 0) return false;
+    const std::size_t end = p.find('/', hb.size());
+    const std::string folder = p0.substr(0, end == std::string::npos ? p0.size() : end);
+    std::string text;
+    Json pj;
+    return read_file(folder + "/sce_sys/param.json", text) && Json::parse(text, pj) && pj.is_object() && pj["titleId"].str() == "PPSA92000";
+}
+/* A symbolic link on the way to p (p itself, or a folder it's in): the checks go by how a path is
+ * spelled, and a link could take them somewhere else. */
+bool files_link_on_way(const std::string &p)
+{
+    std::size_t at = 1;
+    while (at <= p.size())
+    {
+        std::size_t e = p.find('/', at);
+        if (e == std::string::npos) e = p.size();
+        struct stat st;
+        if (lstat(p.substr(0, e).c_str(), &st) == 0 && S_ISLNK(st.st_mode)) return true;
+        at = e + 1;
+    }
+    return false;
+}
+/* A link anywhere under p (a copy would follow it, round and round). */
+bool files_tree_has_link(const std::string &p, int depth = 0)
+{
+    if (depth > 48) return true;
+    DIR *d = opendir(p.c_str());
+    if (!d) return false;
+    bool found = false;
+    while (!found)
+    {
+        dirent *e = readdir(d);
+        if (!e) break;
+        const std::string n = e->d_name;
+        if (n == "." || n == "..") continue;
+        struct stat st;
+        const std::string full = p + "/" + n;
+        if (lstat(full.c_str(), &st) != 0) continue;
+        if (S_ISLNK(st.st_mode)) found = true;
+        else if (S_ISDIR(st.st_mode)) found = files_tree_has_link(full, depth + 1);
+    }
+    closedir(d);
+    return found;
+}
+} // namespace
+
+bool files_may_write_in(const std::string &dir)
+{
+    if (!files_root(dir) && !files_plain(dir)) return false;
+    if (files_store_own(dir) || files_link_on_way(dir)) return false;
+    /* Nothing straight into a homebrew folder: there, a folder is an app to My Apps. */
+    const std::string r = files_root_of(dir);
+    return lower_text(dir) != r + "/homebrew";
+}
+
+bool files_may_change(const std::string &path, std::string &why)
+{
+    if (!files_plain(path) || files_root(path)) { why = tr("That can't be changed here."); return false; }
+    if (files_store_own(path)) { why = tr("That's RecompStore's own, so it stays as it is."); return false; }
+    const std::string r = files_root_of(path), low = lower_text(path);
+    if (low == r + "/homebrew") { why = tr("That's a homebrew folder: apps are found there, so it stays."); return false; }
+    const std::size_t slash = low.find_last_of('/');
+    if (low.substr(0, slash) == r + "/homebrew") { why = tr("That's an app's folder: move or delete apps in My Apps > On this PS5."); return false; }
+    if (files_link_on_way(path.substr(0, path.find_last_of('/')))) { why = tr("That's through a link to somewhere else, so it stays."); return false; }
+    return true;
+}
+
+namespace
+{
+std::string files_base(const std::string &p) { return p.substr(p.find_last_of('/') + 1); }
+/* A name not taken in dir: "ROMs", else "ROMs (2)", "ROMs (3)" ("game.iso" -> "game (2).iso"). */
+std::string files_free_name(const std::string &dir, const std::string &name)
+{
+    struct stat st;
+    if (lstat((dir + "/" + name).c_str(), &st) != 0) return dir + "/" + name;
+    std::string stem = name, ext;
+    const std::size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) { stem = name.substr(0, dot); ext = name.substr(dot); }
+    for (int i = 2; i < 1000; ++i)
+    {
+        const std::string t = dir + "/" + stem + " (" + std::to_string(i) + ")" + ext;
+        if (lstat(t.c_str(), &st) != 0) return t;
+    }
+    return "";
+}
+/* One file, its bytes copied (made 0777, as the store's installs are). */
+bool files_copy_file(const std::string &from, const std::string &to, std::uint64_t total, const std::string &step, std::string &why)
+{
+    const int in = open(from.c_str(), O_RDONLY);
+    if (in < 0) { why = trf("It couldn't be read ({error}).", {{"error", std::strerror(errno)}}); return false; }
+    const int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0777);
+    if (out < 0) { why = trf("It couldn't be written there ({error}).", {{"error", std::strerror(errno)}}); close(in); return false; }
+    std::vector<char> buf(std::size_t(4) << 20);
+    std::uint64_t done = 0;
+    bool ok = true;
+    for (;;)
+    {
+        const ssize_t n = read(in, buf.data(), buf.size());
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) { why = trf("It couldn't be read ({error}).", {{"error", std::strerror(errno)}}); ok = false; break; }
+        if (n == 0) break;
+        ssize_t at = 0;
+        while (at < n)
+        {
+            const ssize_t w = write(out, buf.data() + at, std::size_t(n - at));
+            if (w < 0 && errno == EINTR) continue;
+            if (w <= 0) { why = errno == ENOSPC ? std::string(tr("There isn't room for it there.")) : trf("It couldn't be written ({error}).", {{"error", std::strerror(errno)}}); ok = false; break; }
+            at += w;
+        }
+        if (!ok) break;
+        done += std::uint64_t(n);
+        set_job(step, done, total);
+        if (cancel_now()) { why = tr("Stopped. Nothing was left half copied."); ok = false; break; }
+    }
+    close(in);
+    if (ok && fsync(out) != 0) { why = trf("It couldn't be written ({error}).", {{"error", std::strerror(errno)}}); ok = false; }
+    if (close(out) != 0 && ok) { why = trf("It couldn't be written ({error}).", {{"error", std::strerror(errno)}}); ok = false; }
+    struct stat st;
+    if (ok && (lstat(to.c_str(), &st) != 0 || std::uint64_t(st.st_size) != total)) { why = tr("It didn't copy whole."); ok = false; }
+    if (!ok) unlink(to.c_str());
+    return ok;
+}
+void files_done(const std::string &note)
+{
+    std::lock_guard<std::mutex> l(g.m);
+    g.job.phase = Phase::Done;
+    g.job.step = N_("Done");
+    g.job.note = note;
+    g.console_again = true; /* Drives' sizes, looked at again */
+}
+} // namespace
+
+namespace
+{
+void run_files(const std::string &kind, const std::string &src, const std::string &dir)
+{
+    const std::string name = files_base(src);
+    std::string why;
+    struct stat st;
+    if (!files_may_change(src, why) && !(kind == "fcopy" && files_plain(src) && !files_store_own(src)))
+        return fail_job(why);
+    if (lstat(src.c_str(), &st) != 0) return fail_job(trf("{name} isn't there any more.", {{"name", name}}));
+    const bool is_dir = S_ISDIR(st.st_mode);
+    if (files_link_on_way(src.substr(0, src.find_last_of('/'))) || (kind != "fdelete" && S_ISLNK(st.st_mode)))
+        return fail_job(trf("{name} is through a link to somewhere else, so it stays as it is.", {{"name", name}}));
+    slog("files: %s %s%s%s", kind.c_str(), src.c_str(), dir.empty() ? "" : " -> ", dir.c_str());
+    if (kind == "fdelete")
+    {
+        std::size_t files = 0;
+        std::string bad;
+        int err = 0;
+        const bool ok = is_dir ? recomp::fs::remove_tree(src, files, bad, err, [&](std::size_t n) { set_job(N_("Deleting"), n, 0); })
+                               : unlink(src.c_str()) == 0;
+        if (!ok || !recomp::fs::gone(src))
+            return fail_job(bad.empty() ? trf("{name} couldn't all be deleted.", {{"name", name}})
+                                        : trf("{name} couldn't all be deleted: {file} stayed.", {{"name", name}, {"file", files_base(bad)}}));
+        return files_done(trf("Deleted {name}.", {{"name", name}}));
+    }
+    if (!files_may_write_in(dir)) return fail_job(tr("Things can't be put in that folder."));
+    if (is_dir && (dir == src || dir.rfind(src + "/", 0) == 0)) return fail_job(tr("A folder can't go inside itself."));
+    if (src.substr(0, src.find_last_of('/')) == dir && kind == "fmove") return fail_job(trf("{name} is in this folder already.", {{"name", name}}));
+    const std::string dest = files_free_name(dir, name);
+    if (dest.empty()) return fail_job(trf("There are too many copies of {name} there already.", {{"name", name}}));
+    const std::string dest_name = files_base(dest);
+    if (kind == "fmove" && std::rename(src.c_str(), dest.c_str()) == 0)
+        return files_done(dest_name != name ? trf("Moved {name}, as {new_name}.", {{"name", name}, {"new_name", dest_name}})
+                                            : trf("Moved {name}.", {{"name", name}}));
+    /* Copied (a move to another drive: copied, checked, then the old one deleted). */
+    std::uint64_t total = 0;
+    std::size_t nfiles = 0;
+    set_job(N_("Counting"), 0, 0);
+    if (is_dir) recomp::fs::tree_size(src, total, nfiles);
+    else total = std::uint64_t(st.st_size);
+    std::uint64_t free = 0;
+    if (free_bytes(dir, free) && free > 0 && total > free)
+        return fail_job(trf("There isn't room: {name} takes {size}, and {free} is free there.", {{"name", name}, {"size", size_words(total)}, {"free", size_words(free)}}));
+    if (is_dir && files_tree_has_link(src)) return fail_job(trf("{name} has links to other places in it, so it can't be copied here.", {{"name", name}}));
+    const std::string step = kind == "fmove" ? N_("Moving") : N_("Copying");
+    /* Picked again now (counting takes a while, and something else may have made one meanwhile). */
+    const std::string dest2 = files_free_name(dir, name);
+    if (dest2.empty()) return fail_job(trf("There are too many copies of {name} there already.", {{"name", name}}));
+    const std::string &to = dest2;
+    set_job(step, 0, total);
+    bool ok = true;
+    if (is_dir)
+    {
+        std::uint64_t bytes = 0;
+        std::size_t files = 0;
+        std::string bad;
+        int err = 0;
+        ok = recomp::fs::copy_tree(src, to, bytes, files, bad, err, [&](std::uint64_t so_far) {
+            set_job(step, so_far, total);
+            return !cancel_now();
+        });
+        if (!ok) why = cancel_now() ? std::string(tr("Stopped. Nothing was left half copied.")) : err == ENOSPC ? std::string(tr("There isn't room for it there."))
+                                    : trf("{file} couldn't be copied ({error}).", {{"file", files_base(bad)}, {"error", std::strerror(err)}});
+        if (ok && kind == "fmove") sync(); /* on the drive before the old one goes */
+        if (ok && !recomp::fs::same_tree(src, to, bad)) { ok = false; why = trf("{file} didn't copy whole.", {{"file", files_base(bad)}}); }
+        /* What was copied goes; a folder already there by that name (made meanwhile) never does. */
+        if (!ok && !(err == EEXIST && bad == to))
+        {
+            std::size_t n = 0;
+            std::string b;
+            int e = 0;
+            recomp::fs::remove_tree(to, n, b, e);
+        }
+    }
+    else
+        ok = files_copy_file(src, to, total, step, why);
+    if (!ok) return fail_job(why);
+    const std::string to_name = files_base(to);
+    const bool as = to_name != name;
+    if (kind == "fcopy")
+        return files_done(as ? trf("Copied {name}, as {new_name}.", {{"name", name}, {"new_name", to_name}}) : trf("Copied {name}.", {{"name", name}}));
+    std::size_t n = 0;
+    std::string b;
+    int e = 0;
+    const bool gone = is_dir ? recomp::fs::remove_tree(src, n, b, e) && recomp::fs::gone(src) : unlink(src.c_str()) == 0;
+    files_done(gone ? (as ? trf("Moved {name}, as {new_name}.", {{"name", name}, {"new_name", to_name}}) : trf("Moved {name}.", {{"name", name}}))
+                    : (as ? trf("Copied {name}, as {new_name}, but the old one couldn't be deleted.", {{"name", name}, {"new_name", to_name}})
+                          : trf("Copied {name}, but the old one couldn't be deleted.", {{"name", name}})));
+}
+} // namespace
+
+bool files_mkdir(const std::string &dir, const std::string &name, std::string &why)
+{
+    if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos || name.size() > 200) { why = tr("That name won't work for a folder."); return false; }
+    if (!files_may_write_in(dir)) { why = tr("A folder can't be made there."); return false; }
+    const std::string p = dir + "/" + name;
+    if (!files_plain(p)) { why = tr("That name won't work for a folder."); return false; }
+    struct stat st;
+    if (lstat(p.c_str(), &st) == 0) { why = trf("{name} is there already.", {{"name", name}}); return false; }
+    if (mkdir(p.c_str(), 0777) != 0) { why = trf("It couldn't be made ({error}).", {{"error", std::strerror(errno)}}); return false; }
+    return true;
+}
+
+bool files_rename(const std::string &path, const std::string &name, std::string &why)
+{
+    if (!files_may_change(path, why)) return false;
+    if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos || name.size() > 200) { why = tr("That name won't work."); return false; }
+    const std::string to = path.substr(0, path.find_last_of('/')) + "/" + name;
+    if (to == path) return true;
+    if (!files_plain(to)) { why = tr("That name won't work."); return false; }
+    struct stat st, self;
+    /* Only a change of capitals may land on itself (a drive that doesn't tell them apart): the same
+     * file, never another one spelled that way. */
+    if (lstat(to.c_str(), &st) == 0 &&
+        (lstat(path.c_str(), &self) != 0 || st.st_dev != self.st_dev || st.st_ino != self.st_ino)) { why = trf("{name} is there already.", {{"name", name}}); return false; }
+    if (files_link_on_way(path.substr(0, path.find_last_of('/')))) { why = tr("That's through a link to somewhere else, so it stays."); return false; }
+    if (std::rename(path.c_str(), to.c_str()) != 0) { why = trf("It couldn't be renamed ({error}).", {{"error", std::strerror(errno)}}); return false; }
+    return true;
+}
+
+bool Engine::files_job(const std::string &kind, const std::string &src, const std::string &dest_dir, std::string &why)
+{
+    if (kind != "fcopy" && kind != "fmove" && kind != "fdelete") return false;
+    if (kind != "fcopy" && !files_may_change(src, why)) return false;
+    if (kind == "fcopy" && (!files_plain(src) || files_store_own(src))) { why = tr("That can't be copied."); return false; }
+    if (kind != "fdelete" && !files_may_write_in(dest_dir)) { why = tr("Things can't be put in that folder."); return false; }
+    std::lock_guard<std::mutex> l(g.m);
+    if (g.job.phase == Phase::Working || !g.pending_install.empty() || !g.pending_setup_app.empty() || g.pending_bench ||
+        !g.pending_delete.empty() || !g.pending_manage.empty() || !g.pending_files.empty())
+    {
+        why = tr("Wait for what's going to finish first.");
+        return false;
+    }
+    g.pending_files = kind;
+    g.pending_files_src = src;
+    g.pending_files_dir = dest_dir;
+    g.cancel_wanted = false; /* a Stop from now on counts */
+    g.job = JobState();
+    g.job.phase = Phase::Working;
+    g.job.kind = "files";
+    g.job.app_id = src;
+    g.job.step = kind == "fdelete" ? N_("Deleting") : kind == "fmove" ? N_("Moving") : N_("Copying");
+    return true;
 }
 
 bool Engine::manage(const std::string &kind, const std::string &folder, const std::string &dest)
@@ -7109,7 +7952,7 @@ bool Engine::manage(const std::string &kind, const std::string &folder, const st
     g.job.phase = Phase::Working;
     g.job.kind = kind;
     g.job.app_id = folder;
-    g.job.step = kind == "mdelete" ? "Deleting" : kind == "mmove" ? "Moving" : "Changing its title ID";
+    g.job.step = kind == "mdelete" ? N_("Deleting") : kind == "mmove" ? N_("Moving") : N_("Changing its title ID");
     return true;
 }
 
@@ -7157,16 +8000,31 @@ static std::vector<std::string> g_open_home; /* (2.2) the home screen changes ha
  * (2.2.1) "reload_smp" (title_id the store's) sends ShadowMountPlus again, then as "refresh".
  * Every job carries the player's ShadowMountPlus file (path=) when there is one: the launcher
  * starts it if nothing answers, the store being closed by then. */
+namespace
+{
+bool read_payload(const char *name, std::string &elf)
+{
+    auto good = [&] { return elf.size() >= 64 && elf.compare(0, 4, "\x7F" "ELF") == 0; };
+    if (read_file(std::string(PORPOISE_APP) + "/assets/payloads/" + name, elf) && good()) return true;
+    if (read_file(g.data + "/payloads/" + name, elf) && good())
+    {
+        slog("payload %s: from the kept copy (the app's folder doesn't have it)", name);
+        return true;
+    }
+    return false;
+}
+} // namespace
+
 static bool send_launcher(const std::string &title_id, const std::string &mode, std::string &why)
 {
     if (!title_id_ok(title_id))
     {
-        why = "Its title ID isn't one the PS5 can open.";
+        why = tr("Its title ID isn't one the PS5 can open.");
         return false;
     }
     if (data_lost(-1))
     {
-        why = kStorageLost;
+        why = tr(kStorageLost);
         return false;
     }
     std::string smp_file, smp_why;
@@ -7180,10 +8038,10 @@ static bool send_launcher(const std::string &title_id, const std::string &mode, 
         return false;
     const std::string elf_path = std::string(PORPOISE_APP) + "/assets/payloads/recompstore-launcher.elf";
     std::string elf;
-    if (!read_file(elf_path, elf) || elf.size() < 64 || elf.compare(0, 4, "\x7F" "ELF") != 0)
+    if (!read_payload("recompstore-launcher.elf", elf))
     {
         slog("open %s: the app has no launcher payload (%s)", title_id.c_str(), elf_path.c_str());
-        why = "The store's launcher is missing. Reinstall Recomp Store.";
+        why = tr("The store's launcher is missing. Reinstall RecompStore.");
         return false;
     }
     const std::string jd = g.data + "/launch";
@@ -7216,7 +8074,7 @@ static bool send_launcher(const std::string &title_id, const std::string &mode, 
     if (!write_file(jd + "/job.txt", job.data(), job.size()))
     {
         slog("open %s: couldn't write the launcher's job in %s", title_id.c_str(), jd.c_str());
-        why = data_lost(-1) ? kStorageLost : "The store couldn't write to its folder.";
+        why = data_lost(-1) ? tr(kStorageLost) : tr("The store couldn't write to its folder.");
         return false;
     }
     {
@@ -7229,7 +8087,7 @@ static bool send_launcher(const std::string &title_id, const std::string &mode, 
     {
         std::remove((jd + "/job.txt").c_str());
         slog("open %s: no payload loader answered on port 9021 (errno %d)", title_id.c_str(), err);
-        why = "Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.";
+        why = tr("Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.");
         return false;
     }
     g_open_token = token;
@@ -7245,6 +8103,25 @@ static bool send_launcher(const std::string &title_id, const std::string &mode, 
 }
 
 bool open_game(const std::string &title_id, std::string &why) { return send_launcher(title_id, "", why); }
+
+int title_on_home(const std::string &title_id)
+{
+    if (title_id.size() != 9) return -1;
+    bool any = false;
+    for (const char *p : {"/system_data/priv/mms/app.db", "/system_data/priv/mms/app.db-wal"})
+    {
+        std::string db;
+        if (!read_file(p, db)) continue;
+        any = true;
+        if (db.find(title_id) != std::string::npos)
+        {
+            slog("open %s: on the home screen", title_id.c_str());
+            return 1;
+        }
+    }
+    slog("open %s: %s", title_id.c_str(), any ? "not on the home screen yet; it's added once the store closes" : "app.db can't be read, so it can't say");
+    return any ? 0 : -1;
+}
 
 bool refresh_home(std::string &why) { return send_launcher("PPSA92000", "refresh", why); }
 
@@ -7264,13 +8141,13 @@ bool refresh_result(std::string &what)
         /* (2.2.1) Back from Reload ShadowMountPlus. */
         const bool restarted = field_of(st, "restarted") == "1";
         slog("reload ShadowMountPlus: back (%s, %d change(s) made)", restarted ? "it restarted and answers" : smp ? "it answers, but didn't restart" : "it doesn't answer", changes);
-        what = restarted && smp ? "ShadowMountPlus reloaded" : smp ? "ShadowMountPlus didn't restart" : "ShadowMountPlus didn't come back";
+        what = restarted && smp ? tr("ShadowMountPlus reloaded") : smp ? tr("ShadowMountPlus didn't restart") : tr("ShadowMountPlus didn't come back");
         return true;
     }
     const bool started = field_of(st, "started") == "1";
     slog("refresh home screen: back (ShadowMountPlus %s, %d change(s) made)", smp ? (started ? "started and answered" : "answered") : "didn't answer", changes);
-    what = smp ? (started ? "ShadowMountPlus started. Your home screen is up to date" : "Your home screen is up to date")
-               : "ShadowMountPlus didn't answer, so your home screen didn't change";
+    what = smp ? (started ? tr("ShadowMountPlus started. Your home screen is up to date") : tr("Your home screen is up to date"))
+               : tr("ShadowMountPlus didn't answer, so your home screen didn't change");
     return true;
 }
 
@@ -7349,10 +8226,10 @@ bool update_store(std::string &why)
         return false;
     const std::string elf_path = std::string(PORPOISE_APP) + "/assets/payloads/RecompStore-Installer.elf";
     std::string elf;
-    if (!read_file(elf_path, elf) || elf.size() < 64 || elf.compare(0, 4, "\x7F" "ELF") != 0)
+    if (!read_payload("RecompStore-Installer.elf", elf))
     {
         slog("store update: the app has no installer payload (%s)", elf_path.c_str());
-        why = "The store's installer is missing. Send RecompStore-Installer.elf to your PS5 instead.";
+        why = tr("The store's installer is missing. Send RecompStore-Installer.elf to your PS5 instead.");
         return false;
     }
     const std::string jd = g.data + "/selfupdate";
@@ -7370,13 +8247,13 @@ bool update_store(std::string &why)
     }
     if (zip.empty() || !exists(zip))
     {
-        why = "The update's download is missing. Try again.";
+        why = tr("The update's download is missing. Try again.");
         return false;
     }
     const std::string job = std::string("token=") + token + "\nmode=update\nzip=" + zip + "\nsha256=" + zsha + "\nversion=" + zver + "\n";
     if (!write_file(jd + "/job.txt", job.data(), job.size()))
     {
-        why = "The store couldn't write to its folder.";
+        why = tr("The store couldn't write to its folder.");
         return false;
     }
     int err = 0;
@@ -7384,7 +8261,7 @@ bool update_store(std::string &why)
     {
         std::remove((jd + "/job.txt").c_str());
         slog("store update: no payload loader answered on port 9021 (errno %d)", err);
-        why = "Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.";
+        why = tr("Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.");
         return false;
     }
     g_update_token = token;
@@ -7482,7 +8359,7 @@ bool Engine::setup(const std::string &app_id, const std::string &slot_key, const
     g.job.kind = "setup";
     g.job.slot = slot_key;
     g.job.app_id = app_id;
-    g.job.step = "Reading the disc image";
+    g.job.step = N_("Reading the disc image");
     return true;
 }
 
@@ -7499,7 +8376,7 @@ bool Engine::fetch_update(const std::string &app_id, const std::string &slot_key
     g.job.kind = "setup";
     g.job.slot = slot_key;
     g.job.app_id = app_id;
-    g.job.step = "Finding the update";
+    g.job.step = N_("Finding the update");
     return true;
 }
 
@@ -7518,7 +8395,7 @@ std::vector<Place> places()
             while (dirent *e = readdir(d))
                 if (std::strcmp(e->d_name, ".") && std::strcmp(e->d_name, "..")) { any = true; break; }
             closedir(d);
-            if (any) out.push_back({"USB drive " + std::to_string(i + 1), p});
+            if (any) out.push_back({trf("USB drive {n}", {{"n", std::to_string(i + 1)}}), p});
         }
     }
     for (int i = 0; i < 2; ++i)
@@ -7527,10 +8404,10 @@ std::vector<Place> places()
         if (DIR *d = opendir(p.c_str()))
         {
             closedir(d);
-            out.push_back({i == 0 ? "Extended storage" : "Extended storage 2", p});
+            out.push_back({i == 0 ? std::string(tr("Extended storage")) : std::string(tr("Extended storage 2")), p});
         }
     }
-    out.push_back({"Console storage", "/data"});
+    out.push_back({tr("Console storage"), "/data"});
     /* (2.3.0) What came from a phone (Upload from your phone). */
     {
         std::string data;
@@ -7538,7 +8415,7 @@ std::vector<Place> places()
             std::lock_guard<std::mutex> l(g.m);
             data = g.data;
         }
-        if (!data.empty() && exists(data + "/uploads")) out.insert(out.begin(), Place{"Uploads", data + "/uploads"});
+        if (!data.empty() && exists(data + "/uploads")) out.insert(out.begin(), Place{tr("Uploads"), data + "/uploads"});
     }
     return out;
 }
@@ -7717,7 +8594,21 @@ bool slot_ready(const App &a, const Slot &s)
         if (seen.size() > 256) seen.clear();
         auto it = seen.find(key);
         if (it != seen.end() && mono_s() - it->second.first < 2.0) return it->second.second;
-        const bool ok = exists_any_case(dir, file);
+        bool ok = exists_any_case(dir, file);
+        if (ok && s.raw && !s.media.empty())
+        {
+            /* (2.7.1) A Title Update in place for another release of the game isn't set up:
+             * the port won't take it, so the store asks for the right one. */
+            stfs::Package tu;
+            std::string why;
+            char media[16] = "";
+            if (tu.open(dir + "/" + file, why)) std::snprintf(media, sizeof media, "%08X", tu.media_id());
+            ok = s.media == media;
+            static std::set<std::string> told;
+            if (!ok && told.insert(dir + "/" + file).second)
+                slog("setup %s: %s/%s is for media %s, not %s, so it isn't counted as set up", a.id.c_str(), dir.c_str(), file.c_str(),
+                     media[0] ? media : "(unreadable)", s.media.c_str());
+        }
         seen[key] = {mono_s(), ok};
         return ok;
     }
@@ -7746,6 +8637,28 @@ bool slot_ready(const App &a, const Slot &s)
         return ok;
     }
     if (s.kind == "file-bad") return false; /* a listing this store won't set up */
+    if (s.kind == "folder")
+    {
+        /* (2.6) Its marker in the slot's folder (ready, when given, was looked at above).
+         * Looked at every two seconds, as the others. */
+        static std::mutex m;
+        static std::map<std::string, std::pair<double, bool>> seen;
+        const std::string dir = slot_target(a, s), key = dir + "|" + s.key + "|" + std::to_string(g_slot_epoch.load());
+        std::lock_guard<std::mutex> l(m);
+        if (seen.size() > 256) seen.clear();
+        auto it = seen.find(key);
+        if (it != seen.end() && mono_s() - it->second.first < 2.0) return it->second.second;
+        bool ok = false;
+        if (!s.pick.empty()) ok = folder_has(dir, s.pick);
+        else if (DIR *d = opendir(dir.c_str()))
+        {
+            while (dirent *e = readdir(d))
+                if (e->d_name[0] != '.') { ok = true; break; }
+            closedir(d);
+        }
+        seen[key] = {mono_s(), ok};
+        return ok;
+    }
     if (s.kind == "file")
     {
         /* The files in place, or what the game made from them ("made"). Looked at every two
@@ -7936,7 +8849,7 @@ std::string Engine::queue_pump()
     g.job.phase = Phase::Working;
     g.job.kind = "install";
     g.job.app_id = it.id;
-    g.job.step = "Starting";
+    g.job.step = N_("Starting");
     g.job.version = it.version;
     g.job.root = it.root;
     g.queue_now = it.id;
@@ -7955,7 +8868,8 @@ bool Engine::cancel_job()
     std::lock_guard<std::mutex> l(g.m);
     const bool downloading = g.job.phase == Phase::Working && g.job.kind == "install" &&
                              (g.job.step == "Starting" || g.job.step.rfind("Finding", 0) == 0 || g.job.step.rfind("Downloading", 0) == 0);
-    if (!downloading) return false;
+    const bool files = g.job.phase == Phase::Working && g.job.kind == "files" && g.job.step != "Deleting"; /* (2.6) */
+    if (!downloading && !files) return false;
     g.cancel_wanted = true;
     slog("install %s: the player cancelled it", g.job.app_id.c_str());
     return true;
@@ -8349,8 +9263,8 @@ bool clear_cache_now(std::uint64_t &freed, std::size_t &files, std::string &why,
     }
     slog("download cache: cleared %zu file(s), %llu bytes; %zu kept (in use); %zu couldn't be deleted", files, (unsigned long long)freed,
          kept, stuck);
-    if (stuck) why = std::to_string(stuck) + (stuck == 1 ? " file couldn't be deleted." : " files couldn't be deleted.");
-    else if (!files && kept) why = "Everything in it is in use right now.";
+    if (stuck) why = plural((long long)stuck, "1 file couldn't be deleted.", "{n} files couldn't be deleted.");
+    else if (!files && kept) why = tr("Everything in it is in use right now.");
     if (progress) progress(names.size(), names.size());
     return stuck == 0;
 }
@@ -8367,7 +9281,7 @@ bool Engine::manage_many(const std::vector<std::string> &folders)
     for (const std::string &f : folders)
     {
         const std::string leaf = f.substr(f.find_last_of('/') + 1);
-        if (leaf == "PPSA92000") { slog("manage delete: %s refused: that's Recomp Store itself", f.c_str()); continue; }
+        if (leaf == "PPSA92000") { slog("manage delete: %s refused: that's RecompStore itself", f.c_str()); continue; }
         if (std::find(list.begin(), list.end(), f) == list.end() && list.size() < 64) list.push_back(f);
     }
     if (list.empty()) return false;
@@ -8379,7 +9293,7 @@ bool Engine::manage_many(const std::vector<std::string> &folders)
     g.job = JobState();
     g.job.phase = Phase::Working;
     g.job.kind = "mdeletes";
-    g.job.step = "Deleting";
+    g.job.step = N_("Deleting");
     g.job.total = list.size();
     return true;
 }
@@ -8409,8 +9323,8 @@ void run_manage_many(const std::vector<std::string> &folders)
             std::lock_guard<std::mutex> l(g.m);
             g.job.phase = Phase::Working;
             g.job.error.clear();
-            g.job.step = "Deleting";
-            g.job.batch = std::to_string(i + 1) + " of " + std::to_string(folders.size()) + ": " + name;
+            g.job.step = N_("Deleting");
+            g.job.batch = trf("{i} of {total}: {name}", {{"i", std::to_string(i + 1)}, {"total", std::to_string(folders.size())}, {"name", name}});
             g.job.done = i;
             g.job.total = folders.size();
         }
@@ -8447,16 +9361,17 @@ void run_manage_many(const std::vector<std::string> &folders)
     if (ok == 0)
     {
         g.job.phase = Phase::Failed;
-        g.job.error = folders.size() == 1 ? first_why : "Nothing was deleted. " + first_why;
+        g.job.error = folders.size() == 1 ? first_why : tr("Nothing was deleted.") + std::string(" ") + first_why;
         return;
     }
     g.job.phase = Phase::Done;
-    g.job.step = "Deleted";
+    g.job.step = N_("Deleted");
     if (failed.empty())
-        g.job.note = (ok == 1 ? std::string("Deleted 1 app.") : "Deleted " + std::to_string(ok) + " apps.") +
-                     (home == 3 ? " Their tiles come off your home screen once the store closes." : "");
+        g.job.note = plural((long long)ok, "Deleted 1 app.", "Deleted {n} apps.") +
+                     (home == 3 ? " " + std::string(tr("Their tiles come off your home screen once the store closes.")) : std::string());
     else
-        g.job.note = "Deleted " + std::to_string(ok) + " of " + std::to_string(folders.size()) + ". Not deleted: " + failed + ". " + first_why;
+        g.job.note = trf("Deleted {done} of {total}. Not deleted: {names}.", {{"done", std::to_string(ok)}, {"total", std::to_string(folders.size())}, {"names", failed}}) +
+                     " " + first_why;
 }
 
 /* ---- Get ShadowMountPlus ---- */
@@ -8471,7 +9386,7 @@ bool Engine::get_smp()
     g.job = JobState();
     g.job.phase = Phase::Working;
     g.job.kind = "smpget";
-    g.job.step = "Downloading ShadowMountPlus";
+    g.job.step = N_("Downloading ShadowMountPlus");
     return true;
 }
 
@@ -8507,12 +9422,12 @@ void run_get_smp()
     if (!smp_url_ok(url))
     {
         slog("ShadowMountPlus: refused %s: only drakmor's GitHub releases", url.c_str());
-        return fail_job("That download isn't from ShadowMountPlus's own GitHub releases, so the store won't get it.");
+        return fail_job(tr("That download isn't from ShadowMountPlus's own GitHub releases, so the store won't get it."));
     }
     if (want_sha.size() != 64 || want_size < 64 || want_size > (64ull << 20) || elf.find("..") != std::string::npos)
-        return fail_job("The store's listing for ShadowMountPlus isn't complete. Try again after the site is updated.");
+        return fail_job(tr("The store's listing for ShadowMountPlus isn't complete. Try again after the site is updated."));
     porpoise::http::Session http("smp-get", "RecompStore/2.2");
-    if (!http.init()) return fail_job("Your PS5 isn't online.");
+    if (!http.init()) return fail_job(tr("Your PS5 isn't online."));
     make_dirs(data + "/downloads");
     make_dirs(data + "/payloads");
     const std::string asset = url.substr(url.find_last_of('/') + 1);
@@ -8523,70 +9438,70 @@ void run_get_smp()
         ~Gone() { if (!path.empty()) std::remove(path.c_str()); }
     } dl_gone{dl};
     std::FILE *out = std::fopen(dl.c_str(), "wb");
-    if (!out) return fail_job("The store couldn't save the download on your PS5.");
+    if (!out) return fail_job(tr("The store couldn't save the download on your PS5."));
     std::uint64_t got = 0;
     bool write_ok = true;
     const std::uint64_t most = 64ull << 20;
-    set_job("Downloading ShadowMountPlus", 0, elf.empty() ? want_size : 0);
+    set_job(N_("Downloading ShadowMountPlus"), 0, elf.empty() ? want_size : 0);
     const int status = http.get_stream(url, [&](const std::uint8_t *p, std::size_t n) {
         if (got + n > most) { write_ok = false; return false; }
         if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
         got += n;
-        set_job("Downloading ShadowMountPlus", got, elf.empty() ? want_size : 0);
+        set_job(N_("Downloading ShadowMountPlus"), got, elf.empty() ? want_size : 0);
         return true;
     });
     std::fclose(out);
     slog("ShadowMountPlus: HTTP %d, %llu bytes", status, (unsigned long long)got);
-    if (!write_ok || status != 200 || got == 0) return fail_job("The download didn't finish. Check your connection and try again.");
+    if (!write_ok || status != 200 || got == 0) return fail_job(tr("The download didn't finish. Check your connection and try again."));
     /* The payload: the download itself, or taken out of the release's zip. */
     const std::string final_path = data + "/payloads/shadowmountplus.elf", fresh = final_path + ".new";
     std::remove(fresh.c_str());
     struct Gone fresh_gone{fresh};
     if (elf.empty())
     {
-        if (std::rename(dl.c_str(), fresh.c_str()) != 0) return fail_job("The store couldn't save ShadowMountPlus on your PS5.");
+        if (std::rename(dl.c_str(), fresh.c_str()) != 0) return fail_job(tr("The store couldn't save ShadowMountPlus on your PS5."));
     }
     else
     {
-        set_job("Taking out the payload", 0, 0);
+        set_job(N_("Taking out the payload"), 0, 0);
         std::string name, why;
         const std::string want_name = lower_text(elf);
         if (!zip::take_inner(dl, [&](const std::string &n) { return lower_text(n) == want_name; }, fresh,
                              [](const char *, std::uint64_t, std::uint64_t) {}, name, why))
         {
             slog("ShadowMountPlus: taking %s out of %s failed: %s", elf.c_str(), asset.c_str(), why.c_str());
-            return fail_job("The release doesn't have " + elf + " where the store's listing says. Try again after the site is updated.");
+            return fail_job(trf("The release doesn't have {file} where the store's listing says. Try again after the site is updated.", {{"file", elf}}));
         }
     }
     /* Checked against the listing before it's kept: its size, its SHA-256, an ELF. */
     std::string bytes;
-    set_job("Checking ShadowMountPlus", 0, 0);
+    set_job(N_("Checking ShadowMountPlus"), 0, 0);
     if (!read_file(fresh, bytes) || bytes.size() != want_size)
     {
         slog("ShadowMountPlus: the payload is %zu bytes, the listing says %llu", bytes.size(), (unsigned long long)want_size);
-        return fail_job("ShadowMountPlus doesn't match the store's listing (its size), so it wasn't saved.");
+        return fail_job(tr("ShadowMountPlus doesn't match the store's listing (its size), so it wasn't saved."));
     }
     const std::string got_sha = sha256_hex(bytes);
     if (got_sha != want_sha || bytes.compare(0, 4, "\x7F" "ELF") != 0)
     {
         slog("ShadowMountPlus: SHA-256 %s, the listing says %s", got_sha.c_str(), want_sha.c_str());
-        return fail_job("ShadowMountPlus doesn't match the store's listing (its checksum), so it wasn't saved.");
+        return fail_job(tr("ShadowMountPlus doesn't match the store's listing (its checksum), so it wasn't saved."));
     }
-    if (std::rename(fresh.c_str(), final_path.c_str()) != 0) return fail_job("The store couldn't save ShadowMountPlus on your PS5.");
+    if (std::rename(fresh.c_str(), final_path.c_str()) != 0) return fail_job(tr("The store couldn't save ShadowMountPlus on your PS5."));
     fresh_gone.path.clear();
     std::string back;
     if (!read_file(final_path, back) || sha256_hex(back) != want_sha)
     {
         slog("ShadowMountPlus: %s doesn't read back right", final_path.c_str());
-        return fail_job("ShadowMountPlus didn't save properly. Try again.");
+        return fail_job(tr("ShadowMountPlus didn't save properly. Try again."));
     }
     set_smp_path(final_path);
     slog("ShadowMountPlus %s saved as %s (%zu bytes, SHA-256 checked) and chosen", version.c_str(), final_path.c_str(), back.size());
     std::lock_guard<std::mutex> l(g.m);
     g.job.phase = Phase::Done;
-    g.job.step = "Saved";
+    g.job.step = N_("Saved");
     g.job.installed_version = version;
-    g.job.note = "ShadowMountPlus " + version + " is saved and chosen.";
+    g.job.note = trf("ShadowMountPlus {version} is saved and chosen.", {{"version", version}});
 }
 
 Engine &engine()

@@ -1,4 +1,4 @@
-/* Recomp Store (2.3.0) - save backups: a game's save folders as one stored zip, and back.
+/* RecompStore (2.3.0) - save backups: a game's save folders as one stored zip, and back.
  *
  * Shared by the store and its copier payload (which can read a game's own 0700 folders as
  * their owner). Nothing here uses more than open, pread, write, fsync, close, rename, unlink,

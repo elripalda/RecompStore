@@ -239,13 +239,21 @@ void prepare()
         note("jailbreak: seteuid(self) failed (errno %d)", errno);
 }
 
+/* (RecompStore 2.7.1) The folder the write test is made in: the app's own. The store built on
+ * this tests in /data/recompstore, so it never leaves a /data/porpoise behind. */
+#ifdef RECOMP_STORE
+#define WRITE_TEST_DIR "/data/recompstore"
+#else
+#define WRITE_TEST_DIR "/data/porpoise"
+#endif
+
 bool data_reachable()
 {
     struct stat st;
     if (stat("/data", &st) != 0 || !S_ISDIR(st.st_mode))
         return false;
-    mkdir("/data/porpoise", 0777);
-    const char probe[] = "/data/porpoise/.write-test";
+    mkdir(WRITE_TEST_DIR, 0777);
+    const char probe[] = WRITE_TEST_DIR "/.write-test";
     const int fd = open(probe, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd < 0)
     {
@@ -253,7 +261,7 @@ bool data_reachable()
         if (!told && data_visible())
         {
             told = true;
-            note("jailbreak: the console's /data is there but Porpoise can't write /data/porpoise (errno %d, uid %d)",
+            note("jailbreak: the console's /data is there but the app can't write " WRITE_TEST_DIR " (errno %d, uid %d)",
                  errno, int(geteuid()));
         }
         return false;
@@ -267,7 +275,7 @@ bool data_visible()
 {
     /* Folders only the console's own /data has (the sandbox's has none). */
     struct stat st;
-    for (const char *path : {"/data/homebrew", "/data/etaHEN", "/data/OnionHEN", "/data/games", "/data/porpoise"})
+    for (const char *path : {"/data/homebrew", "/data/etaHEN", "/data/OnionHEN", "/data/games", "/data/porpoise", WRITE_TEST_DIR})
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
             return true;
     return false;

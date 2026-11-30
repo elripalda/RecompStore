@@ -204,6 +204,17 @@ void play_jingle(const std::int16_t *frames, std::size_t count)
     g_jingle_at = 0;
 }
 
+bool play_wav_jingle(const std::string &path)
+{
+    /* (RecompStore 2.7) The boot's hum and chime: a WAV of the store's own, played as a jingle. */
+    Clip c;
+    if (!load_wav(path, c) || c.frames.size() < 2)
+        return false;
+    g_jingle.swap(c.frames);
+    g_jingle_at = 0;
+    return true;
+}
+
 void fade_music(float to, float seconds)
 {
     g_fade_to = std::clamp(to, 0.0f, 1.0f);

@@ -1,4 +1,4 @@
-/* Recomp Store 2.0 - the tab bar's order, the Library (My Apps, Updates, Betas), the
+/* RecompStore 2.0 - the tab bar's order, the Library (My Apps, Updates, Betas), the
  * category tabs (Games, Emulators, Apps & Tools), pins, Update All, and Settings >
  * Customize with what it keeps (prefs.json).
  * SPDX-License-Identifier: GPL-3.0-or-later */
@@ -56,18 +56,19 @@ std::string Store::tab_name(int kind) const
     {
         /* (2.2.2) A source pinned as a tab: its name as the site gave it. */
         const std::size_t i = std::size_t(kind - kSourceTab);
-        return i < src_tabs_.size() ? tab_entry_name("source:" + src_tabs_[i]) : std::string("Source");
+        return i < src_tabs_.size() ? tab_entry_name("source:" + src_tabs_[i]) : std::string(tr("Source"));
     }
     switch (kind)
     {
-    case Discover: return "Discover";
-    case Games: return "Games";
-    case Emulators: return "Emulators";
-    case Apps: return "Apps";
-    case Tools: return "Tools";
-    case Library: return "My Apps";   /* (2.2.3) */
-    case AllApps: return "Library";   /* (2.2.3) the whole store */
-    default: return "Settings";
+    case Discover: return tr("Discover");
+    case Games: return tr("Games");
+    case Emulators: return tr("Emulators");
+    case Apps: return tr("Apps");
+    case Tools: return tr("Tools");
+    case Library: return tr("My Apps");   /* (2.2.3) */
+    case Updates: return tr("Updates");   /* (2.6) */
+    case AllApps: return tr("Library");   /* (2.2.3) the whole store */
+    default: return tr("Settings");
     }
 }
 
@@ -115,6 +116,7 @@ std::vector<int> Store::tab_order() const
     }
     out.push_back(AllApps); /* (2.2.3) Library: everything in the store */
     out.push_back(Library); /* My Apps */
+    if (updates_waiting() || tab_ == Updates) out.push_back(Updates); /* (2.6) only while something waits */
     out.push_back(Settings);
     return out;
 }
@@ -176,13 +178,13 @@ void Store::toggle_pin(const std::string &id)
     if (it != prefs_.pins.end())
     {
         prefs_.pins.erase(it);
-        toast("Removed " + a->name + " from favorites");
+        toast(trf("Removed {name} from favorites", {{"name", a->name}}));
     }
     else
     {
         prefs_.pins.insert(prefs_.pins.begin(), id);
         if (prefs_.pins.size() > 64) prefs_.pins.pop_back();
-        toast("Added " + a->name + " to favorites");
+        toast(trf("Added {name} to favorites", {{"name", a->name}}));
     }
     save_prefs();
     play(int(Sfx::Select));
@@ -245,14 +247,15 @@ std::vector<const App *> Store::beta_apps() const
 {
     std::vector<const App *> out;
     for (const App &a : catalog_.apps)
-        if (a.beta) out.push_back(&a);
+        if (a.beta || !a.beta_opt.version.empty()) out.push_back(&a); /* (2.7.2) a beta of an app out for everyone too */
     return out;
 }
 
 std::vector<int> Store::library_views() const
 {
-    /* (2.2.3) Installed, Updates, On this PS5, Drives, then Betas (when there are some). */
-    std::vector<int> v{0, 1, 3, 4};
+    /* (2.2.3) Installed, On this PS5, Drives, then Betas (when there are some). (2.6) Updates is a
+     * tab of its own now, there while something waits. */
+    std::vector<int> v{0, 3, 4};
     if (!beta_apps().empty()) v.push_back(2);
     return v;
 }
@@ -266,7 +269,7 @@ static bool in_tab(const App &a, const std::string &cat, const std::string &sour
 
 std::vector<std::string> Store::category_chips(int kind) const
 {
-    std::vector<std::string> out{"All"};
+    std::vector<std::string> out{tr("All")};
     if (kind == AllApps)
     {
         /* (2.2.3) Library: the parts of the store that have something in them. */
@@ -275,9 +278,9 @@ std::vector<std::string> Store::category_chips(int kind) const
         for (const App &a : catalog_.apps)
             for (int i = 0; i < 4; ++i)
                 if (!a.beta && a.category == cats[i]) has[i] = true;
-        const char *names[4] = {"Games", "Emulators", "Apps", "Tools"};
+        const char *names[4] = {N_("Games"), N_("Emulators"), N_("Apps"), N_("Tools")};
         for (int i = 0; i < 4; ++i)
-            if (has[i]) out.push_back(names[i]);
+            if (has[i]) out.push_back(tr(names[i]));
         return out;
     }
     const std::string cat = category_of(kind);
@@ -300,8 +303,11 @@ std::vector<const App *> Store::category_apps(int kind) const
          * Soon after them. */
         const auto chips = category_chips(kind);
         const std::string label = cat_chip_ > 0 && cat_chip_ < int(chips.size()) ? chips[std::size_t(cat_chip_)] : "";
-        std::string cat = label;
-        for (char &c : cat) c = char(std::tolower(static_cast<unsigned char>(c)));
+        /* The chip's part of the store, by its (translated) name. */
+        std::string cat;
+        const char *cats[4] = {"games", "emulators", "apps", "tools"}, *names[4] = {N_("Games"), N_("Emulators"), N_("Apps"), N_("Tools")};
+        for (int i = 0; i < 4 && !label.empty(); ++i)
+            if (label == tr(names[i])) cat = cats[i];
         std::vector<const App *> out, soon;
         for (const App &a : catalog_.apps)
             if (!a.beta && (cat.empty() || a.category == cat) && search_match(a)) out.push_back(&a); /* (2.3.0) Search */
@@ -377,14 +383,14 @@ void Store::start_update_all()
     {
         /* Pressed again while it runs: stop after the one that's going. */
         engine().queue_clear();
-        lib_note_ = "Stopping after this one.";
+        lib_note_ = tr("Stopping after this one.");
         lib_note_bad_ = false;
         play(int(Sfx::Back));
         return;
     }
     if (!freed_)
     {
-        lib_note_ = "Recomp Store can't write to /data. Start etaHEN, then open the store again.";
+        lib_note_ = tr("RecompStore can't write to /data. Start etaHEN, then open the store again.");
         lib_note_bad_ = true;
         play(int(Sfx::Error));
         return;
@@ -432,9 +438,9 @@ void Store::tick_queue()
                 return; /* one on its own: its page or Downloads said how it went */
             }
             const int ok = queue_done_ - int(queue_failed_.size());
-            const std::string verb = queue_fresh_ ? "Installed or updated " : "Updated ";
             if (queue_failed_.empty())
-                lib_note_ = verb + (ok == 1 ? "1 app." : std::to_string(ok) + " apps.");
+                lib_note_ = queue_fresh_ ? plural(ok, "Installed or updated 1 app.", "Installed or updated {n} apps.")
+                                         : plural(ok, "Updated 1 app.", "Updated {n} apps.");
             else
             {
                 std::string names;
@@ -443,8 +449,10 @@ void Store::tick_queue()
                     const App *a = find(queue_failed_[i]);
                     names += (i ? ", " : "") + (a ? a->name : queue_failed_[i]);
                 }
-                lib_note_ = verb + std::to_string(ok) + " of " + std::to_string(queue_done_) + ". Didn't finish: " + names +
-                            ". Open it to see why.";
+                lib_note_ = queue_fresh_ ? trf("Installed or updated {n} of {all}. Didn't finish: {names}. Open it to see why.",
+                                               {{"n", std::to_string(ok)}, {"all", std::to_string(queue_done_)}, {"names", names}})
+                                         : trf("Updated {n} of {all}. Didn't finish: {names}. Open it to see why.",
+                                               {{"n", std::to_string(ok)}, {"all", std::to_string(queue_done_)}, {"names", names}});
             }
             lib_note_bad_ = !queue_failed_.empty();
             play(int(queue_failed_.empty() ? Sfx::Complete : Sfx::Error));
@@ -506,11 +514,11 @@ void Store::draw_app_row(Gfx &gfx, const App &a, float x0, float y0, float w0, f
     if (a.beta)
     {
         cx += (ver.empty() ? 0 : gfx.measure(Font::SemiBold, 18, ver) + 12);
-        const float bwid = gfx.measure(Font::Bold, 13, "BETA", 1) + 20;
+        const float bwid = gfx.measure(Font::Bold, 13, tr("BETA"), 1) + 20;
         gfx.panel(cx, y + h / 2 - 28, bwid, 24, C(kAmber), 1.f, 12);
-        gfx.text_mid(Font::Bold, 13, cx + bwid / 2, y + h / 2 - 16, C(kMidnight), Align::Center, "BETA", 1);
+        gfx.text_mid(Font::Bold, 13, cx + bwid / 2, y + h / 2 - 16, C(kMidnight), Align::Center, tr("BETA"), 1);
     }
-    gfx.text_mid(Font::Regular, 18, tx, y + h / 2 + 18, C(kSoft), Align::Left, fit(gfx, Font::Regular, 18, room, line));
+    draw_maker_line(gfx, a, line, Font::Regular, 18, tx, y + h / 2 + 18, room, C(kSoft)); /* (2.7.2) */
     if (bw > 0)
     {
         /* 0 an update (cyan), 1 done (green), 2 plain, 3 working (dim) */
@@ -617,37 +625,6 @@ bool Store::update_library(float dt, int moves, bool u, bool d)
         else if (pressed(pad::BtnSquare)) toggle_pin(focus_id_);
         return true;
     }
-    if (lib_view_ == 1)
-    {
-        std::vector<UpdateRow> rows;
-        const auto ups = update_apps();
-        if (ups.size() >= 2 || !engine().queue().empty() || !queue_now_.empty()) rows.push_back({0, nullptr});
-        if (!engine().store_update().empty()) rows.push_back({1, nullptr});
-        for (const App *a : ups) rows.push_back({2, a});
-        const int n = int(rows.size());
-        if (n == 0)
-        {
-            if (u) { lib_bar_ = true; play(int(Sfx::Move)); }
-            return true;
-        }
-        col_ = std::clamp(col_, 0, n - 1);
-        if (u && col_ == 0) { lib_bar_ = true; play(int(Sfx::Move)); return true; }
-        const int to = std::clamp(col_ + (d ? 1 : 0) - (u ? 1 : 0), 0, n - 1);
-        if (to != col_) { col_ = to; play(int(Sfx::Move)); }
-        const UpdateRow &r = rows[std::size_t(col_)];
-        if (r.app) focus_id_ = r.app->id;
-        if (pressed(pad::BtnCross))
-        {
-            if (r.kind == 0) start_update_all();
-            else if (r.kind == 1) start_store_update();
-            else if (!freed_) { lib_note_ = "Recomp Store can't write to /data. Start etaHEN, then open the store again."; lib_note_bad_ = true; play(int(Sfx::Error)); }
-            else if (queue_place(r.app->id)) play(int(Sfx::Error));
-            else if (enqueue(*r.app, "", "")) lib_note_.clear(); /* (2.2.2) after whatever is going */
-        }
-        else if (pressed(pad::BtnSquare) && r.app)
-            open(r.app->id); /* What's new and the rest, on its page */
-        return true;
-    }
     /* Betas: each beta game, then Enter a code. */
     const auto list = beta_apps();
     const int n = int(list.size()) + 1;
@@ -682,24 +659,27 @@ void Store::draw_library2(Gfx &gfx)
             if (c.size >= 0) all += c.size;
             else sized = false;
         }
-        std::string count = console_.size() == 1 ? "1 folder on this PS5" : std::to_string(console_.size()) + " folders on this PS5";
-        if (prefs_.con_filter != "all" && !console_.empty())
-            count = std::to_string(console_list().size()) + " of " + count; /* (2.2.2) Show: a part of them */
-        if (!console_.empty()) count += "  \xC2\xB7  " + std::string(sized ? "" : "at least ") + size_text(std::uint64_t(all));
-        if (engine().storage_lost()) count = "Can't see the console's storage"; /* (2.2.1) not "0 folders" */
-        draw_tab_header(gfx, "My Apps", count);
+        std::string count = plural((long long)console_.size(), "1 folder on this PS5", "{n} folders on this PS5");
+        if (prefs_.con_filter != "all" && !console_.empty()) /* (2.2.2) Show: a part of them */
+            count = console_.size() == 1 ? trf("{shown} of 1 folder on this PS5", {{"shown", std::to_string(console_list().size())}})
+                                         : trf("{shown} of {n} folders on this PS5",
+                                               {{"shown", std::to_string(console_list().size())}, {"n", std::to_string(console_.size())}});
+        if (!console_.empty())
+            count += "  \xC2\xB7  " + (sized ? size_text(std::uint64_t(all)) : trf("at least {size}", {{"size", size_text(std::uint64_t(all))}}));
+        if (engine().storage_lost()) count = tr("Can't see the console's storage"); /* (2.2.1) not "0 folders" */
+        draw_tab_header(gfx, tr("My Apps"), count);
     }
     else if (lib_view_ == 4)
     {
         const auto dr = engine().drives();
-        draw_tab_header(gfx, "My Apps", dr.size() == 1 ? "1 drive" : std::to_string(dr.size()) + " drives");
+        draw_tab_header(gfx, tr("My Apps"), plural((long long)dr.size(), "1 drive", "{n} drives"));
     }
     else
-        draw_tab_header(gfx, "My Apps", mine.size() == 1 ? "1 app installed" : std::to_string(mine.size()) + " apps installed");
+        draw_tab_header(gfx, tr("My Apps"), plural((long long)mine.size(), "1 app installed", "{n} apps installed"));
 
     /* The views, as a glass bar: (2.2.2) My Apps, On this PS5, Updates (with its count), Betas. */
     {
-        const char *names[5] = {"Installed", "Updates", "Betas", "On this PS5", "Drives"}; /* (2.2.3) */
+        const char *names[5] = {tr("Installed"), tr("Updates"), tr("Betas"), tr("On this PS5"), tr("Drives")}; /* (2.2.3) */
         float widths[5] = {0, 0, 0, 0, 0}, total = 12;
         const int badge = int(ups.size()) + store_up;
         for (int v : views)
@@ -774,8 +754,8 @@ void Store::draw_library2(Gfx &gfx)
         {
             glass(gfx, 96, ctop + slide, 900, 96, 26, kGlass, false);
             const auto lines = wrap(gfx, Font::Regular, 20, 900 - 60,
-                                    prefs_.my_filter == 1 ? "No favorites installed. Square on an app adds it to your favorites."
-                                                          : "Nothing installed yet. Find something in Discover, and it shows up here with its updates.", 2);
+                                    prefs_.my_filter == 1 ? tr("No favorites installed. Square on an app adds it to your favorites.")
+                                                          : tr("Nothing installed yet. Find something in Discover, and it shows up here with its updates."), 2);
             draw_lines(gfx, Font::Regular, 20, 126, ctop + slide + 48 - 14.5f * float(lines.size()), 29, C(kSoft), lines);
         }
         else if (prefs_.lib_view == 0)
@@ -810,112 +790,9 @@ void Store::draw_library2(Gfx &gfx)
                 if (prefs_.advanced) line += "  \xC2\xB7  " + app_folder(a.id);
                 else if (!a.tags.empty()) line += "  \xC2\xB7  " + a.tags[0];
                 const int qp = queue_place(a.id); /* (2.2.2) */
-                draw_app_row(gfx, a, 96, y, 1728, f, line, qp == 1 ? "Updating\xE2\x80\xA6" : qp > 1 ? "Queued" : up ? "Update" : "Open",
+                draw_app_row(gfx, a, 96, y, 1728, f, line, qp == 1 ? tr("Updating\xE2\x80\xA6") : qp > 1 ? tr("Queued") : up ? trc("button", "Update") : trc("button", "Open"),
                              qp ? 3 : up ? 0 : 2);
             }
-        }
-    }
-    else if (lib_view_ == 1)
-    {
-        std::vector<UpdateRow> rows;
-        if (ups.size() >= 2 || !engine().queue().empty() || !queue_now_.empty()) rows.push_back({0, nullptr});
-        if (store_up) rows.push_back({1, nullptr});
-        for (const App *a : ups) rows.push_back({2, a});
-        const int n = int(rows.size());
-        if (n == 0)
-        {
-            glass(gfx, 96, kContent + slide, 900, 96, 26, kGlass, false);
-            gfx.panel(96 + 30, kContent + slide + 48 - 16, 32, 32, C(kGreen, 0.2f), 1.f, 16);
-            draw_check(gfx, 96 + 46, kContent + slide + 48, 18, C(0x9FF0C6)); /* (2.2.2) drawn: the fonts have no check mark */
-            gfx.text_mid(Font::SemiBold, 21, 96 + 80, kContent + slide + 48, C(kFrost), Align::Left,
-                         "Everything is up to date. Triangle looks again.");
-        }
-        keep_in_view(lscroll_, lscroll_to_, float(col_) * kRowPitch, float(col_) * kRowPitch + kRowH + 8, view_h, float(n) * kRowPitch);
-        const JobState job = engine().job();
-        for (int i = 0; i < n; ++i)
-        {
-            float &f = focus_anim_[std::min(i, 511)];
-            f = approach(f, i == col_ && !lib_bar_ ? 1.f : 0.f, 1.f / 60.f, prefs_.reduced_motion ? 60.f : 14.f);
-            const float y = kContent + 8 + float(i) * kRowPitch - lscroll_ + slide;
-            if (y > kBottom || y + kRowH < kContent - 20) continue;
-            const UpdateRow &r = rows[std::size_t(i)];
-            if (r.kind == 2)
-            {
-                const App &a = *r.app;
-                const std::string inst = inst_v(a.id);
-                const bool going = job.phase == Phase::Working && job.app_id == a.id;
-                const bool waiting = queue_place(a.id) > 1; /* (2.2.2) */
-                std::string line = going ? (job.total ? job.step + "  " + std::to_string(int(100.0 * double(job.done) / double(job.total))) + "%"
-                                                      : job.step + "\xE2\x80\xA6")
-                                         : ("You have " + inst.substr(version_start(inst)) +
-                                            (a.news.empty() ? std::string() : "  \xC2\xB7  " + md_inline(a.news)));
-                draw_app_row(gfx, a, 96, y, 1728, f, line, going ? "Updating\xE2\x80\xA6" : waiting ? "Waiting" : "Update",
-                             going || waiting ? 3 : 0);
-                continue;
-            }
-            /* Update all, and the store's own update: glass rows of their own. */
-            const float k = ease_out(f), s = 1 + 0.012f * k;
-            const float w = 1728 * s, h = kRowH * s, x = 96 + (1728 - w) / 2, yy = y + (kRowH - h) / 2;
-            glass(gfx, x, yy, w, h, 26, r.kind == 0 ? Color{0.21f, 0.84f, 0.96f, 0.10f + 0.05f * k} : Color{1, 1, 1, 0.07f + 0.05f * k}, true);
-            ring(gfx, x, yy, w, h, 26, k);
-            std::string title, line, button;
-            int style = 0;
-            if (r.kind == 0)
-            {
-                const bool running = !engine().queue().empty() || !queue_now_.empty();
-                /* (2.2.2) The queue may hold more than this run counted (kept from before the store opened). */
-                const int all = std::max(queue_total_, queue_done_ + int(engine().queue().size()) + (queue_now_.empty() ? 0 : 1));
-                title = running ? "Updating " + std::to_string(std::min(queue_done_ + 1, all)) + " of " + std::to_string(all) : "Update all";
-                if (running)
-                {
-                    const App *a = find(queue_now_);
-                    line = a ? a->name + (job.total ? "  \xC2\xB7  " + job.step + " " + std::to_string(int(100.0 * double(job.done) / double(std::max<std::uint64_t>(1, job.total)))) + "%" : "") : "Starting\xE2\x80\xA6";
-                }
-                else
-                    line = std::to_string(ups.size()) + " updates, one after another. Your saves and game files stay as they are.";
-                button = running ? "Stop after this" : "Update all";
-                style = running ? 2 : 0;
-                /* the stack of icons it covers */
-                float ix = x + 20;
-                for (std::size_t q = 0; q < ups.size() && q < 3; ++q)
-                {
-                    Art &t = art(*ups[q]);
-                    const float is = 70 * s;
-                    const float qx = ix + float(q) * 24, qy = yy + (h - is) / 2;
-                    gfx.panel(qx - 3, qy - 3, is + 6, is + 6, C(0x0E1729), 1.f, 21);
-                    if (t.icon) gfx.image(t.icon, qx, qy, is, is, {}, 18);
-                    else draw_no_icon(gfx, *ups[q], qx, qy, is, 18);
-                }
-                const int all_n = std::max(queue_total_, queue_done_ + int(engine().queue().size()) + (queue_now_.empty() ? 0 : 1));
-                if (running && all_n > 0)
-                {
-                    const float pw = w - 300 - 360, px = x + 150 + 24, py = yy + h - 22;
-                    gfx.panel(px, py, pw, 6, C(kFrost, 0.12f), 1.f, 3);
-                    const float part = (float(queue_done_) + (job.total ? float(double(job.done) / double(job.total)) : 0.f)) / float(all_n);
-                    gfx.panel(px, py, std::max(6.f, pw * clamp01(part)), 6, C(kCyan), 1.f, 3);
-                }
-            }
-            else
-            {
-                std::string v = engine().store_update();
-                if (!v.empty() && (v[0] == 'v' || v[0] == 'V')) v.erase(0, 1);
-                title = "Recomp Store " + v;
-                const bool fetching = job.phase == Phase::Working && job.kind == "storeupdate";
-                line = !store_note_.empty() ? store_note_ : fetching ? (job.total ? "Downloading " + size_text(job.done) + " of " + size_text(job.total) : job.step + "\xE2\x80\xA6")
-                                                                     : "A new version of the store. It downloads, closes, updates itself and opens again.";
-                button = store_updating_ ? "Starting\xE2\x80\xA6" : fetching ? "Downloading\xE2\x80\xA6" : "Update";
-                style = store_updating_ || fetching ? 3 : 0;
-                if (logo_) gfx.image(logo_, x + 20, yy + (h - 84 * s) / 2, 84 * s, 84 * s, {}, 20);
-            }
-            const float tx = x + (r.kind == 0 ? 150.f : 128.f);
-            const float bw = gfx.measure(Font::Bold, 19, button) + 52;
-            gfx.text_mid(Font::ExtraBold, 24, tx, yy + h / 2 - 16, C(kFrost), Align::Left, title);
-            gfx.text_mid(Font::Regular, 18, tx, yy + h / 2 + 18, r.kind == 1 && store_note_bad_ ? C(0xFFB4A8) : C(kSoft), Align::Left,
-                         fit(gfx, Font::Regular, 18, w - (tx - x) - bw - 70, line));
-            const Color bg = style == 0 ? C(kCyan) : style == 3 ? C(kFrost, 0.08f) : C(kFrost, 0.14f);
-            const Color fg = style == 0 ? C(kMidnight) : style == 3 ? C(kMuted) : C(kFrost);
-            gfx.panel(x + w - 28 - bw, yy + h / 2 - 26, bw, 52, bg, 1.f, 17);
-            gfx.text_mid(Font::Bold, 19, x + w - 28 - bw / 2, yy + h / 2, fg, Align::Center, button);
         }
     }
     else
@@ -935,8 +812,8 @@ void Store::draw_library2(Gfx &gfx)
                 bool up = false;
                 const std::string st = state_of(a, &up);
                 const bool inst = !inst_v(a.id).empty();
-                draw_app_row(gfx, a, 96, y, 1728, f, inst ? st : std::string("Unlocked on this PS5 \xC2\xB7 not installed yet"),
-                             up ? "Update" : inst ? "Open" : "Install", up || !inst ? 0 : 2);
+                draw_app_row(gfx, a, 96, y, 1728, f, inst ? st : std::string(tr("Unlocked on this PS5 \xC2\xB7 not installed yet")),
+                             up ? trc("button", "Update") : inst ? trc("button", "Open") : tr("Install"), up || !inst ? 0 : 2);
                 continue;
             }
             const float k = ease_out(f), s = 1 + 0.012f * k;
@@ -945,9 +822,9 @@ void Store::draw_library2(Gfx &gfx)
             ring(gfx, x, yy, w, h, 26, k);
             gfx.panel(x + 20, yy + (h - 84 * s) / 2, 84 * s, 84 * s, C(kAmber, 0.16f), 1.f, 20, C(kAmber, 0.5f), 1.25f);
             gfx.text_mid(Font::ExtraBold, 30, x + 20 + 42 * s, yy + h / 2, C(kAmber), Align::Center, "#");
-            gfx.text_mid(Font::ExtraBold, 24, x + 128, yy + h / 2 - 16, C(kFrost), Align::Left, "Enter a code");
+            gfx.text_mid(Font::ExtraBold, 24, x + 128, yy + h / 2 - 16, C(kFrost), Align::Left, tr("Enter a code"));
             gfx.text_mid(Font::Regular, 18, x + 128, yy + h / 2 + 18, C(kSoft), Align::Left,
-                         "Got a code for a game in testing? It unlocks here.");
+                         tr("Got a code for a game in testing? It unlocks here."));
         }
     }
     gfx.unclip();
@@ -1044,15 +921,19 @@ void Store::draw_category(Gfx &gfx)
         for (const App &a : catalog_.apps) total += a.beta ? 0 : 1;
     else
         for (const App &a : catalog_.apps) total += in_tab(a, category_of(tab_), src) ? 1 : 0;
-    const char *noun = tab_ == Games ? "game" : tab_ == Emulators ? "emulator" : tab_ == Tools ? "tool" : "app";
+    const long long tn = (long long)total;
     draw_tab_header(gfx, tab_name(tab_),
-                    std::to_string(total) + " " + noun + (total == 1 ? "" : "s"));
+                    tab_ == Games       ? plural(tn, "1 game", "{n} games")
+                    : tab_ == Emulators ? plural(tn, "1 emulator", "{n} emulators")
+                    : tab_ == Tools     ? plural(tn, "1 tool", "{n} tools")
+                                        : plural(tn, "1 app", "{n} apps"));
     float list_top = kContent;
     if (tab_ == AllApps)
     {
         /* (2.2.3) Library's Sort, at the right of its row: Cross on it picks the next. */
-        static const char *sorts[4] = {"Name", "Popular", "New", "Updated"};
-        const std::string label = std::string("Sort: ") + sorts[std::clamp(prefs_.all_sort, 0, 3)];
+        const int si = std::clamp(prefs_.all_sort, 0, 3);
+        const char *sort = si == 0 ? tr("Name") : si == 1 ? tr("Popular") : si == 2 ? trc("sort", "New") : trc("sort", "Updated");
+        const std::string label = trf("Sort: {sort}", {{"sort", sort}});
         const float w = gfx.measure(Font::SemiBold, 18, label) + 44;
         const float x = 1824 - w;
         const bool on = cat_on_chips_ && cat_sort_on_;
@@ -1060,7 +941,7 @@ void Store::draw_category(Gfx &gfx)
         if (on) ring(gfx, x, kTop, w, 46, 23, 1.f, true);
         gfx.text_mid(Font::SemiBold, 18, x + w / 2, kTop + 23, C(kFrost), Align::Center, label);
         /* (2.3.0) Search, left of Sort: what's typed, or the word. */
-        const std::string sl = search_.empty() ? std::string("Search") : "Search: " + fit(gfx, Font::SemiBold, 18, 260, search_);
+        const std::string sl = search_.empty() ? std::string(tr("Search")) : trf("Search: {search}", {{"search", fit(gfx, Font::SemiBold, 18, 260, search_)}});
         const float sw = gfx.measure(Font::SemiBold, 18, sl) + 44 + 24, sx = x - 12 - sw;
         const bool son = cat_on_chips_ && cat_search_on_;
         if (!search_.empty()) gfx.panel(sx, kTop, sw, 46, C(kCyan, 0.22f), 1.f, 23, C(kCyan, 0.6f), 1.25f);
@@ -1092,7 +973,8 @@ void Store::draw_category(Gfx &gfx)
     if (n == 0)
     {
         gfx.text_mid(Font::Regular, 20, 96, list_top + 30, C(kMuted), Align::Left,
-                     search_.empty() || tab_ != AllApps ? std::string("Nothing here yet.") : "Nothing matches \"" + search_ + "\". Square on Search clears it.");
+                     search_.empty() || tab_ != AllApps ? std::string(tr("Nothing here yet."))
+                                                        : trf("Nothing matches \"{search}\". Square on Search clears it.", {{"search", search_}}));
         return;
     }
     const float view_h = kBottom - list_top;
@@ -1121,18 +1003,19 @@ namespace
 /* (2.2.2) Start on, Tabs, Library view, Library order, Favorites on Discover, Icon colors, Background,
  * Motion, Advanced mode, and (Advanced mode only) Install new apps to. (2.2.3) Shown in groups:
  * Tabs, Look, Discover, Motion, Advanced (kCusOrder: the rows in the order shown). */
-const int kCustomRows = 10;
+const int kCustomRows = 10; /* the rows there are (Row rows[], by number) */
+const int kCusShown = 9;    /* (2.6) the ones shown: Icon colors (5) is gone */
 const float kCusPitch = 80, kCusHead = 50;
-const int kCusOrder[kCustomRows] = {0, 1, 2, 3, 5, 6, 4, 7, 8, 9};
+const int kCusOrder[kCusShown] = {0, 1, 2, 3, 6, 4, 7, 8, 9};
 const char *cus_group(int shown) /* the group a row starts, "" when it's in the one above's */
 {
     switch (shown)
     {
-    case 0: return "TABS";
-    case 2: return "LOOK";
-    case 6: return "DISCOVER";
-    case 7: return "MOTION";
-    case 8: return "ADVANCED";
+    case 0: return tr("TABS");
+    case 2: return tr("LOOK");
+    case 5: return tr("DISCOVER");
+    case 6: return tr("MOTION");
+    case 7: return tr("ADVANCED");
     default: return "";
     }
 }
@@ -1141,12 +1024,12 @@ const char *cus_group(int shown) /* the group a row starts, "" when it's in the 
 bool Store::update_customize(float dt, bool l, bool r, bool u, bool d)
 {
     (void)dt;
-    const int rows = prefs_.advanced ? kCustomRows : kCustomRows - 1;
+    const int rows = prefs_.advanced ? kCusShown : kCusShown - 1;
     const int to = std::clamp(cus_row_ + (d ? 1 : 0) - (u ? 1 : 0), 0, rows - 1);
     if (to != cus_row_) { cus_row_ = to; play(int(Sfx::Move)); }
     const int step = r || pressed(pad::BtnCross) ? 1 : l ? -1 : 0;
     if (!step) return false;
-    switch (kCusOrder[std::clamp(cus_row_, 0, kCustomRows - 1)])
+    switch (kCusOrder[std::clamp(cus_row_, 0, kCusShown - 1)])
     {
     case 0:
     {
@@ -1194,35 +1077,35 @@ bool Store::update_customize(float dt, bool l, bool r, bool u, bool d)
 
 void Store::draw_customize(Gfx &gfx, float cx, float top, float cw)
 {
-    gfx.text_mid(Font::ExtraBold, 38, cx, top + 48 + 24, C(kFrost), Align::Left, "Customize");
+    gfx.text_mid(Font::ExtraBold, 38, cx, top + 48 + 24, C(kFrost), Align::Left, tr("Customize"));
     const float list_top = top + 48 + 48 + 10, list_bottom = 1080 - 110 - 20;
-    const char *orders[3] = {"Name", "Recently installed", "Updates first"};
+    const char *orders[3] = {tr("Name"), tr("Recently installed"), tr("Updates first")};
     struct Row
     {
         const char *title, *help;
         std::string value;
         int sw = -1; /* (2.2.3) a switch: 1 on, 0 off; -1 a value to step through */
     };
-    std::string tabs_value = "As the store sets them";
+    std::string tabs_value = tr("As the store sets them");
     if (prefs_.tabs_custom)
     {
         int n = 0;
         for (int t : tab_order()) n += is_category(t) && t != AllApps ? 1 : 0;
-        tabs_value = n <= 0 ? std::string("No extra tabs") : n == 1 ? std::string("1 extra tab") : std::to_string(n) + " extra tabs";
+        tabs_value = n <= 0 ? std::string(tr("No extra tabs")) : plural(n, "1 extra tab", "{n} extra tabs");
     }
     const Row rows[kCustomRows] = {
-        {"Start on", "The tab the store opens on.", tab_name(prefs_.start_tab)},
-        {"Tabs", "Give Games, Emulators, Apps or Tools a tab of their own.", tabs_value},
-        {"My Apps view", "A grid, or a list with more about each app.", prefs_.lib_view == 0 ? "Grid" : "List"},
-        {"My Apps order", "Favorites always come first.", orders[prefs_.lib_order]},
-        {"Favorites on Discover", "A row of your favorites at the top of Discover. Square adds an app.", "", prefs_.pins_on_discover ? 1 : 0},
-        {"Icon colors", "The icons for Games, Emulators, Apps and Tools.", prefs_.icon_colors == 0 ? "Match the logo" : "Colorful"},
-        {"Background", "The focused app's art and colour behind everything, or a calm gradient.", prefs_.backdrop == 0 ? "App art" : "Calm"},
-        {"Reduce motion", "Less movement: no shimmer, no easing, no sliding.", "", prefs_.reduced_motion ? 1 : 0},
-        {"Advanced mode", "Shows title IDs and folders, and where new apps install.", "", prefs_.advanced ? 1 : 0},
-        {"Install new apps to", "Updates go where each app already is. ShadowMountPlus finds apps in all of these.", install_label()},
+        {tr("Start on"), tr("The tab the store opens on."), tab_name(prefs_.start_tab)},
+        {tr("Tabs"), tr("Give Games, Emulators, Apps or Tools a tab of their own."), tabs_value},
+        {tr("My Apps view"), tr("A grid, or a list with more about each app."), prefs_.lib_view == 0 ? tr("Grid") : tr("List")},
+        {tr("My Apps order"), tr("Favorites always come first."), orders[prefs_.lib_order]},
+        {tr("Favorites on Discover"), tr("A row of your favorites at the top of Discover. Square adds an app."), "", prefs_.pins_on_discover ? 1 : 0},
+        {tr("Icon colors"), tr("The icons for Games, Emulators, Apps and Tools."), prefs_.icon_colors == 0 ? tr("Match the logo") : tr("Colorful")},
+        {tr("Background"), tr("The focused app's art and color behind everything, or a calm gradient."), prefs_.backdrop == 0 ? tr("App art") : tr("Calm")},
+        {tr("Reduce motion"), tr("Less movement: no shimmer, no easing, no sliding."), "", prefs_.reduced_motion ? 1 : 0},
+        {tr("Advanced mode"), tr("Shows title IDs and folders, and where new apps install."), "", prefs_.advanced ? 1 : 0},
+        {tr("Install new apps to"), tr("Updates go where each app already is. ShadowMountPlus finds apps in all of these."), install_label()},
     };
-    const int nrows = prefs_.advanced ? kCustomRows : kCustomRows - 1;
+    const int nrows = prefs_.advanced ? kCusShown : kCusShown - 1;
     /* Where each shown row is, with its group's heading above the first of a group. */
     float ys[kCustomRows] = {};
     float y = 0;
@@ -1295,7 +1178,7 @@ std::string Store::install_label() const
     for (const Place &p : install_places_now())
         if (p.path == now) return p.label;
     /* Chosen before, on a drive that isn't connected now. */
-    return now.rfind("/mnt/", 0) == 0 ? now.substr(5, now.find('/', 5) - 5) + " (not connected)" : "Console storage";
+    return now.rfind("/mnt/", 0) == 0 ? trf("{drive} (not connected)", {{"drive", now.substr(5, now.find('/', 5) - 5)}}) : std::string(tr("Console storage"));
 }
 } // namespace recomp
 
@@ -1321,13 +1204,15 @@ std::string Store::square_hint() const
     }
     else if (tab_ == Library && !lib_bar_ && lib_view_ == 0 && !my_on_row_ && !library_apps().empty())
         id = focus_id_;
-    else if (tab_ == Library && !lib_bar_ && lib_view_ == 1 && !update_apps().empty())
-        return "What's new";
+    else if (tab_ == Updates)
+        return upd_row_has_notes() ? (upd_open_row() ? tr("Hide notes") : tr("Patch notes")) : ""; /* (2.6) */
     else if (tab_ == Library && !lib_bar_ && lib_view_ == 3)
-        return engine().storage_lost() || con_select_ ? "" : prefs_.con_view == 0 ? "List view" : "Grid view"; /* (2.2.2) */
+        return engine().storage_lost() || con_select_ ? "" : prefs_.con_view == 0 ? tr("List view") : tr("Grid view"); /* (2.2.2) */
+    else if (tab_ == Library && !lib_bar_ && lib_view_ == 4)
+        return engine().drives().empty() || drv_col_ == 1 ? "" : tr("Its apps"); /* (2.6) */
     const App *a = id.empty() ? nullptr : find(id);
     if (!a || a->soon) return "";
-    return pinned(id) ? "Remove favorite" : "Favorite";
+    return pinned(id) ? tr("Remove favorite") : tr("Favorite");
 }
 
 std::string Store::cross_hint() const
@@ -1336,17 +1221,372 @@ std::string Store::cross_hint() const
     if (tab_ == Library && lib_view_ == 3) /* (2.2) */
     {
         if (engine().storage_lost()) return "";
-        if (con_on_row_) return "Choose";
-        if (con_select_) return "Mark";
-        return "Manage";
+        if (con_on_row_) return tr("Choose");
+        if (con_select_) return tr("Mark");
+        return tr("Manage");
     }
-    if (tab_ == Library && lib_view_ == 4) return engine().drives().empty() ? "" : drv_col_ == 1 ? "Move" : "Its apps"; /* (2.2.3) Drives; (2.3.0) its apps */
-    if (tab_ == Library && lib_view_ == 0 && my_on_row_) return "Choose";
-    if (tab_ == Library && lib_view_ == 1) return update_apps().empty() && engine().store_update().empty() ? "" : "Update";
+    if (tab_ == Library && lib_view_ == 4) return engine().drives().empty() ? "" : drv_col_ == 1 ? tr("Options") : tr("Files"); /* (2.2.3) Drives; (2.6) Files */
+    if (tab_ == Library && lib_view_ == 0 && my_on_row_) return tr("Choose");
+    if (tab_ == Updates) return update_apps().empty() && engine().store_update().empty() ? "" : trc("button", "Update"); /* (2.6) */
     if (tab_ == Library && lib_view_ == 0 && library_apps().empty()) return "";
     if (is_category(tab_) && cat_on_chips_) return "";
-    if (tab_ == Settings && section_ == SecAbout && !in_section_) return "What's new"; /* (2.2.2) */
-    if (tab_ == Discover && on_collection_row()) return "See all"; /* (2.3.0) */
-    return tab_ == Settings ? "Select" : "Open";
+    if (tab_ == Settings && section_ == SecAbout && !in_section_) return tr("What's new"); /* (2.2.2) */
+    if (tab_ == Discover && on_collection_row()) return tr("See all"); /* (2.3.0) */
+    return tab_ == Settings ? tr("Select") : trc("button", "Open");
 }
+
+/* ---- (2.6) Updates: a tab of its own while something waits ------------------------------------ */
+
+namespace
+{
+constexpr const char *kStoreRepoUp = "elripalda/RecompStore";
+/* "v1.3.3", "1.3.3-PS5_R3": from its first digit, lower case, for matching an installed version. */
+std::string vkey(const std::string &v)
+{
+    std::size_t i = 0;
+    while (i < v.size() && !std::isdigit(static_cast<unsigned char>(v[i]))) ++i;
+    return lower(v.substr(i));
+}
+std::vector<UpdateRow> update_rows_of(const std::vector<const App *> &ups, bool store_up, bool queue_going)
+{
+    std::vector<UpdateRow> rows;
+    if (ups.size() >= 2 || queue_going) rows.push_back({0, nullptr});
+    if (store_up) rows.push_back({1, nullptr});
+    for (const App *a : ups) rows.push_back({2, a});
+    return rows;
+}
+} // namespace
+
+bool Store::updates_waiting() const
+{
+    return !update_apps().empty() || !engine().store_update().empty() || !engine().queue().empty() || !queue_now_.empty() ||
+           store_dl_asked_ || store_updating_;
+}
+
+/* What's new since the version installed: an app's GitHub releases down to the one it has (the
+ * newest alone when its own isn't among them); the store's, the site's words for that version, else
+ * its GitHub releases newer than this one. 1 there, 0 still coming, -1 none. */
+int Store::update_notes(const App *a, std::vector<Release> &out) const
+{
+    out.clear();
+    std::vector<Release> all;
+    std::string have;
+    int st = -1;
+    if (a)
+    {
+        st = page_notes(*a, all);
+        have = vkey(inst_v(a->id));
+    }
+    else
+    {
+        const std::string v = vkey(engine().store_update());
+        if (!catalog_.whats_new_body.empty() && vkey(catalog_.whats_new_version) == v)
+        {
+            Release r;
+            r.tag = r.name = engine().store_update();
+            r.body = catalog_.whats_new_body;
+            out.push_back(r);
+            return 1;
+        }
+        st = engine().notes(kStoreRepoUp, all);
+        have = vkey(kVersion);
+        if (st > 0) st = fresh_notes_state(kStoreRepoUp, engine().store_update(), all); /* (2.7.2) */
+    }
+    if (a && st > 0 && a->source == "github" && !a->repo.empty() && !a->beta)
+        st = fresh_notes_state(a->repo, version_of(*a), all); /* (2.7.2) */
+    if (st <= 0 || all.empty()) return st;
+    for (const Release &r : all)
+    {
+        if (!have.empty() && vkey(r.tag) == have) break;
+        if (r.prerelease) continue;
+        out.push_back(r);
+        if (out.size() >= 3) break;
+    }
+    bool found = false;
+    for (const Release &r : all) found = found || (!have.empty() && vkey(r.tag) == have);
+    if (!found && out.size() > 1) out.resize(1); /* its own not among them: the newest alone */
+    return out.empty() ? -1 : 1;
+}
+
+/* (2.7.2) 1 when the notes have the version wanted (or don't need to); else asked for again, and 0
+ * (still coming) until they come in; -1 when they came in still without it (never older notes in
+ * its place). */
+int Store::fresh_notes_state(const std::string &repo, const std::string &want, const std::vector<Release> &all) const
+{
+    const std::string w = vkey(want);
+    if (w.empty()) return 1;
+    for (const Release &r : all)
+        if (vkey(r.tag) == w || vkey(r.name) == w) { notes_force_.erase(repo); return 1; }
+    auto it = notes_force_.find(repo);
+    if (it == notes_force_.end())
+    {
+        notes_force_[repo] = {engine().notes_fetches(repo), time_};
+        engine().want_notes(repo, true);
+        return 0;
+    }
+    if (engine().notes_fetches(repo) == it->second.first && time_ - it->second.second < 15) return 0;
+    return -1;
+}
+
+/* The notes as lines, wrapped to width, at most max_lines (then a line to say there's more). */
+const std::vector<Store::NoteLine> &Store::update_note_lines(Gfx &gfx, const std::string &key_in, const std::vector<Release> &rel, float width)
+{
+    /* (2.6) Laid out again when translations arrive, or the language changes. */
+    const std::string key = key_in + "#" + language_code(language()) + std::to_string(engine().translations_seen()) + (prefs_.tr_written ? "t" : "o");
+    auto it = upd_notes_.find(key);
+    if (it != upd_notes_.end()) return it->second;
+    if (upd_notes_.size() > 48) upd_notes_.clear();
+    std::vector<NoteLine> &out = upd_notes_[key];
+    notes_lines_for(gfx, rel, width, out);
+    const std::size_t kMax = 16;
+    if (out.size() > kMax)
+    {
+        out.resize(kMax);
+        while (!out.empty() && out.back().kind == 5) out.pop_back();
+        out.push_back({7, tr("There's more in its patch notes, on its page.")});
+    }
+    return out;
+}
+
+float Store::note_lines_height(const std::vector<NoteLine> &lines)
+{
+    float h = 0;
+    for (const NoteLine &l : lines)
+        h += l.kind == 0 ? 34.f : l.kind == 1 ? 26.f : l.kind == 2 ? 30.f : l.kind == 5 ? 12.f : 29.f;
+    return h;
+}
+
+void Store::draw_note_lines(Gfx &gfx, const std::vector<NoteLine> &lines, float x, float y, float alpha)
+{
+    for (const NoteLine &l : lines)
+    {
+        switch (l.kind)
+        {
+        case 0: gfx.text_mid(Font::ExtraBold, 22, x, y + 17, C(kFrost, alpha), Align::Left, l.text); y += 34; break;
+        case 1: gfx.text_mid(Font::Regular, 16, x, y + 12, C(kMuted, alpha), Align::Left, l.text); y += 26; break;
+        case 2: gfx.text_mid(Font::Bold, 18, x, y + 15, C(kFrost, alpha), Align::Left, l.text); y += 30; break;
+        case 4:
+            gfx.panel(x + 4, y + 14 - 3, 6, 6, accent(alpha), 1.f, 3);
+            gfx.text_mid(Font::Regular, 18, x + 24, y + 14, C(kBody, alpha), Align::Left, l.text);
+            y += 29;
+            break;
+        case 6: gfx.text_mid(Font::Regular, 18, x + 24, y + 14, C(kBody, alpha), Align::Left, l.text); y += 29; break;
+        case 5: y += 12; break;
+        case 7: gfx.text_mid(Font::Regular, 17, x, y + 14, C(kMuted, alpha), Align::Left, l.text); y += 29; break;
+        default: gfx.text_mid(Font::Regular, 18, x, y + 14, C(kBody, alpha), Align::Left, l.text); y += 29; break;
+        }
+    }
+}
+
+/* The focused row's key ("" for Update all), and whether it has notes to open. */
+std::string Store::upd_row_key() const
+{
+    const auto rows = update_rows_of(update_apps(), !engine().store_update().empty(), !engine().queue().empty() || !queue_now_.empty());
+    if (rows.empty()) return "";
+    const UpdateRow &r = rows[std::size_t(std::clamp(col_, 0, int(rows.size()) - 1))];
+    return r.kind == 2 ? r.app->id : r.kind == 1 ? std::string("#store") : std::string();
+}
+bool Store::upd_row_has_notes() const { return !upd_row_key().empty(); }
+bool Store::upd_open_row() const { return !upd_open_.empty() && upd_open_ == upd_row_key(); }
+
+bool Store::update_updates(float dt, int moves, bool u, bool d)
+{
+    (void)dt;
+    (void)moves;
+    const auto ups = update_apps();
+    const auto rows = update_rows_of(ups, !engine().store_update().empty(), !engine().queue().empty() || !queue_now_.empty());
+    const int n = int(rows.size());
+    if (n == 0) return true;
+    col_ = std::clamp(col_, 0, n - 1);
+    const int to = std::clamp(col_ + (d ? 1 : 0) - (u ? 1 : 0), 0, n - 1);
+    if (to != col_) { col_ = to; play(int(Sfx::Move)); }
+    const UpdateRow &r = rows[std::size_t(col_)];
+    if (r.app) focus_id_ = r.app->id;
+    if (pressed(pad::BtnCross))
+    {
+        if (r.kind == 0) start_update_all();
+        else if (r.kind == 1) start_store_update();
+        else if (!freed_) { lib_note_ = tr("RecompStore can't write to /data. Start etaHEN, then open the store again."); lib_note_bad_ = true; play(int(Sfx::Error)); }
+        else if (queue_place(r.app->id)) play(int(Sfx::Error));
+        else if (enqueue(*r.app, "", "")) lib_note_.clear(); /* (2.2.2) after whatever is going */
+    }
+    else if (pressed(pad::BtnSquare) && r.kind != 0)
+    {
+        /* (2.6) Square opens its patch notes here, under it (and closes them). */
+        const std::string key = r.kind == 2 ? r.app->id : std::string("#store");
+        upd_open_ = upd_open_ == key ? std::string() : key;
+        if (!upd_open_.empty())
+        {
+            if (r.kind == 2 && r.app->source == "github" && !r.app->repo.empty()) engine().want_notes(r.app->repo);
+            if (r.kind == 1) engine().want_notes(kStoreRepoUp);
+        }
+        play(int(Sfx::Select));
+    }
+    return true;
+}
+
+void Store::draw_updates(Gfx &gfx)
+{
+    const auto ups = update_apps();
+    const bool store_up = !engine().store_update().empty();
+    if (store_up) engine().want_notes(kStoreRepoUp); /* (2.7.2) its notes ready before its row is opened */
+    const bool queue_going = !engine().queue().empty() || !queue_now_.empty();
+    const auto rows = update_rows_of(ups, store_up, queue_going);
+    const int n = int(rows.size());
+    const int count = int(ups.size()) + (store_up ? 1 : 0);
+    draw_tab_header(gfx, tr("Updates"), count == 0 ? std::string() : plural(count, "1 update", "{n} updates"));
+    if (!lib_note_.empty())
+        gfx.text_mid(Font::SemiBold, 18, 96, kTop + 26, lib_note_bad_ ? C(0xFFB4A8) : C(0x9FF0C6), Align::Left,
+                     fit(gfx, Font::SemiBold, 18, 1728, lib_note_));
+    const float fade = ease_out(std::min(1.f, tab_t_ * 1.5f)), slide = (1 - fade) * 24;
+    const float ctop = kTop + 64;
+    if (n == 0)
+    {
+        glass(gfx, 96, ctop + slide, 900, 96, 26, kGlass, false);
+        gfx.panel(96 + 30, ctop + slide + 48 - 16, 32, 32, C(kGreen, 0.2f), 1.f, 16);
+        draw_check(gfx, 96 + 46, ctop + slide + 48, 18, C(0x9FF0C6));
+        gfx.text_mid(Font::SemiBold, 21, 96 + 80, ctop + slide + 48, C(kFrost), Align::Left,
+                     tr("Everything is up to date. Triangle looks again."));
+        return;
+    }
+    col_ = std::clamp(col_, 0, n - 1);
+    /* Each row's place: an open one is taller by its notes. */
+    const float note_w = 1728 - 80;
+    std::vector<float> ys(std::size_t(n) + 1, 0.f), extra(std::size_t(n), 0.f);
+    std::vector<std::vector<Release>> rel(static_cast<std::size_t>(n));
+    std::vector<int> rstate(std::size_t(n), -1);
+    for (int i = 0; i < n; ++i)
+    {
+        const UpdateRow &r = rows[std::size_t(i)];
+        const std::string key = r.kind == 2 ? r.app->id : r.kind == 1 ? std::string("#store") : std::string();
+        if (!key.empty() && key == upd_open_)
+        {
+            rstate[std::size_t(i)] = update_notes(r.kind == 2 ? r.app : nullptr, rel[std::size_t(i)]);
+            float h = 44;
+            if (rstate[std::size_t(i)] > 0)
+            {
+                const std::string ck = key + "#" + rel[std::size_t(i)].front().tag + "#" + std::to_string(rel[std::size_t(i)].size()) + "#" +
+                                       std::to_string(rel[std::size_t(i)].front().body.size());
+                h = note_lines_height(update_note_lines(gfx, ck, rel[std::size_t(i)], note_w));
+            }
+            extra[std::size_t(i)] = 10 + 28 + h + 28;
+        }
+        ys[std::size_t(i) + 1] = ys[std::size_t(i)] + kRowPitch + extra[std::size_t(i)];
+    }
+    const float view_h = kBottom - ctop;
+    keep_in_view(lscroll_, lscroll_to_, ys[std::size_t(col_)], ys[std::size_t(col_)] + kRowH + std::min(extra[std::size_t(col_)], view_h - kRowH - 16) + 8,
+                 view_h, ys[std::size_t(n)]);
+    gfx.clip(0, ctop - 12, gfx.design_w(), kBottom - ctop + 12);
+    const JobState job = engine().job();
+    for (int i = 0; i < n; ++i)
+    {
+        float &f = focus_anim_[std::min(i, 511)];
+        f = approach(f, i == col_ ? 1.f : 0.f, 1.f / 60.f, prefs_.reduced_motion ? 60.f : 14.f);
+        const float y = ctop + 8 + ys[std::size_t(i)] - lscroll_ + slide;
+        if (y > kBottom || y + kRowH + extra[std::size_t(i)] < ctop - 20) continue;
+        const UpdateRow &r = rows[std::size_t(i)];
+        /* (2.6) Its notes, open: a glass card under the row. */
+        if (extra[std::size_t(i)] > 0)
+        {
+            const float ny = y + kRowH + 10, nh = extra[std::size_t(i)] - 10;
+            glass(gfx, 96, ny, 1728, nh, 26, kGlass, false);
+            if (rstate[std::size_t(i)] > 0)
+            {
+                const std::string key = r.kind == 2 ? r.app->id : std::string("#store");
+                const std::string ck = key + "#" + rel[std::size_t(i)].front().tag + "#" + std::to_string(rel[std::size_t(i)].size()) + "#" +
+                                       std::to_string(rel[std::size_t(i)].front().body.size());
+                draw_note_lines(gfx, update_note_lines(gfx, ck, rel[std::size_t(i)], note_w), 96 + 40, ny + 28, 1.f);
+            }
+            else
+                gfx.text_mid(Font::Regular, 19, 96 + 40, ny + 28 + 22, C(kMuted), Align::Left,
+                             rstate[std::size_t(i)] == 0 ? tr("Getting its patch notes from GitHub\xE2\x80\xA6") : tr("No patch notes for this update."));
+        }
+        if (r.kind == 2)
+        {
+            const App &a = *r.app;
+            const std::string inst = inst_v(a.id);
+            const bool going = job.phase == Phase::Working && job.app_id == a.id;
+            const bool waiting = queue_place(a.id) > 1; /* (2.2.2) */
+            std::string line = going ? (job.total ? step_text(job.step) + "  " + std::to_string(int(100.0 * double(job.done) / double(job.total))) + "%"
+                                                  : step_text(job.step) + "\xE2\x80\xA6")
+                                     : (trf("You have {version}", {{"version", inst.substr(version_start(inst))}}) +
+                                        (a.news.empty() || upd_open_ == a.id ? std::string() : "  \xC2\xB7  " + md_inline(a.news)));
+            draw_app_row(gfx, a, 96, y, 1728, f, line, going ? tr("Updating\xE2\x80\xA6") : waiting ? tr("Waiting") : trc("button", "Update"),
+                         going || waiting ? 3 : 0);
+            continue;
+        }
+        /* Update all, and the store's own update: glass rows of their own. */
+        const float k = ease_out(f), s = 1 + 0.012f * k;
+        const float w = 1728 * s, h = kRowH * s, x = 96 + (1728 - w) / 2, yy = y + (kRowH - h) / 2;
+        glass(gfx, x, yy, w, h, 26, r.kind == 0 ? Color{0.21f, 0.84f, 0.96f, 0.10f + 0.05f * k} : Color{1, 1, 1, 0.07f + 0.05f * k}, true);
+        ring(gfx, x, yy, w, h, 26, k);
+        std::string title, line, button;
+        int style = 0;
+        if (r.kind == 0)
+        {
+            const bool running = !engine().queue().empty() || !queue_now_.empty();
+            /* (2.2.2) The queue may hold more than this run counted (kept from before the store opened). */
+            const int all = std::max(queue_total_, queue_done_ + int(engine().queue().size()) + (queue_now_.empty() ? 0 : 1));
+            title = running ? trf("Updating {n} of {all}", {{"n", std::to_string(std::min(queue_done_ + 1, all))}, {"all", std::to_string(all)}})
+                            : std::string(tr("Update all"));
+            if (running)
+            {
+                const App *a = find(queue_now_);
+                line = a ? a->name + (job.total ? "  \xC2\xB7  " + step_text(job.step) + " " + std::to_string(int(100.0 * double(job.done) / double(std::max<std::uint64_t>(1, job.total)))) + "%" : "") : std::string(tr("Starting\xE2\x80\xA6"));
+            }
+            else
+                line = plural((long long)ups.size(), "1 update, one after another. Your saves and game files stay as they are.",
+                              "{n} updates, one after another. Your saves and game files stay as they are.");
+            button = running ? tr("Stop after this") : tr("Update all");
+            style = running ? 2 : 0;
+            /* the stack of icons it covers */
+            float ix = x + 20;
+            for (std::size_t q = 0; q < ups.size() && q < 3; ++q)
+            {
+                Art &t = art(*ups[q]);
+                const float is = 70 * s;
+                const float qx = ix + float(q) * 24, qy = yy + (h - is) / 2;
+                gfx.panel(qx - 3, qy - 3, is + 6, is + 6, C(0x0E1729), 1.f, 21);
+                if (t.icon) gfx.image(t.icon, qx, qy, is, is, {}, 18);
+                else draw_no_icon(gfx, *ups[q], qx, qy, is, 18);
+            }
+            const int all_n = std::max(queue_total_, queue_done_ + int(engine().queue().size()) + (queue_now_.empty() ? 0 : 1));
+            if (running && all_n > 0)
+            {
+                const float pw = w - 300 - 360, px = x + 150 + 24, py = yy + h - 22;
+                gfx.panel(px, py, pw, 6, C(kFrost, 0.12f), 1.f, 3);
+                const float part = (float(queue_done_) + (job.total ? float(double(job.done) / double(job.total)) : 0.f)) / float(all_n);
+                gfx.panel(px, py, std::max(6.f, pw * clamp01(part)), 6, C(kCyan), 1.f, 3);
+            }
+        }
+        else
+        {
+            std::string v = engine().store_update();
+            if (!v.empty() && (v[0] == 'v' || v[0] == 'V')) v.erase(0, 1);
+            title = "RecompStore " + v;
+            const bool fetching = job.phase == Phase::Working && job.kind == "storeupdate";
+            /* (2.6) Pressed, and the download not started yet (the store finishing a look at
+             * GitHub first): it says so at once, rather than the button looking unpressed. */
+            const bool asked = store_dl_asked_ && !fetching;
+            line = !store_note_.empty() ? store_note_ : fetching ? (job.total ? trf("Downloading {done} of {size}", {{"done", size_text(job.done)}, {"size", size_text(job.total)}}) : step_text(job.step) + "\xE2\x80\xA6")
+                     : asked ? std::string(tr("Getting the download ready\xE2\x80\xA6"))
+                             : std::string(tr("A new version of the store. It downloads, closes, updates itself and opens again."));
+            button = store_updating_ || asked ? tr("Starting\xE2\x80\xA6") : fetching ? tr("Downloading\xE2\x80\xA6") : trc("button", "Update");
+            style = store_updating_ || fetching || asked ? 3 : 0;
+            if (logo_) gfx.image(logo_, x + 20, yy + (h - 84 * s) / 2, 84 * s, 84 * s, {}, 20);
+        }
+        const float tx = x + (r.kind == 0 ? 150.f : 128.f);
+        const float bw = gfx.measure(Font::Bold, 19, button) + 52;
+        gfx.text_mid(Font::ExtraBold, 24, tx, yy + h / 2 - 16, C(kFrost), Align::Left, title);
+        gfx.text_mid(Font::Regular, 18, tx, yy + h / 2 + 18, r.kind == 1 && store_note_bad_ ? C(0xFFB4A8) : C(kSoft), Align::Left,
+                     fit(gfx, Font::Regular, 18, w - (tx - x) - bw - 70, line));
+        const Color bg = style == 0 ? C(kCyan) : style == 3 ? C(kFrost, 0.08f) : C(kFrost, 0.14f);
+        const Color fg = style == 0 ? C(kMidnight) : style == 3 ? C(kMuted) : C(kFrost);
+        gfx.panel(x + w - 28 - bw, yy + h / 2 - 26, bw, 52, bg, 1.f, 17);
+        gfx.text_mid(Font::Bold, 19, x + w - 28 - bw / 2, yy + h / 2, fg, Align::Center, button);
+    }
+    gfx.unclip();
+    edge_fade(gfx, ctop - 12, kBottom, lscroll_ > 0.5f);
+}
+
 } // namespace recomp

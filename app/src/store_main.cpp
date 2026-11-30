@@ -1,4 +1,4 @@
-/* Recomp Store - startup, the frame loop and leaving.
+/* RecompStore - startup, the frame loop and leaving.
  * Built on Porpoise's platform layer (graphics, controller, sound, HTTPS, the jailbreak).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
@@ -10,6 +10,8 @@
 #include "porpoise_paths.hpp"
 #include "porpoise_vk.hpp"
 #include "store_app.hpp"
+#include "store_i18n.hpp"
+#include "store_prefs.hpp"
 #include "ui_app_common.hpp"
 #include "ui_gfx.hpp"
 
@@ -21,6 +23,7 @@
 
 extern "C" int sceSystemServiceLoadExec(const char *path, char *const argv[]);
 extern "C" int sceSystemServiceHideSplashScreen(void);
+extern "C" int sceSystemServiceParamGetInt(int param, int *value); /* (2.6) as Porpoise reads it */
 
 namespace
 {
@@ -74,6 +77,9 @@ bool start_gfx(const std::string &data)
     init.asset_dir = PORPOISE_APP "/assets";
     init.cache_dir = data + "/cache";
     mkdir(init.cache_dir.c_str(), 0777);
+    /* (2.6) The letters the language needs beyond the Latin fonts', from the first frame. */
+    init.cjk_font = recomp::fallback_font();
+    init.cjk_also = recomp::language_names();
     return g_gfx.init(init);
 }
 } // namespace
@@ -82,7 +88,7 @@ int main(int, char **)
 {
     std::freopen(PORPOISE_APP "/trace.txt", "w", stderr);
     std::setvbuf(stderr, nullptr, _IONBF, 0); /* every line on disk at once: the log survives a freeze */
-    std::fprintf(stderr, "Recomp Store %s starting\n", recomp::kVersion);
+    std::fprintf(stderr, "RecompStore %s starting\n", recomp::kVersion);
 
     /* Out of the sandbox while still one thread, so /data/homebrew can be written. */
     porpoise::jailbreak::prepare();
@@ -91,6 +97,18 @@ int main(int, char **)
 
     const std::string data = freed ? std::string("/data/recompstore") : std::string(PORPOISE_APP "/data");
     mkdir(data.c_str(), 0777);
+
+    /* (2.6) The language: the player's choice in Settings, else the PS5's. */
+    {
+        int language = 1;
+        const int rc = sceSystemServiceParamGetInt(1 /* language */, &language);
+        recomp::set_system_language(rc == 0 ? language : 1);
+        recomp::StorePrefs p;
+        recomp::load_prefs_file(data + "/prefs.json", p);
+        recomp::apply_language(p.language, data + "/lang");
+        std::fprintf(stderr, "language: PS5 %d (rc %d), setting %d -> %s\n", language, rc, p.language,
+                     recomp::language_code(recomp::language()));
+    }
 
     if (!porpoise::vk::open_display())
         leave();

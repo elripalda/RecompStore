@@ -1,4 +1,4 @@
-# Recomp Store permission test payload (GPL-3.0-or-later).
+# RecompStore permission test payload (GPL-3.0-or-later).
 #   make PS5_PAYLOAD_SDK=<sdk>        -> RecompStore-PermTest.elf
 ifdef PS5_PAYLOAD_SDK
     include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk

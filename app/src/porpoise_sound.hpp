@@ -34,6 +34,8 @@ void use_own_effects();
 /* A Wii disc's banner jingle (48 kHz stereo frames, copied); null stops it.
  * The music steps back while it plays. */
 void play_jingle(const std::int16_t *frames, std::size_t count);
+/* (RecompStore 2.7) A 16-bit WAV file played as a jingle (the boot's sound); false if it can't be read. */
+bool play_wav_jingle(const std::string &path);
 /* volume 0..1 */
 void set_music(bool on, float volume);
 void set_effects(bool on, float volume);

@@ -1,4 +1,4 @@
-/* Recomp Store 2.1: the public keys signatures are checked against, from Recomp Store Signer's
+/* RecompStore 2.1: the public keys signatures are checked against, from RecompStore Signer's
  * public-keys.txt (tools/make-sig-keys.py). Public halves only. */
 #pragma once
 

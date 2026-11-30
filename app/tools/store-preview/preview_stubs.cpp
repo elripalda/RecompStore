@@ -1,8 +1,9 @@
-/* Recomp Store preview: the engine and sound without a network or a console. */
+/* RecompStore preview: the engine and sound without a network or a console. */
 #include "store_engine.hpp"
 #include "store_json.hpp"
 #include "porpoise_sound.hpp"
 #include <cstdio>
+#include <cstring>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <algorithm>
@@ -75,12 +76,66 @@ void load()
         }
     for (App &a : g_cat.apps) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); }
     for (App &a : g_cat.soon) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); }
+    for (Developer &d : g_cat.developers) d.avatar_file = local(d.avatar_url); /* (2.7.2) */
+    if (const char *bo = std::getenv("PREVIEW_BETA_OPT")) /* (2.7.2) "ID=version": a tester's beta of an app that's out */
+    {
+        const std::string v = bo;
+        const std::size_t eq = v.find('=');
+        for (App &a : g_cat.apps)
+            if (eq != std::string::npos && a.id == v.substr(0, eq))
+            {
+                a.beta_opt.version = v.substr(eq + 1);
+                a.beta_opt.url = "https://recompstore.com/api/beta.php?f=x";
+                a.beta_opt.size = "212 MB";
+            }
+    }
 }
 } // namespace
 void Engine::start(const std::string &) { load(); }
 bool Engine::catalog(Catalog &out) const { load(); out = g_cat; return true; }
 unsigned Engine::revision() const { return 1; }
-bool Engine::online() const { return true; }
+bool Engine::online() const { const char *n = std::getenv("PREVIEW_NET"); return !(n && *n); }
+/* (2.7.3) PREVIEW_NET=offline|setup|reach|http: the site couldn't be asked, for that reason. */
+std::string Engine::net_problem(int &code) const { const char *n = std::getenv("PREVIEW_NET"); code = n && std::string(n) == "http" ? 503 : int(0x80431065u); return n ? n : ""; }
+void Engine::repair() {}
+/* (2.6) Translations: PREVIEW_TR_FILE holds "original\x1etranslated\x1d" pairs, to see a page translated. */
+static std::map<std::string, std::string> &tr_stub()
+{
+    static std::map<std::string, std::string> m;
+    static bool read = false;
+    if (!read)
+    {
+        read = true;
+        if (const char *f = std::getenv("PREVIEW_TR_FILE"))
+            if (std::FILE *fp = std::fopen(f, "rb"))
+            {
+                std::string all;
+                char buf[4096];
+                std::size_t n;
+                while ((n = std::fread(buf, 1, sizeof buf, fp)) > 0) all.append(buf, n);
+                std::fclose(fp);
+                std::size_t at = 0;
+                while (at < all.size())
+                {
+                    const std::size_t rs = all.find('\x1e', at), gs = all.find('\x1d', at);
+                    if (rs == std::string::npos || gs == std::string::npos || gs < rs) break;
+                    m[all.substr(at, rs - at)] = all.substr(rs + 1, gs - rs - 1);
+                    at = gs + 1;
+                    while (at < all.size() && (all[at] == '\n' || all[at] == '\r')) ++at;
+                }
+            }
+    }
+    return m;
+}
+void Engine::want_translation(const std::string &) {}
+int Engine::translation(const std::string &text, std::string &out) const
+{
+    const auto it = tr_stub().find(text);
+    if (it == tr_stub().end()) return -1;
+    out = it->second;
+    return 1;
+}
+int Engine::translations_seen() const { return int(tr_stub().size()); }
 std::string Engine::catalog_note() const { return ""; }
 bool Engine::loading() const { return false; }
 bool Engine::install(const std::string &, const std::string &, const std::string &) { return true; }
@@ -175,6 +230,7 @@ void smp_scan_again() {}
 bool forget_smp(const std::string &) { return true; }
 bool open_game(const std::string &, std::string &) { return true; }
 int open_game_state() { return 0; }
+int title_on_home(const std::string &) { const char *h = std::getenv("PREVIEW_ON_HOME"); return h ? std::atoi(h) : 0; }
 void open_game_cancel() {}
 bool open_game_failure(std::string &, unsigned &) { return false; }
 bool Engine::setup(const std::string &, const std::string &, const std::string &) { return true; }
@@ -192,6 +248,7 @@ JobState Engine::job() const
     if (g_job_kind == "smpget") { j.phase = Phase::Working; j.kind = "smpget"; j.step = "Downloading ShadowMountPlus"; j.done = 900ull << 10; j.total = 2440ull << 10; }
     if (g_job_kind == "install") { j.phase = Phase::Working; j.kind = "install"; j.app_id = g_job_app; j.step = "Downloading"; j.done = 312ull << 20; j.total = 476ull << 20; }
     if (g_job_kind == "fetch") { j.phase = Phase::Working; j.kind = "setup"; j.slot = "update"; j.app_id = g_job_app; j.step = "Downloading the update"; j.done = 150ull << 10; j.total = 240ull << 10; }
+    if (g_job_kind == "folder") { j.phase = Phase::Working; j.kind = "setup"; j.slot = "valve"; j.app_id = g_job_app; j.step = "Copying your folder"; j.done = 212ull << 20; j.total = 584ull << 20; }
     if (g_job_kind == "setup") { j.phase = Phase::Working; j.kind = "setup"; j.slot = "game"; j.app_id = g_job_app; j.step = "Copying the game's files"; j.done = 2900ull << 20; j.total = 7300ull << 20; }
     if (g_job_kind == "mmove") { j.phase = Phase::Working; j.kind = "mmove"; j.app_id = g_job_app; j.step = "Copying"; j.done = 640ull << 20; j.total = 1810ull << 20; }
     return j;
@@ -223,7 +280,7 @@ std::vector<ConsoleApp> Engine::console_apps(bool *looking) const
     };
     auto icon_of = [&](const char *id) { for (const App &a : g_cat.apps) if (a.id == id) return a.icon_file; return std::string(); };
     const char *real = std::getenv("PREVIEW_CONSOLE_ICON");
-    add("/data/homebrew/PPSA92000", "PPSA92000", "Recomp Store", "2.2.1", "", 52, true, "/home/claude/recompstore/app/assets/brand/logo-512.png");
+    add("/data/homebrew/PPSA92000", "PPSA92000", "RecompStore", "2.2.1", "", 52, true, "/home/claude/recompstore/app/assets/brand/logo-512.png");
     add("/data/homebrew/PPSA92011", "PPSA92011", "WWE SmackDown vs. Raw 2011", "1.0.0", "PPSA92011", 7420, true, icon_of("PPSA92011"));
     add("/data/homebrew/PPSA99203", "PPSA99203", "PS5SX2", "2.15", "", 61, true, real ? real : "");
     add("/data/homebrew/PPSA64007", "PPSA64007", "Perfect Dark", "2.0.0", "PPSA64007", 214, true, icon_of("PPSA64007"));
@@ -247,6 +304,7 @@ std::vector<ConsoleApp> Engine::console_apps(bool *looking) const
 }
 unsigned Engine::console_revision() const { return 1; }
 void Engine::look_console() {}
+void Engine::ask_smp() {}
 bool Engine::manage(const std::string &, const std::string &, const std::string &) { return true; }
 std::string Engine::free_title_id() const { return "PPSA97003"; }
 int Engine::smp_state(std::string &v) const
@@ -272,8 +330,19 @@ std::vector<Place> places()
     out.push_back({"Console storage", "/data"});
     return out;
 }
-bool list_dir(const std::string &path, std::vector<FsEntry> &out, const char *)
+/* (2.6) Files: everything may change but an app's folder; jobs say yes. */
+bool files_may_change(const std::string &p, std::string &why)
 {
+    if (p.find("/homebrew/") != std::string::npos) { why = "That's an app's folder: move or delete apps in My Apps > On this PS5."; return false; }
+    return true;
+}
+bool files_may_write_in(const std::string &) { return true; }
+bool files_mkdir(const std::string &, const std::string &, std::string &) { return true; }
+bool files_rename(const std::string &, const std::string &, std::string &) { return true; }
+bool Engine::files_job(const std::string &, const std::string &, const std::string &, std::string &) { return true; }
+bool list_dir(const std::string &path, std::vector<FsEntry> &out, const char *ext)
+{
+    const bool every = ext && std::strcmp(ext, "*") == 0; /* (2.6) a folder slot looks at every file */
     out.clear();
     DIR *d = opendir(path.c_str());
     if (!d) return false;
@@ -285,6 +354,7 @@ bool list_dir(const std::string &path, std::vector<FsEntry> &out, const char *)
         FsEntry f; f.name = n; f.path = path + "/" + n;
         struct stat st; if (stat(f.path.c_str(), &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) { f.is_dir = true; dirs.push_back(f); }
+        else if (every) { f.size = std::uint64_t(st.st_size); isos.push_back(f); }
         else if ((n.size() > 4 && (n.substr(n.size() - 4) == ".iso" || n.substr(n.size() - 4) == ".ISO" || n.substr(n.size() - 4) == ".gcm")) ||
                  (n.size() > 5 && n.substr(n.size() - 5) == ".ciso")) { f.size = n.find("Wind") != std::string::npos ? 1459978240ull : 7834566656ull; isos.push_back(f); }
     }
@@ -296,7 +366,7 @@ bool list_dir(const std::string &path, std::vector<FsEntry> &out, const char *)
 }
 std::vector<std::string> log_tail(std::size_t n)
 {
-    std::vector<std::string> v = {"18:02:11  Recomp Store 0.1 started; data in /data/recompstore", "18:02:11  space on /data: 612.4 GB free of 825.0 GB",
+    std::vector<std::string> v = {"18:02:11  RecompStore 0.1 started; data in /data/recompstore", "18:02:11  space on /data: 612.4 GB free of 825.0 GB",
         "18:02:11  homebrew on this console: PPSA92011=PPSA92011 PPSA99902=UnleashedRecomp", "18:02:12  catalog: HTTP 200, 9123 bytes, 3 games",
         "18:05:40  setup PPSA92011: disc title ID 5451085D, want 5451085D", "18:05:40  setup PPSA92011 from /mnt/usb0/Games/SmackDown vs Raw 2011.iso: 412 files, 5690000000 bytes",
         "18:05:45  setup: 1312 MB in 5 s (262.4 MB/s); reading took 4 s, writing 2 s", "18:06:02  setup: copied 5427 MB in 22 s (246.7 MB/s)", "18:06:02  setup PPSA92011: done"};
@@ -307,7 +377,8 @@ std::vector<std::pair<std::string, std::string>> stats() { return {{"Last disc s
 std::string log_path() { return "/data/recompstore/logs/store.log"; }
 std::string app_folder(const std::string &id) { return "/data/homebrew/" + id; }
 bool Engine::adopt(const std::string &, std::string &v) { v = "1.0.0"; return true; }
-void Engine::want_notes(const std::string &) {}
+void Engine::want_notes(const std::string &, bool) {}
+long long Engine::notes_fetches(const std::string &) const { return 1; }
 std::string Engine::store_update() const { const char *v = std::getenv("PREVIEW_STORE_UPDATE"); return v ? v : ""; }
 bool update_store(std::string &) { return true; }
 bool Engine::download_store_update() { return true; }
@@ -558,5 +629,6 @@ bool load(const std::string &) { return true; }
 void play(Effect) {}
 void set_music(bool, float) {}
 void set_effects(bool, float) {}
+bool play_wav_jingle(const std::string &) { return true; }
 void pump() {}
 }

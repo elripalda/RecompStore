@@ -1,9 +1,10 @@
-/* Recomp Store - what every screen file shares: the brand's colours, easing, and small
+/* RecompStore - what every screen file shares: the brand's colours, easing, and small
  * text helpers. (2.0: the screens are split over store_app*.cpp.)
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
 #include "store_engine.hpp"
+#include "store_i18n.hpp"
 #include "ui_gfx.hpp"
 
 #include <algorithm>
@@ -18,8 +19,10 @@ namespace recomp::sui
 using porpoise::ui::Color;
 using porpoise::ui::Texture;
 inline Color C(std::uint32_t hex, float a = 1) { return porpoise::ui::rgba(hex, a); }
-inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x35D6F4, kMuted = 0xAAB6C6, kGreen = 0x5FE3A1,
-                    kSoft = 0xCDD6E2, kDim = 0x95A2B4, kBody = 0xE1E8F1, kAmber = 0xFFC857 /* (1.1.0) beta */;
+/* (2.7) kCyan is the brand's top colour now; the brand gradient runs from it down to kBrandBlue. */
+inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x34F2E8, kMuted = 0xAAB6C6, kGreen = 0x5FE3A1,
+                    kSoft = 0xCDD6E2, kDim = 0x95A2B4, kBody = 0xE1E8F1, kAmber = 0xFFC857 /* (1.1.0) beta */,
+                    kBrandBlue = 0x377BB6, kInk = 0x020509 /* (2.7) the aurora's darkest */;
 inline const Color kGlass = {1, 1, 1, 0.08f}, kRim = {1, 1, 1, 0.16f}, kLine = {1, 1, 1, 0.12f};
 
 inline float clamp01(float t) { return std::clamp(t, 0.f, 1.f); }
@@ -155,7 +158,7 @@ inline std::string notes_text(const std::string &in)
                 if (name == "img")
                 {
                     const std::string alt = attr(tag, "alt");
-                    o += alt.empty() ? std::string("[Image]") : "[Image: " + alt + "]";
+                    o += alt.empty() ? std::string(tr("[Image]")) : trf("[Image: {alt}]", {{"alt", alt}});
                 }
                 else if (name == "br" || name == "hr") o += "\n";
                 else if (name == "p" || name == "div" || name == "details" || name == "table" || name == "tr" || name == "ul" ||
@@ -252,11 +255,12 @@ inline std::string md_inline(const std::string &in)
     return s.substr(lead);
 }
 
-/* "2026-10-12" -> "October 12, 2026". */
+/* "2026-10-12" -> "October 12, 2026" (2.6: as the language writes a date). */
 inline std::string long_date(const std::string &d)
 {
-    static const char *months[12] = {"January", "February", "March", "April", "May", "June", "July",
-                                     "August", "September", "October", "November", "December"};
+    static const char *months[12] = {N_("January"), N_("February"), N_("March"),     N_("April"),
+                                     N_("May"),     N_("June"),     N_("July"),      N_("August"),
+                                     N_("September"), N_("October"), N_("November"), N_("December")};
     if (d.size() < 10) return d;
     /* (2.1) Only a date written that way: a beta build's ("Oct 19, 2026") is shown as it is. */
     for (int i : {0, 1, 2, 3, 5, 6, 8, 9})
@@ -264,7 +268,7 @@ inline std::string long_date(const std::string &d)
     if (d[4] != '-' || d[7] != '-') return d;
     const int m = std::atoi(d.substr(5, 2).c_str()), day = std::atoi(d.substr(8, 2).c_str());
     if (m < 1 || m > 12 || day < 1) return d;
-    return std::string(months[m - 1]) + " " + std::to_string(day) + ", " + d.substr(0, 4);
+    return trf("{month} {day}, {year}", {{"month", tr(months[m - 1])}, {"day", std::to_string(day)}, {"year", d.substr(0, 4)}});
 }
 
 inline std::string base_name(const std::string &p)
@@ -275,14 +279,39 @@ inline std::string base_name(const std::string &p)
 
 inline std::string size_text(std::uint64_t b)
 {
-    char t[32];
+    /* (2.6) In the language's units and decimal mark: 1,5 Go. */
     if (b >= (1ull << 30))
-        std::snprintf(t, sizeof t, "%.1f GB", double(b) / double(1ull << 30));
-    else if (b >= (1u << 20))
-        std::snprintf(t, sizeof t, "%llu MB", (unsigned long long)((b + (1u << 19)) >> 20));
-    else
-        std::snprintf(t, sizeof t, "%llu KB", (unsigned long long)((b + 512) >> 10));
-    return t;
+        return trf("{size} GB", {{"size", decimal(double(b) / double(1ull << 30), 1)}});
+    if (b >= (1u << 20))
+        return trf("{size} MB", {{"size", std::to_string((b + (1u << 19)) >> 20)}});
+    return trf("{size} KB", {{"size", std::to_string((b + 512) >> 10)}});
+}
+
+/* (2.6) A worker step as shown. The engine keeps its steps in English, since the screens check
+ * them ("Downloading", "Setting up"); a few carry a name or count after their words. */
+inline std::string step_text(const std::string &step)
+{
+    auto after = [&](const char *head, std::string &rest) {
+        const std::size_t n = std::char_traits<char>::length(head);
+        if (step.size() <= n || step.compare(0, n, head) != 0) return false;
+        rest = step.substr(n);
+        return true;
+    };
+    std::string rest;
+    if (after("Setting up ", rest))
+    {
+        const std::size_t of = rest.find(" of ");
+        if (of != std::string::npos)
+            return trf("Setting up {n} of {total}", {{"n", rest.substr(0, of)}, {"total", rest.substr(of + 4)}});
+    }
+    if (after("Testing: ", rest)) return trf("Testing: {mode}", {{"mode", tr(rest)}});
+    if (after("Downloading ", rest) && !tr_has(step)) return trf("Downloading {name}", {{"name", rest}});
+    if (after("Installing ", rest) && !tr_has(step)) return trf("Installing {name}", {{"name", rest}});
+    const std::size_t sp = step.find(' ');
+    if (sp != std::string::npos && sp > 0 && std::isdigit(static_cast<unsigned char>(step[0])) &&
+        (step.compare(sp, std::string::npos, " pack is ready") == 0 || step.compare(sp, std::string::npos, " packs are ready") == 0))
+        return plural(std::strtoll(step.c_str(), nullptr, 10), "1 pack is ready", "{n} packs are ready");
+    return tr(step);
 }
 
 /* (2.0) The parts of the store: 0 games, 1 emulators, 2 apps, 3 tools; and each one's colour. */

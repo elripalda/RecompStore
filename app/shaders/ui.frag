@@ -1080,8 +1080,11 @@ vec4 shade()
         return glyph(p, min(shape.x, shape.y) * 0.5);
     if (kind == K_BLOB)
     {
+        /* (2.6) Down to nothing at its edge: the plain falloff left 11% there (exp(-2.2)), a faint
+         * straight line where the quad ended, across the middle of the screen. */
         vec2 q = p / (shape * 0.5);
-        return vec4(v_color.rgb, v_color.a * exp(-dot(q, q) * 2.2));
+        float g = (exp(-dot(q, q) * 2.2) - 0.1108032) / (1.0 - 0.1108032);
+        return vec4(v_color.rgb, v_color.a * max(g, 0.0));
     }
     if (kind == K_COVER || kind == K_REFLECTION)
     {

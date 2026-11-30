@@ -1,4 +1,4 @@
-/* Recomp Store - what the player chose to keep (/data/recompstore/prefs.json): Settings >
+/* RecompStore - what the player chose to keep (/data/recompstore/prefs.json): Settings >
  * Customize, favorites, the Library's views, the tabs, auto-update, What's new seen.
  * (2.2.2) Its own file, so the desktop tests can read and write it as the store does.
  * SPDX-License-Identifier: GPL-3.0-or-later */
@@ -28,7 +28,7 @@ struct StorePrefs
     std::vector<std::string> source_tabs; /* sources pinned as tabs while tabs_custom is off */
     int con_view = 0;               /* On this PS5: 0 grid, 1 list */
     int con_sort = 0;               /* 0 name, 1 biggest, 2 newest, 3 where it is */
-    std::string con_filter = "all"; /* "all", "store" (from Recomp Store), "other", or a homebrew folder */
+    std::string con_filter = "all"; /* "all", "store" (from RecompStore), "other", or a homebrew folder */
     int my_filter = 0;              /* My Apps: 0 everything, 1 favorites */
     bool auto_all = false;          /* Update everything automatically */
     std::vector<std::string> auto_ids; /* apps updated automatically on their own */
@@ -39,7 +39,12 @@ struct StorePrefs
     int all_sort = 0;               /* Library: 0 name, 1 popular, 2 new, 3 updated */
     /* (2.5) The menu music: on by default, at 40%. */
     bool music = true;
-    int music_volume = 40;          /* 0..100, in steps of 10 */
+    /* (2.6) The file browsers' Look in: folders pinned there, and the ones used last (newest first). */
+    std::vector<std::string> pin_dirs, recent_dirs;
+    int music_volume = 100;         /* 0..100, in steps of 10. (2.6) 100 plays as loud as 40 did before (kMusicMax) */
+    int language = 0;               /* (2.6) 0 the PS5's, else recomp::Lang + 1 */
+    bool tr_written = true;         /* (2.6) descriptions and patch notes translated (recompstore.com, DeepL) */
+    bool boot_sound = true;         /* (2.7) the hum and chime as the store starts */
 };
 
 /* false when there's no file (or it isn't one the store wrote): out keeps its defaults. */

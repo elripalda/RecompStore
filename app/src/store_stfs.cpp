@@ -1,4 +1,4 @@
-/* Recomp Store - Xbox 360 content packages (STFS). See store_stfs.hpp.
+/* RecompStore - Xbox 360 content packages (STFS). See store_stfs.hpp.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "store_stfs.hpp"
 #include "store_zip.hpp"
@@ -12,6 +12,37 @@
 #include <map>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* (2.6) Its messages in the player's language. The copier and installer payloads build this file
+ * too, with no languages: there tr() and trf() give the English. */
+#if defined(RECOMP_STORE) || defined(PORPOISE_DESKTOP)
+#include "store_i18n.hpp"
+#else
+#include <initializer_list>
+#include <string>
+#include <utility>
+#ifndef N_
+#define N_(text) text
+#endif
+namespace recomp
+{
+namespace
+{
+[[maybe_unused]] const char *tr(const char *english) { return english; }
+[[maybe_unused]] std::string trf(const char *english, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+    std::string s = english;
+    for (const auto &v : values)
+    {
+        const std::string key = std::string("{") + v.first + "}";
+        for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + v.second.size()))
+            s.replace(at, key.size(), v.second);
+    }
+    return s;
+}
+} // namespace
+} // namespace recomp
+#endif
 
 namespace recomp::stfs
 {
@@ -88,30 +119,32 @@ bool Package::open(const std::string &path, std::string &why)
     fd_ = ::open(path.c_str(), O_RDONLY);
     if (fd_ < 0)
     {
-        why = "That file couldn't be opened.";
+        why = tr("That file couldn't be opened.");
         return false;
     }
     struct stat st;
     if (fstat(fd_, &st) != 0 || st.st_size < 0x1000)
     {
-        why = "That file is too small to be a content package.";
+        why = tr("That file is too small to be a content package.");
         return false;
     }
     size_ = std::uint64_t(st.st_size);
     std::vector<std::uint8_t> h(0x1000);
     if (!pread_all(fd_, h.data(), h.size(), 0))
     {
-        why = "That file couldn't be read.";
+        why = tr("That file couldn't be read.");
         return false;
     }
     if (std::memcmp(h.data(), "LIVE", 4) != 0 && std::memcmp(h.data(), "PIRS", 4) != 0 && std::memcmp(h.data(), "CON ", 4) != 0)
     {
-        why = "That isn't an Xbox 360 content package (a Title Update or DLC file from the console).";
+        why = tr("That isn't an Xbox 360 content package (a Title Update or DLC file from the console).");
         return false;
     }
     const std::uint32_t header_size = be32(&h[0x340]);
     content_type_ = be32(&h[0x344]);
     title_id_ = be32(&h[0x360]);
+    media_id_ = be32(&h[0x354]);
+    version_ = be32(&h[0x358]);
     for (int i = 0; i < 0x80; i += 2) /* UTF-16BE: the first language's name; ASCII is all a folder needs */
     {
         const std::uint16_t c = std::uint16_t(h[0x411 + i] << 8 | h[0x412 + i]);
@@ -120,13 +153,13 @@ bool Package::open(const std::string &path, std::string &why)
     }
     if (be32(&h[0x3A9]) != 0)
     {
-        why = "That package is stored the way game installs are (SVOD), which isn't supported here.";
+        why = tr("That package is stored the way game installs are (SVOD), which isn't supported here.");
         return false;
     }
     const std::uint8_t *vd = &h[0x379];
     if (vd[0] != 0x24 || !(vd[2] & 1))
     {
-        why = "That package isn't a read-only one (as Xbox Live delivers them), so it can't be read here.";
+        why = tr("That package isn't a read-only one (as Xbox Live delivers them), so it can't be read here.");
         return false;
     }
     base_ = ((std::uint64_t(header_size) + kBlock - 1) / kBlock) * kBlock;
@@ -141,7 +174,7 @@ bool Package::open(const std::string &path, std::string &why)
         const std::uint64_t at = offset_of(table);
         if (at + kBlock > size_ || !pread_all(fd_, block.data(), kBlock, at))
         {
-            why = "The package's file list is cut short: the file may be incomplete.";
+            why = tr("The package's file list is cut short: the file may be incomplete.");
             return false;
         }
         for (std::uint32_t j = 0; j < kBlock / 0x40; ++j)
@@ -170,13 +203,13 @@ bool Package::open(const std::string &path, std::string &why)
         }
         if (!next_block(table, table))
         {
-            why = "The package's file list is damaged.";
+            why = tr("The package's file list is damaged.");
             return false;
         }
     }
     if (entries_.empty())
     {
-        why = "That package has no files in it.";
+        why = tr("That package has no files in it.");
         return false;
     }
     return true;
@@ -275,7 +308,7 @@ bool unpack(const std::string &package, const std::string &target, const Progres
     {
         if (!zip::safe_name(e.name))
         {
-            error = "The package has a file with an unsafe name, so nothing was set up.";
+            error = tr("The package has a file with an unsafe name, so nothing was set up.");
             return false;
         }
         total += e.size;
@@ -307,7 +340,7 @@ bool unpack(const std::string &package, const std::string &target, const Progres
         const int fd = ::open(part.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0666);
         if (fd < 0)
         {
-            error = "Couldn't write " + e.name + " (errno " + std::to_string(errno) + ").";
+            error = trf("Couldn't write {file} (errno {error}).", {{"file", e.name}, {"error", std::to_string(errno)}});
             return false;
         }
         bool write_ok = true, stopped = false;
@@ -330,21 +363,21 @@ bool unpack(const std::string &package, const std::string &target, const Progres
         if (stopped)
         {
             std::remove(part.c_str());
-            error = "Stopped.";
+            error = tr("Stopped.");
             return false;
         }
         if (!read_ok || !write_ok || !closed || stat(part.c_str(), &st) != 0 || std::uint64_t(st.st_size) != e.size)
         {
             std::remove(part.c_str());
-            error = !write_ok || !closed ? "Writing " + e.name + " failed. Check the PS5's free space."
-                                         : e.name + " couldn't be read from the package: it may be incomplete.";
+            error = !write_ok || !closed ? trf("Writing {file} failed. Check the PS5's free space.", {{"file", e.name}})
+                                         : trf("{file} couldn't be read from the package: it may be incomplete.", {{"file", e.name}});
             if (log) log("stfs: " + e.name + ": " + error);
             return false;
         }
         if (std::rename(part.c_str(), path.c_str()) != 0)
         {
             std::remove(part.c_str());
-            error = "Couldn't put " + e.name + " in place.";
+            error = trf("Couldn't put {file} in place.", {{"file", e.name}});
             return false;
         }
         ++files;

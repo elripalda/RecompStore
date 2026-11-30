@@ -1,4 +1,4 @@
-/* Recomp Store: assert() compiled out (no __assert import on the PS5). */
+/* RecompStore: assert() compiled out (no __assert import on the PS5). */
 #define NDEBUG 1
 /* 
  * QR Code generator library (C)

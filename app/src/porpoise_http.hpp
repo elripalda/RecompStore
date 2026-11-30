@@ -32,7 +32,7 @@ public:
     /* Like get(), but each piece goes to sink as it arrives instead of into memory
      * (big downloads straight to a file). sink may return false to stop. */
     int get_stream(const std::string &url, const std::function<bool(const std::uint8_t *, std::size_t)> &sink);
-    /* (Recomp Store 1.1.2) Bytes from..to of url (a Range request), each read handed to
+    /* (RecompStore 1.1.2) Bytes from..to of url (a Range request), each read handed to
      * sink as it comes, the whole request given timeout_s seconds. The answer is read only
      * when it's the part (206), or the whole file from its start (200, from == 0); its
      * status either way. */
@@ -43,18 +43,20 @@ public:
      * -1 when there was no answer. */
     int request(const std::string &url, const std::string *form, std::vector<std::uint8_t> &out,
                 std::size_t limit = std::size_t(4) << 20);
-    /* (Recomp Store 2.2.3) Another thread is waiting for the one session: a long download hands
+    /* (RecompStore 2.2.3) Another thread is waiting for the one session: a long download hands
      * it over between pieces, so a quick request (Send logs, patch notes, pictures) needn't wait
      * for the whole download. */
     static bool others_waiting();
     /* The console's error code from the last request that failed (0 if none). */
     int last_error() const { return last_error_; }
+    /* (RecompStore 2.7.3) init() said no because the console isn't connected (not a setup failure). */
+    bool offline() const { return offline_; }
 
 private:
     const char *name_;
     const char *agent_;
     int pool_ = -1, ssl_ = -1, ctx_ = -1, tmpl_ = -1;
-    bool netctl_ = false, locked_ = false;
+    bool netctl_ = false, locked_ = false, offline_ = false;
     int last_error_ = 0;
 };
 } // namespace porpoise::http
