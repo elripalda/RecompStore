@@ -68,12 +68,16 @@ func pluginEntries(b []byte) (map[string]pluginEntry, error) {
 		return out, nil
 	}
 	var l struct {
-		Plugins []pluginEntry `json:"plugins"`
+		Plugins *[]pluginEntry `json:"plugins"`
 	}
 	if err := json.Unmarshal(b, &l); err != nil {
 		return nil, err
 	}
-	for _, e := range l.Plugins {
+	// A list with no plugins array is broken, not empty: taking every plugin out is "plugins": [].
+	if l.Plugins == nil {
+		return nil, errors.New("it has no plugins array")
+	}
+	for _, e := range *l.Plugins {
 		// One entry per plugin: with two, the card would show one and a launcher might use the other.
 		if _, twice := out[e.ID]; twice {
 			return nil, fmt.Errorf("%s is in it twice", e.ID)
