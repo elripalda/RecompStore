@@ -28,10 +28,18 @@ type Review struct {
 	Data  []byte
 	Diff  Diff
 	Error string
+	// RecompLauncher's plugin list only: each plugin whose download changed.
+	Plugins []PluginLine
+	// The last signed copy is gone or can't be read (its plugin entries included), so the changes
+	// can't be shown. Signing stays possible: that copy is only a file on this PC.
+	LastUnread bool
 }
 
 type App struct {
-	mu         sync.Mutex
+	mu sync.Mutex
+	// One signature at a time, from the check to the saved history: two tabs signing at once
+	// could otherwise record an older list's copy over a newer one's.
+	signing    sync.Mutex
 	cfg        *Config
 	keys       *Keys
 	keysErr    string
@@ -122,6 +130,14 @@ func describe(p Pending) string {
 			n = p.ID
 		}
 		return "A new beta zip for " + n + " is waiting for your signature."
+	case KindPluginList:
+		return "RecompLauncher's plugin list changed and is waiting for your signature."
+	case KindPlugin:
+		n := p.Name
+		if n == "" {
+			n = p.ID
+		}
+		return "A new version of the RecompLauncher plugin " + n + " is waiting for your signature."
 	}
 	return "Something is waiting for your signature."
 }

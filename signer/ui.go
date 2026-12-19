@@ -115,6 +115,14 @@ func (a *App) data() pageData {
 			v.Title = "Testers' catalog"
 		case KindBeta:
 			v.Title = "Beta zip: " + p.Name
+		case KindPluginList:
+			v.Title = "RecompLauncher plugin list"
+		case KindPlugin:
+			n := p.Name
+			if n == "" {
+				n = p.ID
+			}
+			v.Title = "RecompLauncher plugin: " + n
 		default:
 			v.Title = p.Kind
 		}
@@ -329,13 +337,36 @@ func (a *App) find(key string) (Pending, bool) {
 	return Pending{}, false
 }
 
-// review fetches a catalog's exact bytes and works out what changed since the last signed one.
+// Lists that are looked over before they're signed: the catalogs, and RecompLauncher's plugin
+// list (also a top-level list of entries with an id, so CatalogDiff reads it the same way).
+func looksOver(kind string) bool {
+	return kind == KindCatalog || kind == KindCatalogTest || kind == KindPluginList
+}
+
+// lastCopy reads the copy of the last list of this kind signed here. lost: this PC has signed one
+// before, but its copy is gone or can't be read, so comparing against nothing would pass for a
+// first signature.
+func (a *App) lastCopy(kind string) (prev []byte, lost bool) {
+	prev, err := os.ReadFile(lastCopyFile(kind))
+	if err == nil {
+		return prev, false
+	}
+	if !os.IsNotExist(err) {
+		return nil, true
+	}
+	a.mu.Lock()
+	_, signed := a.cfg.Last[kind]
+	a.mu.Unlock()
+	return nil, signed
+}
+
+// review fetches a list's exact bytes and works out what changed since the last signed one.
 func (a *App) review(key string) {
 	a.mu.Lock()
 	p, ok := a.find(key)
 	s := a.site()
 	a.mu.Unlock()
-	if !ok || (p.Kind != KindCatalog && p.Kind != KindCatalogTest) {
+	if !ok || !looksOver(p.Kind) {
 		return
 	}
 	rv := &Review{P: p}
@@ -343,8 +374,16 @@ func (a *App) review(key string) {
 	if err != nil {
 		rv.Error = err.Error()
 	} else {
-		prev, _ := os.ReadFile(lastCopyFile(p.Kind))
+		prev, lost := a.lastCopy(p.Kind)
 		rv.Data, rv.Diff = data, CatalogDiff(prev, data)
+		// Compared against nothing, but not a first signature: every entry shows, with a warning.
+		if lost {
+			rv.Diff.First = false
+			rv.LastUnread = true
+		}
+		if p.Kind == KindPluginList {
+			pluginReview(rv, prev, data)
+		}
 	}
 	a.mu.Lock()
 	a.reviews[key] = rv
@@ -353,6 +392,8 @@ func (a *App) review(key string) {
 }
 
 func (a *App) sign(key string) {
+	a.signing.Lock()
+	defer a.signing.Unlock()
 	a.mu.Lock()
 	p, ok := a.find(key)
 	rv := a.reviews[key]
@@ -372,22 +413,26 @@ func (a *App) sign(key string) {
 	var sig Signature
 	now := time.Now()
 	switch p.Kind {
-	case KindCatalog, KindCatalogTest:
+	case KindCatalog, KindCatalogTest, KindPluginList:
 		if rv == nil || rv.Data == nil || rv.Diff.Bad != "" {
 			fail("Look over the changes first.")
 			return
 		}
 		sig = Sign(k.Main, p.Kind, p.File, rv.Data, now)
 		if sig.SHA256 != strings.ToLower(p.SHA256) {
-			fail("The catalog changed while you were looking. Look again.")
+			fail("The list changed while you were looking. Look again.")
 			return
 		}
-		if last, ok := a.cfg.Last[p.Kind]; ok && !now.After(last.Signed) {
+		// Under a.mu: the map is written under it, and a read during a write stops the program.
+		a.mu.Lock()
+		last, ok := a.cfg.Last[p.Kind]
+		a.mu.Unlock()
+		if ok && !now.After(last.Signed) {
 			fail("This PC's clock is behind the last signature. Fix the clock, then sign.")
 			return
 		}
-	case KindBeta:
-		sig = SignHash(k.Main, KindBeta, p.File, p.Size, p.SHA256, now)
+	case KindBeta, KindPlugin:
+		sig = SignHash(k.Main, p.Kind, p.File, p.Size, p.SHA256, now)
 	default:
 		fail("The signer doesn't know how to sign that.")
 		return
@@ -398,15 +443,24 @@ func (a *App) sign(key string) {
 		return
 	}
 	a.mu.Lock()
-	if p.Kind == KindCatalog || p.Kind == KindCatalogTest {
-		_ = writeFileAtomic(lastCopyFile(p.Kind), rv.Data, 0o600)
+	// The next review compares against this copy, and the clock check against Last. The signature
+	// is already out, so Last moves on either way; a failed save is said, not hidden.
+	var saveErr error
+	if looksOver(p.Kind) {
+		saveErr = writeFileAtomic(lastCopyFile(p.Kind), rv.Data, 0o600)
 	}
 	a.cfg.Last[p.Kind] = Last{SHA256: sig.SHA256, Signed: sig.Signed}
-	_ = a.cfg.Save()
+	if err := a.cfg.Save(); err != nil && saveErr == nil {
+		saveErr = err
+	}
 	if msg == "" {
 		msg = "Signed."
 	}
-	a.setFlash(msg, false)
+	if saveErr != nil {
+		a.setFlash(msg+" But this PC couldn't save its record of what you signed ("+saveErr.Error()+"), so the next See What Changed may compare against an older copy.", true)
+	} else {
+		a.setFlash(msg, false)
+	}
 	a.mu.Unlock()
 	a.poll()
 }

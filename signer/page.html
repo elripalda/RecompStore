@@ -29,6 +29,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--soft);margin:12px
 .flash{border-radius:14px;padding:14px 16px;margin-bottom:18px;background:rgba(95,227,161,.12);border:1px solid rgba(95,227,161,.45);color:var(--frost)}
 .flash.bad{background:rgba(255,138,128,.12);border-color:rgba(255,138,128,.5)}
 .warn{color:var(--amber)}
+a{color:var(--cyan)}
 .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-left:6px;vertical-align:2px}
 .tag.dl{background:rgba(255,200,87,.16);color:var(--amber);border:1px solid rgba(255,200,87,.5)}
 .tag.ok{background:rgba(95,227,161,.12);color:var(--green)}
@@ -143,6 +144,12 @@ footer{color:var(--dim);font-size:13px}
 {{if .P.Note}}<p>{{.P.Note}}</p>{{end}}
 <p>Only sign this if you uploaded this zip. If it's a surprise, don't sign it, and change your admin password.</p>
 <form method="post" action="{{$.Base}}sign"><input type="hidden" name="key" value="{{.Key}}"><div class="row"><button type="submit" class="go">Sign this beta zip</button></div></form>
+{{else if eq .P.Kind "plugin"}}
+<p>{{.P.File}} · {{size .P.Size}}{{if .P.When}} · built {{.P.When}}{{end}}</p>
+<p class="mono">SHA-256 {{.P.SHA256}}</p>
+{{if .P.Note}}<p>{{.P.Note}}</p>{{end}}
+<p>The site built this zip from the plugins folder of RecompLauncher's main branch. Only sign it if a new version of this plugin was merged there. If it's a surprise, don't sign it.</p>
+<form method="post" action="{{$.Base}}sign"><input type="hidden" name="key" value="{{.Key}}"><div class="row"><button type="submit" class="go">Sign this plugin</button></div></form>
 {{else}}
 {{if not .Review}}
 <p>{{size .P.Size}}{{if .P.When}} · published {{.P.When}}{{end}}</p>
@@ -153,6 +160,19 @@ footer{color:var(--dim);font-size:13px}
 {{else if .Review.Diff.Bad}}
 <p class="warn">{{.Review.Diff.Bad}}</p>
 {{else}}
+{{if .Review.LastUnread}}<p class="warn">The last signed copy couldn't be read, so everything in this list shows as new. Check it by hand.</p>{{end}}
+{{if .Review.Plugins}}<h3>Plugins</h3>
+<p>For each one, check every change to its folder in RecompLauncher (plugins/&lt;id&gt;/) between the last version you signed and this one, not only the pull request that bumped the version. A new plugin: check its whole folder at the commit it was built from.</p>
+{{range .Review.Plugins}}<div class="change dl"><b>{{.Name}}</b> <span class="mono">{{.ID}}</span>
+<div class="mono" style="margin-top:6px">version: <span class="was">{{empty .From}}</span> → <span class="now">{{empty .To}}</span></div>
+{{if .SHA256}}<div class="mono" style="margin-top:6px">sha256: {{.SHA256}}</div>{{end}}
+{{if or .Commit .PR}}<div style="margin-top:6px">{{if .PR}}<a href="{{.PR}}" target="_blank" rel="noopener">Pull request</a>{{else}}<span class="warn">No merged pull request found.</span>{{end}}{{if .Commit}} · <a href="{{.Commit}}" target="_blank" rel="noopener">Commit it was built from</a>{{end}}</div>{{end}}
+{{if .Compare}}<div style="margin-top:6px"><a href="{{.Compare}}" target="_blank" rel="noopener">Changes since the last signed version</a> (look at plugins/{{.ID}}/)</div>{{end}}
+{{range .Pulled}}<div style="margin-top:6px;color:var(--muted)">Pulled {{.}}</div>{{end}}
+{{range .Unpulled}}<div class="warn" style="margin-top:6px">No longer pulled {{.}}</div>{{end}}
+{{if .DefaultOn}}<div class="warn" style="margin-top:6px">Default: off → on. Every launcher installs it and turns it on once.</div>{{end}}
+{{if .DefaultOff}}<div style="margin-top:6px;color:var(--muted)">Default: on → off. Launchers that already have it keep it as it is.</div>{{end}}
+</div>{{end}}{{end}}
 {{with .Review.Diff}}
 {{if .First}}
 <p class="big">First signature: {{.Count}} apps. Look the list over once.</p>
