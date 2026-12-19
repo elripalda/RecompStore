@@ -360,7 +360,8 @@ func (a *App) review(key string) {
 		prev, _ := os.ReadFile(lastCopyFile(p.Kind))
 		rv.Data, rv.Diff = data, CatalogDiff(prev, data)
 		if p.Kind == KindPluginList {
-			rv.Plugins = PluginChanges(prev, data)
+			plugins, err := PluginChanges(prev, data)
+			rv.Plugins, rv.PluginsUnread = plugins, err != nil
 		}
 	}
 	a.mu.Lock()

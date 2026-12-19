@@ -53,18 +53,23 @@ var (
 	prRe     = regexp.MustCompile(`^` + regexp.QuoteMeta(launcherRepo) + `/pull/[0-9]+$`)
 )
 
-func pluginEntries(b []byte) map[string]pluginEntry {
+// pluginEntries reads a list's plugins by id. No list (nothing signed before) has none. A list that
+// can't be read is an error, so the card says so instead of showing no changes.
+func pluginEntries(b []byte) (map[string]pluginEntry, error) {
+	out := map[string]pluginEntry{}
+	if len(b) == 0 {
+		return out, nil
+	}
 	var l struct {
 		Plugins []pluginEntry `json:"plugins"`
 	}
-	out := map[string]pluginEntry{}
-	if json.Unmarshal(b, &l) != nil {
-		return out
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
 	}
 	for _, e := range l.Plugins {
 		out[e.ID] = e
 	}
-	return out
+	return out, nil
 }
 
 func pulledText(list []pulledEntry) []string {
@@ -90,9 +95,17 @@ func unpulled(before, after []pulledEntry) []string {
 }
 
 // PluginChanges lists the plugins whose version, zip, pulled versions or default changed, were
-// added, or were taken out.
-func PluginChanges(before, after []byte) []PluginLine {
-	old, now := pluginEntries(before), pluginEntries(after)
+// added, or were taken out. An error when either list's plugins can't be read (a site bug, such as
+// a field of the wrong type): then nothing here can be trusted.
+func PluginChanges(before, after []byte) ([]PluginLine, error) {
+	old, err := pluginEntries(before)
+	if err != nil {
+		return nil, err
+	}
+	now, err := pluginEntries(after)
+	if err != nil {
+		return nil, err
+	}
 	var out []PluginLine
 	for id, e := range now {
 		o, had := old[id]
@@ -121,5 +134,5 @@ func PluginChanges(before, after []byte) []PluginLine {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	return out, nil
 }
