@@ -18,7 +18,10 @@ type PluginLine struct {
 	SHA256   string
 	Commit   string // a link to the RecompLauncher commit, or ""
 	PR       string // a link to the merged pull request, or ""
-	Pulled   []string
+	// Every change on RecompLauncher between the last signed version's commit and this one, or "".
+	// A pull request that changed the plugin's files without bumping its version is only seen here.
+	Compare string
+	Pulled  []string
 }
 
 type pluginEntry struct {
@@ -79,6 +82,9 @@ func PluginChanges(before, after []byte) []PluginLine {
 		}
 		if prRe.MatchString(e.PR) {
 			line.PR = e.PR
+		}
+		if commitRe.MatchString(o.Commit) && commitRe.MatchString(e.Commit) && o.Commit != e.Commit {
+			line.Compare = launcherRepo + "/compare/" + o.Commit + "..." + e.Commit
 		}
 		out = append(out, line)
 	}

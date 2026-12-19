@@ -161,11 +161,12 @@ footer{color:var(--dim);font-size:13px}
 <p class="warn">{{.Review.Diff.Bad}}</p>
 {{else}}
 {{if .Review.Plugins}}<h3>Plugins</h3>
-<p>Check each one was merged in RecompLauncher: the pull request should bump the plugin to this version.</p>
+<p>For each one, check every change to its folder in RecompLauncher (plugins/&lt;id&gt;/) between the last version you signed and this one, not only the pull request that bumped the version. A new plugin: check its whole folder at the commit it was built from.</p>
 {{range .Review.Plugins}}<div class="change dl"><b>{{.Name}}</b> <span class="mono">{{.ID}}</span>
 <div class="mono" style="margin-top:6px">version: <span class="was">{{empty .From}}</span> → <span class="now">{{empty .To}}</span></div>
 {{if .SHA256}}<div class="mono" style="margin-top:6px">sha256: {{.SHA256}}</div>{{end}}
 {{if or .Commit .PR}}<div style="margin-top:6px">{{if .PR}}<a href="{{.PR}}" target="_blank" rel="noopener">Pull request</a>{{else}}<span class="warn">No merged pull request found.</span>{{end}}{{if .Commit}} · <a href="{{.Commit}}" target="_blank" rel="noopener">Commit it was built from</a>{{end}}</div>{{end}}
+{{if .Compare}}<div style="margin-top:6px"><a href="{{.Compare}}" target="_blank" rel="noopener">Changes since the last signed version</a> (look at plugins/{{.ID}}/)</div>{{end}}
 {{range .Pulled}}<div style="margin-top:6px;color:var(--muted)">Pulled {{.}}</div>{{end}}
 </div>{{end}}{{end}}
 {{with .Review.Diff}}
