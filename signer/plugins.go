@@ -24,6 +24,10 @@ type PluginLine struct {
 	Pulled  []string
 	// Versions pulled in the last signed list that this one no longer pulls.
 	Unpulled []string
+	// The list now marks it default: every launcher installs it and turns it on, once.
+	DefaultOn bool
+	// The last signed list marked it default and this one doesn't.
+	DefaultOff bool
 }
 
 type pluginEntry struct {
@@ -34,6 +38,7 @@ type pluginEntry struct {
 	Commit  string        `json:"commit"`
 	PR      string        `json:"pr"`
 	Pulled  []pulledEntry `json:"pulled"`
+	Default bool          `json:"default"`
 }
 
 type pulledEntry struct {
@@ -82,17 +87,20 @@ func unpulled(before, after []pulledEntry) []string {
 	return pulledText(gone)
 }
 
-// PluginChanges lists the plugins whose version or zip changed, were added, or were taken out.
+// PluginChanges lists the plugins whose version, zip, pulled versions or default changed, were
+// added, or were taken out.
 func PluginChanges(before, after []byte) []PluginLine {
 	old, now := pluginEntries(before), pluginEntries(after)
 	var out []PluginLine
 	for id, e := range now {
 		o, had := old[id]
-		if had && o.Version == e.Version && o.SHA256 == e.SHA256 && slices.Equal(o.Pulled, e.Pulled) {
+		if had && o.Version == e.Version && o.SHA256 == e.SHA256 && slices.Equal(o.Pulled, e.Pulled) && o.Default == e.Default {
 			continue
 		}
 		line := PluginLine{ID: id, Name: e.Name, From: o.Version, To: e.Version, SHA256: e.SHA256, Pulled: pulledText(e.Pulled)}
 		line.Unpulled = unpulled(o.Pulled, e.Pulled)
+		line.DefaultOn = e.Default && !o.Default
+		line.DefaultOff = o.Default && !e.Default
 		// Links only to RecompLauncher itself, whatever the list says.
 		if commitRe.MatchString(e.Commit) {
 			line.Commit = launcherRepo + "/commit/" + e.Commit

@@ -169,6 +169,8 @@ footer{color:var(--dim);font-size:13px}
 {{if .Compare}}<div style="margin-top:6px"><a href="{{.Compare}}" target="_blank" rel="noopener">Changes since the last signed version</a> (look at plugins/{{.ID}}/)</div>{{end}}
 {{range .Pulled}}<div style="margin-top:6px;color:var(--muted)">Pulled {{.}}</div>{{end}}
 {{range .Unpulled}}<div class="warn" style="margin-top:6px">No longer pulled {{.}}</div>{{end}}
+{{if .DefaultOn}}<div class="warn" style="margin-top:6px">Default: off → on. Every launcher installs it and turns it on once.</div>{{end}}
+{{if .DefaultOff}}<div style="margin-top:6px;color:var(--muted)">Default: on → off. Launchers that already have it keep it as it is.</div>{{end}}
 </div>{{end}}{{end}}
 {{with .Review.Diff}}
 {{if .First}}
