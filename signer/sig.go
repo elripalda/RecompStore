@@ -34,11 +34,13 @@ const (
 	KindCatalogTest = "catalog-test" // the catalog testers' stores read
 	KindStore       = "store"        // PPSA92000.zip, the store's own update
 	KindBeta        = "beta"         // a beta game's zip
+	KindPlugin      = "plugin"       // one RecompLauncher plugin's zip
+	KindPluginList  = "plugin-list"  // the list of plugins RecompLauncher reads
 )
 
 func validKind(k string) bool {
 	switch k {
-	case KindCatalog, KindCatalogTest, KindStore, KindBeta:
+	case KindCatalog, KindCatalogTest, KindStore, KindBeta, KindPlugin, KindPluginList:
 		return true
 	}
 	return false

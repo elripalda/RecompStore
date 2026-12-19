@@ -122,6 +122,14 @@ func describe(p Pending) string {
 			n = p.ID
 		}
 		return "A new beta zip for " + n + " is waiting for your signature."
+	case KindPluginList:
+		return "RecompLauncher's plugin list changed and is waiting for your signature."
+	case KindPlugin:
+		n := p.Name
+		if n == "" {
+			n = p.ID
+		}
+		return "A new version of the RecompLauncher plugin " + n + " is waiting for your signature."
 	}
 	return "Something is waiting for your signature."
 }

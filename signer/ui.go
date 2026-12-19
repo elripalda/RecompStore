@@ -115,6 +115,10 @@ func (a *App) data() pageData {
 			v.Title = "Testers' catalog"
 		case KindBeta:
 			v.Title = "Beta zip: " + p.Name
+		case KindPluginList:
+			v.Title = "RecompLauncher plugin list"
+		case KindPlugin:
+			v.Title = "RecompLauncher plugin: " + p.Name
 		default:
 			v.Title = p.Kind
 		}
@@ -329,13 +333,19 @@ func (a *App) find(key string) (Pending, bool) {
 	return Pending{}, false
 }
 
-// review fetches a catalog's exact bytes and works out what changed since the last signed one.
+// Lists that are looked over before they're signed: the catalogs, and RecompLauncher's plugin
+// list (also a top-level list of entries with an id, so CatalogDiff reads it the same way).
+func looksOver(kind string) bool {
+	return kind == KindCatalog || kind == KindCatalogTest || kind == KindPluginList
+}
+
+// review fetches a list's exact bytes and works out what changed since the last signed one.
 func (a *App) review(key string) {
 	a.mu.Lock()
 	p, ok := a.find(key)
 	s := a.site()
 	a.mu.Unlock()
-	if !ok || (p.Kind != KindCatalog && p.Kind != KindCatalogTest) {
+	if !ok || !looksOver(p.Kind) {
 		return
 	}
 	rv := &Review{P: p}
@@ -372,22 +382,22 @@ func (a *App) sign(key string) {
 	var sig Signature
 	now := time.Now()
 	switch p.Kind {
-	case KindCatalog, KindCatalogTest:
+	case KindCatalog, KindCatalogTest, KindPluginList:
 		if rv == nil || rv.Data == nil || rv.Diff.Bad != "" {
 			fail("Look over the changes first.")
 			return
 		}
 		sig = Sign(k.Main, p.Kind, p.File, rv.Data, now)
 		if sig.SHA256 != strings.ToLower(p.SHA256) {
-			fail("The catalog changed while you were looking. Look again.")
+			fail("The list changed while you were looking. Look again.")
 			return
 		}
 		if last, ok := a.cfg.Last[p.Kind]; ok && !now.After(last.Signed) {
 			fail("This PC's clock is behind the last signature. Fix the clock, then sign.")
 			return
 		}
-	case KindBeta:
-		sig = SignHash(k.Main, KindBeta, p.File, p.Size, p.SHA256, now)
+	case KindBeta, KindPlugin:
+		sig = SignHash(k.Main, p.Kind, p.File, p.Size, p.SHA256, now)
 	default:
 		fail("The signer doesn't know how to sign that.")
 		return
@@ -398,7 +408,7 @@ func (a *App) sign(key string) {
 		return
 	}
 	a.mu.Lock()
-	if p.Kind == KindCatalog || p.Kind == KindCatalogTest {
+	if looksOver(p.Kind) {
 		_ = writeFileAtomic(lastCopyFile(p.Kind), rv.Data, 0o600)
 	}
 	a.cfg.Last[p.Kind] = Last{SHA256: sig.SHA256, Signed: sig.Signed}

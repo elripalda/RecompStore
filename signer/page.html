@@ -143,6 +143,12 @@ footer{color:var(--dim);font-size:13px}
 {{if .P.Note}}<p>{{.P.Note}}</p>{{end}}
 <p>Only sign this if you uploaded this zip. If it's a surprise, don't sign it, and change your admin password.</p>
 <form method="post" action="{{$.Base}}sign"><input type="hidden" name="key" value="{{.Key}}"><div class="row"><button type="submit" class="go">Sign this beta zip</button></div></form>
+{{else if eq .P.Kind "plugin"}}
+<p>{{.P.File}} · {{size .P.Size}}{{if .P.When}} · built {{.P.When}}{{end}}</p>
+<p class="mono">SHA-256 {{.P.SHA256}}</p>
+{{if .P.Note}}<p>{{.P.Note}}</p>{{end}}
+<p>The site built this zip from the plugins folder of RecompLauncher's main branch. Only sign it if a new version of this plugin was merged there. If it's a surprise, don't sign it.</p>
+<form method="post" action="{{$.Base}}sign"><input type="hidden" name="key" value="{{.Key}}"><div class="row"><button type="submit" class="go">Sign this plugin</button></div></form>
 {{else}}
 {{if not .Review}}
 <p>{{size .P.Size}}{{if .P.When}} · published {{.P.When}}{{end}}</p>
