@@ -118,7 +118,11 @@ func (a *App) data() pageData {
 		case KindPluginList:
 			v.Title = "RecompLauncher plugin list"
 		case KindPlugin:
-			v.Title = "RecompLauncher plugin: " + p.Name
+			n := p.Name
+			if n == "" {
+				n = p.ID
+			}
+			v.Title = "RecompLauncher plugin: " + n
 		default:
 			v.Title = p.Kind
 		}
