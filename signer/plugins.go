@@ -80,7 +80,9 @@ func pulledText(list []pulledEntry) []string {
 func unpulled(before, after []pulledEntry) []string {
 	var gone []pulledEntry
 	for _, p := range before {
-		if !slices.Contains(after, p) {
+		// By version only: a pull whose reason was reworded is still a pull.
+		still := slices.ContainsFunc(after, func(q pulledEntry) bool { return q.Version == p.Version })
+		if !still {
 			gone = append(gone, p)
 		}
 	}
