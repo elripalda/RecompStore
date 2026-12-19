@@ -415,15 +415,24 @@ func (a *App) sign(key string) {
 		return
 	}
 	a.mu.Lock()
+	// The next review compares against this copy, and the clock check against Last. The signature
+	// is already out, so Last moves on either way; a failed save is said, not hidden.
+	var saveErr error
 	if looksOver(p.Kind) {
-		_ = writeFileAtomic(lastCopyFile(p.Kind), rv.Data, 0o600)
+		saveErr = writeFileAtomic(lastCopyFile(p.Kind), rv.Data, 0o600)
 	}
 	a.cfg.Last[p.Kind] = Last{SHA256: sig.SHA256, Signed: sig.Signed}
-	_ = a.cfg.Save()
+	if err := a.cfg.Save(); err != nil && saveErr == nil {
+		saveErr = err
+	}
 	if msg == "" {
 		msg = "Signed."
 	}
-	a.setFlash(msg, false)
+	if saveErr != nil {
+		a.setFlash(msg+" But this PC couldn't save its record of what you signed ("+saveErr.Error()+"), so the next See What Changed may compare against an older copy.", true)
+	} else {
+		a.setFlash(msg, false)
+	}
 	a.mu.Unlock()
 	a.poll()
 }
