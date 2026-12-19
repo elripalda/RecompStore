@@ -109,8 +109,8 @@ func unpulled(before, after []pulledEntry) []string {
 	return pulledText(gone)
 }
 
-// PluginChanges lists the plugins whose version, zip, download, commit, pulled versions or default
-// changed, were added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
+// PluginChanges lists the plugins whose version, zip, download, commit, pull request, pulled versions
+// or default changed, were added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
 // a field of the wrong type), or errLastUnread with the lines when only the last signed copy's can't.
 func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	now, err := pluginEntries(after)
@@ -126,9 +126,9 @@ func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	var out []PluginLine
 	for id, e := range now {
 		o, had := old[id]
-		// The download and the commit too: a change to either without a version bump still needs its
-		// links checked.
-		same := o.Version == e.Version && o.SHA256 == e.SHA256 && o.URL == e.URL && o.Commit == e.Commit
+		// The download, the commit and the pull request too: a change to any of them without a version
+		// bump still needs its links checked.
+		same := o.Version == e.Version && o.SHA256 == e.SHA256 && o.URL == e.URL && o.Commit == e.Commit && o.PR == e.PR
 		if had && same && slices.Equal(o.Pulled, e.Pulled) && o.Default == e.Default {
 			continue
 		}
