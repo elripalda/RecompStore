@@ -111,15 +111,17 @@ func unpulled(before, after []pulledEntry) []string {
 
 // PluginChanges lists the plugins whose version, zip, download, commit, pulled versions or default
 // changed, were added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
-// a field of the wrong type), or errLastUnread when only the last signed copy's can't.
+// a field of the wrong type), or errLastUnread with the lines when only the last signed copy's can't.
 func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	now, err := pluginEntries(after)
 	if err != nil {
 		return nil, err
 	}
-	old, err := pluginEntries(before)
-	if err != nil {
-		return nil, errLastUnread
+	old, oldErr := pluginEntries(before)
+	if oldErr != nil {
+		// Every plugin shows as new, so its commit and pull request links are still there to check.
+		old = map[string]pluginEntry{}
+		oldErr = errLastUnread
 	}
 	var out []PluginLine
 	for id, e := range now {
@@ -152,7 +154,7 @@ func PluginChanges(before, after []byte) ([]PluginLine, error) {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
+	return out, oldErr
 }
 
 // pluginReview adds the plugin list's own changes to its review. A new list whose plugins can't be
