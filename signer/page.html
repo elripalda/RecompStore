@@ -29,6 +29,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--soft);margin:12px
 .flash{border-radius:14px;padding:14px 16px;margin-bottom:18px;background:rgba(95,227,161,.12);border:1px solid rgba(95,227,161,.45);color:var(--frost)}
 .flash.bad{background:rgba(255,138,128,.12);border-color:rgba(255,138,128,.5)}
 .warn{color:var(--amber)}
+a{color:var(--cyan)}
 .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-left:6px;vertical-align:2px}
 .tag.dl{background:rgba(255,200,87,.16);color:var(--amber);border:1px solid rgba(255,200,87,.5)}
 .tag.ok{background:rgba(95,227,161,.12);color:var(--green)}
@@ -159,6 +160,14 @@ footer{color:var(--dim);font-size:13px}
 {{else if .Review.Diff.Bad}}
 <p class="warn">{{.Review.Diff.Bad}}</p>
 {{else}}
+{{if .Review.Plugins}}<h3>Plugins</h3>
+<p>Check each one was merged in RecompLauncher: the pull request should bump the plugin to this version.</p>
+{{range .Review.Plugins}}<div class="change dl"><b>{{.Name}}</b> <span class="mono">{{.ID}}</span>
+<div class="mono" style="margin-top:6px">version: <span class="was">{{empty .From}}</span> → <span class="now">{{empty .To}}</span></div>
+{{if .SHA256}}<div class="mono" style="margin-top:6px">sha256: {{.SHA256}}</div>{{end}}
+{{if or .Commit .PR}}<div style="margin-top:6px">{{if .PR}}<a href="{{.PR}}" target="_blank" rel="noopener">Pull request</a>{{else}}<span class="warn">No merged pull request found.</span>{{end}}{{if .Commit}} · <a href="{{.Commit}}" target="_blank" rel="noopener">Commit it was built from</a>{{end}}</div>{{end}}
+{{range .Pulled}}<div style="margin-top:6px;color:var(--muted)">Pulled {{.}}</div>{{end}}
+</div>{{end}}{{end}}
 {{with .Review.Diff}}
 {{if .First}}
 <p class="big">First signature: {{.Count}} apps. Look the list over once.</p>

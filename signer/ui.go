@@ -355,6 +355,9 @@ func (a *App) review(key string) {
 	} else {
 		prev, _ := os.ReadFile(lastCopyFile(p.Kind))
 		rv.Data, rv.Diff = data, CatalogDiff(prev, data)
+		if p.Kind == KindPluginList {
+			rv.Plugins = PluginChanges(prev, data)
+		}
 	}
 	a.mu.Lock()
 	a.reviews[key] = rv

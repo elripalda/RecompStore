@@ -28,6 +28,8 @@ type Review struct {
 	Data  []byte
 	Diff  Diff
 	Error string
+	// RecompLauncher's plugin list only: each plugin whose download changed.
+	Plugins []PluginLine
 }
 
 type App struct {
