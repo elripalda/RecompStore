@@ -30,7 +30,8 @@ type Review struct {
 	Error string
 	// RecompLauncher's plugin list only: each plugin whose download changed.
 	Plugins []PluginLine
-	// The last signed copy's plugin entries couldn't be read, so the Plugins block can't be shown.
+	// The last signed copy is gone or can't be read (its plugin entries included), so the changes
+	// can't be shown. Signing stays possible: that copy is only a file on this PC.
 	LastUnread bool
 }
 

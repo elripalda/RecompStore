@@ -155,8 +155,11 @@ func PluginChanges(before, after []byte) ([]PluginLine, error) {
 // read is broken: it isn't signed, as for a list that isn't a catalog at all.
 func pluginReview(rv *Review, prev, data []byte) {
 	plugins, err := PluginChanges(prev, data)
-	rv.Plugins, rv.LastUnread = plugins, errors.Is(err, errLastUnread)
-	if err != nil && !rv.LastUnread && rv.Diff.Bad == "" {
+	rv.Plugins = plugins
+	lastUnread := errors.Is(err, errLastUnread)
+	// Kept when the review already found the last copy lost.
+	rv.LastUnread = rv.LastUnread || lastUnread
+	if err != nil && !lastUnread && rv.Diff.Bad == "" {
 		rv.Diff.Bad = "The plugin entries couldn't be read (" + err.Error() + "). Don't sign; tell the team."
 	}
 }

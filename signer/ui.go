@@ -343,6 +343,23 @@ func looksOver(kind string) bool {
 	return kind == KindCatalog || kind == KindCatalogTest || kind == KindPluginList
 }
 
+// lastCopy reads the copy of the last list of this kind signed here. lost: this PC has signed one
+// before, but its copy is gone or can't be read, so comparing against nothing would pass for a
+// first signature.
+func (a *App) lastCopy(kind string) (prev []byte, lost bool) {
+	prev, err := os.ReadFile(lastCopyFile(kind))
+	if err == nil {
+		return prev, false
+	}
+	if !os.IsNotExist(err) {
+		return nil, true
+	}
+	a.mu.Lock()
+	_, signed := a.cfg.Last[kind]
+	a.mu.Unlock()
+	return nil, signed
+}
+
 // review fetches a list's exact bytes and works out what changed since the last signed one.
 func (a *App) review(key string) {
 	a.mu.Lock()
@@ -357,8 +374,13 @@ func (a *App) review(key string) {
 	if err != nil {
 		rv.Error = err.Error()
 	} else {
-		prev, _ := os.ReadFile(lastCopyFile(p.Kind))
+		prev, lost := a.lastCopy(p.Kind)
 		rv.Data, rv.Diff = data, CatalogDiff(prev, data)
+		// Compared against nothing, but not a first signature: every entry shows, with a warning.
+		if lost {
+			rv.Diff.First = false
+			rv.LastUnread = true
+		}
 		if p.Kind == KindPluginList {
 			pluginReview(rv, prev, data)
 		}

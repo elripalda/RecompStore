@@ -160,7 +160,7 @@ footer{color:var(--dim);font-size:13px}
 {{else if .Review.Diff.Bad}}
 <p class="warn">{{.Review.Diff.Bad}}</p>
 {{else}}
-{{if .Review.LastUnread}}<h3>Plugins</h3><p class="warn">The last signed copy couldn't be read, so changes can't be shown. Check the list by hand.</p>{{end}}
+{{if .Review.LastUnread}}<p class="warn">The last signed copy couldn't be read, so changes can't be shown. Check the list by hand.</p>{{end}}
 {{if .Review.Plugins}}<h3>Plugins</h3>
 <p>For each one, check every change to its folder in RecompLauncher (plugins/&lt;id&gt;/) between the last version you signed and this one, not only the pull request that bumped the version. A new plugin: check its whole folder at the commit it was built from.</p>
 {{range .Review.Plugins}}<div class="change dl"><b>{{.Name}}</b> <span class="mono">{{.ID}}</span>
