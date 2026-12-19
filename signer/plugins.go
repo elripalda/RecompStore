@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -72,6 +73,10 @@ func pluginEntries(b []byte) (map[string]pluginEntry, error) {
 		return nil, err
 	}
 	for _, e := range l.Plugins {
+		// One entry per plugin: with two, the card would show one and a launcher might use the other.
+		if _, twice := out[e.ID]; twice {
+			return nil, fmt.Errorf("%s is in it twice", e.ID)
+		}
 		out[e.ID] = e
 	}
 	return out, nil
@@ -148,6 +153,6 @@ func pluginReview(rv *Review, prev, data []byte) {
 	plugins, err := PluginChanges(prev, data)
 	rv.Plugins, rv.LastUnread = plugins, errors.Is(err, errLastUnread)
 	if err != nil && !rv.LastUnread && rv.Diff.Bad == "" {
-		rv.Diff.Bad = "The plugin entries couldn't be read. Don't sign; tell the team."
+		rv.Diff.Bad = "The plugin entries couldn't be read (" + err.Error() + "). Don't sign; tell the team."
 	}
 }
