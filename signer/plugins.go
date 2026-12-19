@@ -37,6 +37,7 @@ type pluginEntry struct {
 	Name    string        `json:"name"`
 	Version string        `json:"version"`
 	SHA256  string        `json:"sha256"`
+	URL     string        `json:"url"`
 	Commit  string        `json:"commit"`
 	PR      string        `json:"pr"`
 	Pulled  []pulledEntry `json:"pulled"`
@@ -104,8 +105,8 @@ func unpulled(before, after []pulledEntry) []string {
 	return pulledText(gone)
 }
 
-// PluginChanges lists the plugins whose version, zip, pulled versions or default changed, were
-// added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
+// PluginChanges lists the plugins whose version, zip, download, commit, pulled versions or default
+// changed, were added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
 // a field of the wrong type), or errLastUnread when only the last signed copy's can't.
 func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	now, err := pluginEntries(after)
@@ -119,7 +120,10 @@ func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	var out []PluginLine
 	for id, e := range now {
 		o, had := old[id]
-		if had && o.Version == e.Version && o.SHA256 == e.SHA256 && slices.Equal(o.Pulled, e.Pulled) && o.Default == e.Default {
+		// The download and the commit too: a change to either without a version bump still needs its
+		// links checked.
+		same := o.Version == e.Version && o.SHA256 == e.SHA256 && o.URL == e.URL && o.Commit == e.Commit
+		if had && same && slices.Equal(o.Pulled, e.Pulled) && o.Default == e.Default {
 			continue
 		}
 		line := PluginLine{ID: id, Name: e.Name, From: o.Version, To: e.Version, SHA256: e.SHA256, Pulled: pulledText(e.Pulled)}
