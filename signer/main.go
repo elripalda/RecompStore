@@ -30,8 +30,8 @@ type Review struct {
 	Error string
 	// RecompLauncher's plugin list only: each plugin whose download changed.
 	Plugins []PluginLine
-	// The list's plugin entries couldn't be read, so the Plugins block can't be shown.
-	PluginsUnread bool
+	// The last signed copy's plugin entries couldn't be read, so the Plugins block can't be shown.
+	LastUnread bool
 }
 
 type App struct {

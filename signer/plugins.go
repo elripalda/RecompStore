@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"sort"
@@ -53,6 +54,10 @@ var (
 	prRe     = regexp.MustCompile(`^` + regexp.QuoteMeta(launcherRepo) + `/pull/[0-9]+$`)
 )
 
+// The last signed copy's plugins couldn't be read, though the new list's can. That copy is a file
+// on this PC, so it only warns: blocking on it would stop all plugin signing until it's deleted.
+var errLastUnread = errors.New("the last signed copy's plugins can't be read")
+
 // pluginEntries reads a list's plugins by id. No list (nothing signed before) has none. A list that
 // can't be read is an error, so the card says so instead of showing no changes.
 func pluginEntries(b []byte) (map[string]pluginEntry, error) {
@@ -95,16 +100,16 @@ func unpulled(before, after []pulledEntry) []string {
 }
 
 // PluginChanges lists the plugins whose version, zip, pulled versions or default changed, were
-// added, or were taken out. An error when either list's plugins can't be read (a site bug, such as
-// a field of the wrong type): then nothing here can be trusted.
+// added, or were taken out. An error when the new list's plugins can't be read (a site bug, such as
+// a field of the wrong type), or errLastUnread when only the last signed copy's can't.
 func PluginChanges(before, after []byte) ([]PluginLine, error) {
-	old, err := pluginEntries(before)
-	if err != nil {
-		return nil, err
-	}
 	now, err := pluginEntries(after)
 	if err != nil {
 		return nil, err
+	}
+	old, err := pluginEntries(before)
+	if err != nil {
+		return nil, errLastUnread
 	}
 	var out []PluginLine
 	for id, e := range now {
@@ -135,4 +140,14 @@ func PluginChanges(before, after []byte) ([]PluginLine, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// pluginReview adds the plugin list's own changes to its review. A new list whose plugins can't be
+// read is broken: it isn't signed, as for a list that isn't a catalog at all.
+func pluginReview(rv *Review, prev, data []byte) {
+	plugins, err := PluginChanges(prev, data)
+	rv.Plugins, rv.LastUnread = plugins, errors.Is(err, errLastUnread)
+	if err != nil && !rv.LastUnread && rv.Diff.Bad == "" {
+		rv.Diff.Bad = "The plugin entries couldn't be read. Don't sign; tell the team."
+	}
 }
