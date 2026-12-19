@@ -33,7 +33,10 @@ type Review struct {
 }
 
 type App struct {
-	mu         sync.Mutex
+	mu sync.Mutex
+	// One signature at a time, from the check to the saved history: two tabs signing at once
+	// could otherwise record an older list's copy over a newer one's.
+	signing    sync.Mutex
 	cfg        *Config
 	keys       *Keys
 	keysErr    string

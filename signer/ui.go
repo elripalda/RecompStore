@@ -370,6 +370,8 @@ func (a *App) review(key string) {
 }
 
 func (a *App) sign(key string) {
+	a.signing.Lock()
+	defer a.signing.Unlock()
 	a.mu.Lock()
 	p, ok := a.find(key)
 	rv := a.reviews[key]
@@ -399,7 +401,11 @@ func (a *App) sign(key string) {
 			fail("The list changed while you were looking. Look again.")
 			return
 		}
-		if last, ok := a.cfg.Last[p.Kind]; ok && !now.After(last.Signed) {
+		// Under a.mu: the map is written under it, and a read during a write stops the program.
+		a.mu.Lock()
+		last, ok := a.cfg.Last[p.Kind]
+		a.mu.Unlock()
+		if ok && !now.After(last.Signed) {
 			fail("This PC's clock is behind the last signature. Fix the clock, then sign.")
 			return
 		}
