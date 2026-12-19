@@ -168,6 +168,7 @@ footer{color:var(--dim);font-size:13px}
 {{if or .Commit .PR}}<div style="margin-top:6px">{{if .PR}}<a href="{{.PR}}" target="_blank" rel="noopener">Pull request</a>{{else}}<span class="warn">No merged pull request found.</span>{{end}}{{if .Commit}} · <a href="{{.Commit}}" target="_blank" rel="noopener">Commit it was built from</a>{{end}}</div>{{end}}
 {{if .Compare}}<div style="margin-top:6px"><a href="{{.Compare}}" target="_blank" rel="noopener">Changes since the last signed version</a> (look at plugins/{{.ID}}/)</div>{{end}}
 {{range .Pulled}}<div style="margin-top:6px;color:var(--muted)">Pulled {{.}}</div>{{end}}
+{{range .Unpulled}}<div class="warn" style="margin-top:6px">No longer pulled {{.}}</div>{{end}}
 </div>{{end}}{{end}}
 {{with .Review.Diff}}
 {{if .First}}

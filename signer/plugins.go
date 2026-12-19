@@ -8,8 +8,8 @@ package main
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
-	"strings"
 )
 
 type PluginLine struct {
@@ -22,19 +22,23 @@ type PluginLine struct {
 	// A pull request that changed the plugin's files without bumping its version is only seen here.
 	Compare string
 	Pulled  []string
+	// Versions pulled in the last signed list that this one no longer pulls.
+	Unpulled []string
 }
 
 type pluginEntry struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
+	ID      string        `json:"id"`
+	Name    string        `json:"name"`
+	Version string        `json:"version"`
+	SHA256  string        `json:"sha256"`
+	Commit  string        `json:"commit"`
+	PR      string        `json:"pr"`
+	Pulled  []pulledEntry `json:"pulled"`
+}
+
+type pulledEntry struct {
 	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
-	Commit  string `json:"commit"`
-	PR      string `json:"pr"`
-	Pulled  []struct {
-		Version string `json:"version"`
-		Reason  string `json:"reason"`
-	} `json:"pulled"`
+	Reason  string `json:"reason"`
 }
 
 const launcherRepo = "https://github.com/elripalda/RecompLauncher"
@@ -58,12 +62,24 @@ func pluginEntries(b []byte) map[string]pluginEntry {
 	return out
 }
 
-func pulledText(e pluginEntry) []string {
+func pulledText(list []pulledEntry) []string {
 	var out []string
-	for _, p := range e.Pulled {
+	for _, p := range list {
 		out = append(out, p.Version+": "+p.Reason)
 	}
 	return out
+}
+
+// unpulled lists what the last signed list pulled that the new one doesn't, so taking a pull back
+// is shown, not only a changed field name.
+func unpulled(before, after []pulledEntry) []string {
+	var gone []pulledEntry
+	for _, p := range before {
+		if !slices.Contains(after, p) {
+			gone = append(gone, p)
+		}
+	}
+	return pulledText(gone)
 }
 
 // PluginChanges lists the plugins whose version or zip changed, were added, or were taken out.
@@ -72,10 +88,11 @@ func PluginChanges(before, after []byte) []PluginLine {
 	var out []PluginLine
 	for id, e := range now {
 		o, had := old[id]
-		if had && o.Version == e.Version && o.SHA256 == e.SHA256 && strings.Join(pulledText(o), "\n") == strings.Join(pulledText(e), "\n") {
+		if had && o.Version == e.Version && o.SHA256 == e.SHA256 && slices.Equal(o.Pulled, e.Pulled) {
 			continue
 		}
-		line := PluginLine{ID: id, Name: e.Name, From: o.Version, To: e.Version, SHA256: e.SHA256, Pulled: pulledText(e)}
+		line := PluginLine{ID: id, Name: e.Name, From: o.Version, To: e.Version, SHA256: e.SHA256, Pulled: pulledText(e.Pulled)}
+		line.Unpulled = unpulled(o.Pulled, e.Pulled)
 		// Links only to RecompLauncher itself, whatever the list says.
 		if commitRe.MatchString(e.Commit) {
 			line.Commit = launcherRepo + "/commit/" + e.Commit
