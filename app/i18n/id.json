@@ -1494,5 +1494,14 @@
  "Repair RecompStore": "Perbaiki RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "Mengunduh ulang daftar, chart, dan gambar store. Aplikasi, save, dan pengaturan kamu tetap ada.",
  "button|Repair": "Perbaiki",
- "Repair": "Perbaiki"
+ "Repair": "Perbaiki",
+ "Check your setup": "Periksa penyiapanmu",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "Jailbreak, pemuat payload, ShadowMountPlus, internet, dan tanggal, serta cara memperbaikinya.",
+ "Full access": "Akses penuh",
+ "Date and time": "Tanggal dan waktu",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "Tanggal dan waktu salah, jadi tidak ada yang bisa diunduh. Atur di Pengaturan > Sistem > Tanggal dan Waktu di PS5.",
+ "Fix what's marked in red, and RecompStore is ready.": "Perbaiki yang ditandai merah, dan RecompStore siap.",
+ "Everything's ready. Pick a game and press Install.": "Semua siap. Pilih game lalu tekan Instal.",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "Unduhan berhenti. Coba lagi saat online, dan akan dilanjutkan dari posisi terakhir.",
+ "Details on its page": "Detail di halamannya"
 }

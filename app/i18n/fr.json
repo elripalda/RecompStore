@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "Réparer RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "Télécharge à nouveau la liste, les classements et les images de la boutique. Vos applis, sauvegardes et réglages restent en place.",
  "button|Repair": "Réparer",
- "Repair": "Réparer"
+ "Repair": "Réparer",
+ "Check your setup": "Vérifier votre installation",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "Votre jailbreak, le chargeur de payloads, ShadowMountPlus, Internet et la date, et comment corriger chacun.",
+ "Full access": "Accès complet",
+ "Date and time": "Date et heure",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "Elles sont fausses, donc rien ne peut être téléchargé. Réglez-les dans Paramètres > Système > Date et heure de votre PS5.",
+ "Fix what's marked in red, and RecompStore is ready.": "Corrigez ce qui est en rouge et RecompStore sera prêt.",
+ "Everything's ready. Pick a game and press Install.": "Tout est prêt. Choisissez un jeu et appuyez sur Installer.",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "Le téléchargement s'est arrêté. Réessayez une fois en ligne, il reprendra là où il en était.",
+ "Details on its page": "Détails sur sa page"
 }

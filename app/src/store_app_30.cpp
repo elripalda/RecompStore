@@ -176,7 +176,7 @@ void Store::spot_content(Gfx &gfx, const App &a, float x, float y, float w, floa
         const Color fg = lit ? C(kMidnight, fade) : C(kFrost, fade);
         gfx.glyph(Glyph::Cross, tx + 18 + 12, ty + btn_h / 2, 19, fg);
         gfx.text_mid(Font::Bold, 19, tx + 18 + 24 + 10, ty + btn_h / 2, fg, Align::Left, label);
-        const char *more = tr("Details and screenshots on its page");
+        const char *more = tr("Details on its page");
         if (gfx.measure(Font::Regular, 17, more) < tw - bw - 24)
             gfx.text_mid(Font::Regular, 17, tx + bw + 20, ty + btn_h / 2, C(kMuted, 0.9f * fade), Align::Left, more);
     }

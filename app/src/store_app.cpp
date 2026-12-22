@@ -1706,6 +1706,7 @@ bool Store::update(const pad::State &p, float dt)
     tick_auto_update();  /* (2.2.2) */
     tick_clear();        /* (2.3.0) Clear download cache, on its thread */
     if ((prefs_sync_t_ -= dt) <= 0) { prefs_sync_t_ = 1; sync_phone_prefs(); } /* (2.3.0) for the phone's view */
+    check_setup(dt);     /* (3.0.1) a store installed just now: what's missing, once */
     check_news();        /* (2.2.2) What's new, once */
     {
         /* (2.0) A phone linked while Link a phone is open: said straight away. */
@@ -2280,8 +2281,8 @@ bool Store::update(const pad::State &p, float dt)
             /* (2.2.2) Menu sounds, Update everything automatically, Refresh, Testers-only apps (a
              * tester's). ShadowMountPlus's rows have a section of their own now. */
             /* (2.6) Language first: 0 Language, 1 sounds, 2 music, 3 automatic updates, 4 Refresh, 5 testers. */
-            /* (2.7) 3 the boot sound; automatic updates 4, Refresh 5, testers 6. */
-            const int g = std::clamp(gen_row_ + (d ? 1 : 0) - (u ? 1 : 0), 0, engine().tester() ? 6 : 5);
+            /* (2.7) 3 the boot sound; automatic updates 4, Refresh 5. (3.0.1) 6 Check your setup, testers 7. */
+            const int g = std::clamp(gen_row_ + (d ? 1 : 0) - (u ? 1 : 0), 0, engine().tester() ? 7 : 6);
             if (g != gen_row_) { gen_row_ = g; play(int(Sfx::Move)); }
             /* (2.5) Menu music: Left and Right set its volume (0 turns it off), Cross turns it on or off. */
             if (gen_row_ == 2 && (l || r))
@@ -2328,6 +2329,8 @@ bool Store::update(const pad::State &p, float dt)
                     play(int(Sfx::Select));
                 }
                 else if (gen_row_ == 6)
+                    open_panel(PanelSetup); /* (3.0.1) */
+                else if (gen_row_ == 7)
                 {
                     engine().set_test_view(!engine().test_view()); /* (2.0) the other catalog, read now */
                     toast(engine().test_view() ? tr("Showing testers-only apps") : tr("Showing what everyone sees"));
@@ -3649,8 +3652,8 @@ void Store::draw_settings(Gfx &gfx)
     {
         gfx.text_mid(Font::ExtraBold, 38, cx, top + 48 + 24, C(kFrost), Align::Left, tr("General"));
         float ry = top + 48 + 48 + 24;
-        /* (2.7) Seven rows for a tester (the boot sound joined them): a little closer, so they fit. */
-        const float RS = engine().tester() ? 90.f : 100.f, RM = RS / 2;
+        /* (2.7) A tester has one more row. (3.0.1) Check your setup joined them: closer again, so they all fit. */
+        const float RS = engine().tester() ? 79.f : 90.f, RM = RS / 2;
         /* The rows X acts on: a title, a line of help, and what it is now on the right. */
         auto option = [&](int index, const std::string &title, const std::string &help) {
             gfx.panel(cx, ry, cw, 1.25f, kLine, 1.f, 0);
@@ -3735,12 +3738,15 @@ void Store::draw_settings(Gfx &gfx)
                          st == 1 ? tr("Refreshing\xE2\x80\xA6") : tr("Refresh now"));
             ry += RS;
         }
+        /* (3.0.1) What installs need, looked at now, with what to do about each thing missing. */
+        option(6, tr("Check your setup"), tr("Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one."));
+        ry += RS;
         if (engine().tester())
         {
             /* (2.0) A console the admin marked as a tester: the testers-only apps, or what
              * everyone else sees (to check the store as it goes out). */
             const bool on = engine().test_view();
-            option(6, tr("Testers-only apps"), on ? tr("Shown, marked Testing. Turn off to see the store as everyone else does.")
+            option(7, tr("Testers-only apps"), on ? tr("Shown, marked Testing. Turn off to see the store as everyone else does.")
                                                   : tr("Hidden: you see what everyone else sees."));
             const float sx = cx + cw - 8 - 74, sy = ry + RM - 21;
             gfx.panel(sx, sy, 74, 42, on ? C(0xB9AEFF) : C(kFrost, 0.22f), 1.f, 21);
@@ -6261,6 +6267,7 @@ void Store::draw_hints(Gfx &gfx)
         const std::string c = panel_cross_hint();
         if (!c.empty()) hint(hint_cross_, c.c_str());
         if (panel_ == PanelTabs) hint_glyph(Glyph::Square, tr("Hold to move"));
+        if (panel_ == PanelSetup) hint_glyph(Glyph::Triangle, tr("Refresh"));
         return;
     }
     if (kb_)

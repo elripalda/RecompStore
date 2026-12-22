@@ -204,6 +204,7 @@ public:
     /* (2.2.2) */
     void preview_panel(int kind, int sel = 0) { open_panel(kind); panel_t_ = 1; panel_sel_ = sel; }
     void preview_panel_close() { panel_ = 0; }
+    void preview_no_setup() { setup_checked_ = true; } /* (3.0.1) Check your setup stays closed until asked for */
     void preview_place(const std::string &id, int sel) { place_app_ = id; place_version_.clear(); open_panel(PanelPlace); panel_t_ = 1; panel_sel_ = sel; }
     void preview_console2(int col, int view, int sort, const std::string &filter, int chip = -1)
     {
@@ -789,7 +790,7 @@ private:
     void draw_open_card(porpoise::ui::Gfx &gfx);
     bool open_checked_ = false;
 
-    int gen_row_ = 0;          /* Settings > General: 0 language, 1 sounds, 2 music, 3 boot sound (2.7), 4 update everything, 5 refresh, 6 testers-only */
+    int gen_row_ = 0;          /* Settings > General: 0 language, 1 sounds, 2 music, 3 boot sound (2.7), 4 update everything, 5 refresh, 6 check your setup (3.0.1), 7 testers-only */
     std::string settings_note_;
     bool settings_note_bad_ = false;
 
@@ -981,7 +982,7 @@ private:
      * new, the tabs, deleting what's selected. panel_sel_: the row or button focused. */
     enum PanelKind { PanelNone = 0, PanelQueue, PanelPlace, PanelStorage, PanelNews, PanelTabs, PanelDelete,
                      PanelUpload /* (2.3.0) */, PanelSaves, PanelAsk, PanelCollection, PanelMyApps, PanelMods,
-                     PanelDev /* (2.7.2) a developer's page */ };
+                     PanelDev /* (2.7.2) a developer's page */, PanelSetup /* (3.0.1) Check your setup */ };
     int panel_ = 0;
     float panel_t_ = 0;
     int panel_sel_ = 0, panel_top_ = 0;
@@ -1029,6 +1030,19 @@ private:
     /* What's new: the site's notes for this version (else GitHub's), shown on their own once. */
     bool news_checked_ = false, fresh_ = false;
     void check_news();
+    /* One line of Ready to play, or of Check your setup: 1 there, 0 missing (why says what to do), 2 not known. */
+    struct Need
+    {
+        std::string label, why;
+        int state = 2;
+    };
+    /* (3.0.1) Check your setup (store_app_setup.cpp): on its own once, on a store installed just now. */
+    bool setup_checked_ = false;
+    float setup_wait_ = 0, setup_ask_ = 0;
+    void check_setup(float dt);
+    std::vector<Need> setup_items() const;
+    bool update_setup_panel(float dt);
+    void draw_setup_panel(porpoise::ui::Gfx &gfx, float k);
     std::vector<NewsPiece> news_now(std::string &title, int &state) const;
     bool update_news_panel(float dt);
     void draw_news_panel(porpoise::ui::Gfx &gfx, float k);
@@ -1154,11 +1168,6 @@ private:
     std::string ma_note_;
     void open_feedback(const std::string &id);
     /* Ready to play: what the game needs, each 1 ready, 0 not yet, 2 can't be told here. */
-    struct Need
-    {
-        std::string label, why;
-        int state = 2;
-    };
     std::vector<Need> ready_items(const App &a) const;
     std::string setup_badge(const App &a) const; /* (2.6) Plug and play, Bring your files, Manual setup */
     std::uint32_t setup_tone(const App &a) const;

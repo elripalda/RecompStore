@@ -111,7 +111,7 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     if (!p.tabs_custom) p.tabs.clear();
     p.con_view = std::clamp(int(j["consoleView"].integer(0)), 0, 1);
     p.all_sort = std::clamp(int(j["librarySort"].integer(0)), 0, 3);
-    p.language = std::clamp(int(j["language"].integer(0)), 0, 20); /* (2.6) 0 the PS5's */
+    p.language = std::clamp(int(j["language"].integer(0)), 0, 23); /* (2.6) 0 the PS5's; (3.0.1) up to recomp::kLangs: Ukrainian, Indonesian and Thai came back as Korean */
     p.tr_written = j["translateWritten"].boolean(true);
     p.con_sort = std::clamp(int(j["consoleSort"].integer(0)), 0, 3);
     p.con_filter = j["consoleFilter"].str("all");

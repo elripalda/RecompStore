@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "RecompStore 복구",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "스토어의 목록, 차트, 이미지를 다시 받습니다. 앱, 세이브 데이터, 설정은 그대로 유지됩니다.",
  "button|Repair": "복구",
- "Repair": "복구"
+ "Repair": "복구",
+ "Check your setup": "설정 확인",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "탈옥, 페이로드 로더, ShadowMountPlus, 인터넷, 날짜와 각각의 해결 방법.",
+ "Full access": "전체 접근 권한",
+ "Date and time": "날짜 및 시간",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "올바르지 않아 아무것도 다운로드할 수 없습니다. PS5의 설정 > 시스템 > 날짜 및 시간에서 맞추세요.",
+ "Fix what's marked in red, and RecompStore is ready.": "빨간색 항목을 해결하면 RecompStore를 사용할 수 있습니다.",
+ "Everything's ready. Pick a game and press Install.": "모두 준비되었습니다. 게임을 고르고 설치를 누르세요.",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "다운로드가 멈췄습니다. 온라인일 때 다시 시도하면 멈춘 곳부터 이어집니다.",
+ "Details on its page": "자세한 내용은 페이지에서"
 }

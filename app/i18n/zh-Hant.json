@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "修復 RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "重新下載商店的清單、排行榜和圖片。您的應用程式、存檔和設定不會受到影響。",
  "button|Repair": "修復",
- "Repair": "修復"
+ "Repair": "修復",
+ "Check your setup": "檢查你的設定",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "越獄、payload 載入器、ShadowMountPlus、網路和日期，以及每一項的解決方法。",
+ "Full access": "完整存取權限",
+ "Date and time": "日期和時間",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "日期和時間不正確，因此無法下載。請在 PS5 的設定 > 系統 > 日期和時間中調整。",
+ "Fix what's marked in red, and RecompStore is ready.": "解決標紅的項目後，RecompStore 即可使用。",
+ "Everything's ready. Pick a game and press Install.": "一切就緒。選擇一款遊戲並按安裝。",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "下載已停止。連上網路後重試，會從中斷處繼續。",
+ "Details on its page": "詳情見其頁面"
 }

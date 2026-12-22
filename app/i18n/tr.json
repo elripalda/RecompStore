@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "RecompStore'u onar",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "Mağazanın listesini, sıralamalarını ve resimlerini yeniden indirir. Uygulamalarınız, kayıtlarınız ve ayarlarınız olduğu gibi kalır.",
  "button|Repair": "Onar",
- "Repair": "Onar"
+ "Repair": "Onar",
+ "Check your setup": "Kurulumunu kontrol et",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "Jailbreak, payload yükleyici, ShadowMountPlus, internet ve tarih ile her birinin nasıl düzeltileceği.",
+ "Full access": "Tam erişim",
+ "Date and time": "Tarih ve saat",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "Yanlış oldukları için hiçbir şey indirilemiyor. PS5'inde Ayarlar > Sistem > Tarih ve Saat bölümünden ayarla.",
+ "Fix what's marked in red, and RecompStore is ready.": "Kırmızıyla işaretlenenleri düzelt, RecompStore hazır olsun.",
+ "Everything's ready. Pick a game and press Install.": "Her şey hazır. Bir oyun seç ve Yükle'ye bas.",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "İndirme durdu. Çevrimiçi olunca tekrar dene, kaldığı yerden devam eder.",
+ "Details on its page": "Ayrıntılar sayfasında"
 }

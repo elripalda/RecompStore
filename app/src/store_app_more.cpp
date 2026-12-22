@@ -260,6 +260,8 @@ void Store::open_panel(int kind)
     }
     else if (kind == PanelTabs)
         build_tab_rows();
+    else if (kind == PanelSetup)
+        setup_ask_ = 0; /* asked as it opens */
     else if (kind == PanelQueue)
     {
         /* The open app's row, when it's in the list. */
@@ -293,6 +295,7 @@ bool Store::update_panel(float dt)
     case PanelMyApps: return update_myapps_panel(dt);
     case PanelMods: return update_mods_panel(dt);
     case PanelDev: return update_dev_panel(dt); /* (2.7.2) */
+    case PanelSetup: return update_setup_panel(dt); /* (3.0.1) */
     default: panel_ = 0; return true;
     }
 }
@@ -316,6 +319,7 @@ void Store::draw_panel(Gfx &gfx)
     case PanelMyApps: draw_myapps_panel(gfx, k); break;
     case PanelMods: draw_mods_panel(gfx, k); break;
     case PanelDev: draw_dev_panel(gfx, k); break;
+    case PanelSetup: draw_setup_panel(gfx, k); break;
     default: break;
     }
     gfx.set_layer();
@@ -327,7 +331,8 @@ std::string Store::panel_cross_hint() const
     {
     case PanelQueue: return tr("Choose");
     case PanelPlace: return tr("Install here");
-    case PanelNews: return tr("Got it");
+    case PanelNews:
+    case PanelSetup: return tr("Got it");
     case PanelTabs: return tr("On or off");
     case PanelUpload: return tr("Close");
     case PanelAsk: return tr("Choose");

@@ -1494,5 +1494,14 @@
  "Repair RecompStore": "ซ่อมแซม RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "ดาวน์โหลด​รายการ​ชาร์ต​และ​รูปภาพ​ของ​สโตร์​ใหม่ แอป เซฟ​และ​การ​ตั้งค่า​ของ​คุณ​ยัง​อยู่​เหมือน​เดิม",
  "button|Repair": "ซ่อมแซม",
- "Repair": "ซ่อมแซม"
+ "Repair": "ซ่อมแซม",
+ "Check your setup": "ตรวจสอบการตั้งค่า",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "เจลเบรก ตัวโหลดเพย์โหลด ShadowMountPlus อินเทอร์เน็ต และวันที่ พร้อมวิธีแก้แต่ละรายการ",
+ "Full access": "สิทธิ์เข้าถึงเต็มรูปแบบ",
+ "Date and time": "วันที่และเวลา",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "ไม่ถูกต้อง จึงดาวน์โหลดอะไรไม่ได้ ตั้งค่าได้ที่ การตั้งค่า > ระบบ > วันที่และเวลา บน PS5",
+ "Fix what's marked in red, and RecompStore is ready.": "แก้รายการที่เป็นสีแดง แล้ว RecompStore ก็พร้อมใช้",
+ "Everything's ready. Pick a game and press Install.": "พร้อมทั้งหมดแล้ว เลือกเกมแล้วกดติดตั้ง",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "การดาวน์โหลดหยุดลง ลองอีกครั้งเมื่อออนไลน์ แล้วจะโหลดต่อจากจุดเดิม",
+ "Details on its page": "รายละเอียดในหน้าเกม"
 }

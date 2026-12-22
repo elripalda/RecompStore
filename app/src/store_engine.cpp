@@ -1982,7 +1982,7 @@ std::atomic<int> g_gh_ranges{0};
 
 int download_in_parts(porpoise::http::Session &http, const std::string &url, std::uint64_t size,
                       const std::function<bool(const std::uint8_t *, std::size_t)> &take, std::uint64_t &got,
-                      const bool &write_ok)
+                      const bool &write_ok, int patience = 5)
 {
     constexpr std::uint64_t kPart = 4ull << 20;
     int idle = 0;
@@ -2003,17 +2003,37 @@ int download_in_parts(porpoise::http::Session &http, const std::string &url, std
         const bool moved = got > from;
         slog("download: bytes %llu-%llu: HTTP %d (error %#x) after %.0f s, %llu bytes came; %s", (unsigned long long)from,
              (unsigned long long)to, st, unsigned(http.last_error()), mono_s() - t0, (unsigned long long)(got - from),
-             moved ? "asking for the rest" : idle + 1 >= 5 ? "giving up" : "asking again");
+             moved ? "asking for the rest" : idle + 1 >= patience ? "giving up" : "asking again");
         if (moved)
             idle = 0;
-        else if (++idle >= 5)
+        else if (++idle >= patience)
             return st == 200 || st == 206 ? -1 : st;
-        /* A fresh connection for the next try, after a moment. */
-        http.term();
-        usleep(useconds_t(400000) * useconds_t(idle + 1));
-        if (!http.init()) return -1;
+        /* A fresh connection for the next try, after a moment. (3.0.1) The PS5 offline counts as a
+         * try too, so a connection that comes back in time is used, and a cancel is heard. */
+        for (;;)
+        {
+            http.term();
+            const int wait = std::min(idle + 1, 12); /* up to about 5 seconds between tries */
+            for (int i = 0; i < wait; ++i)
+            {
+                if (cancel_now()) return -1;
+                usleep(400000);
+            }
+            if (http.init()) break;
+            if (++idle >= patience) return -1;
+        }
     }
     return 200;
+}
+
+/* (3.0.1) Tries in a row that bring nothing before a dropped download gives up: about a minute and a
+ * half, long enough for a router to come back. */
+constexpr int kPatience = 24;
+/* (3.0.1) What an unfinished download is of, next to it (<id>.zip.txt): it only goes on when the
+ * release's file is the very same one (its address, size and checksum). */
+std::string partial_info(const std::string &url, std::uint64_t size, const std::string &sha256)
+{
+    return "url=" + url + "\nsize=" + std::to_string(size) + "\nsha256=" + sha256 + "\n";
 }
 
 enum class Copier : int { Done, Failed, Unavailable };
@@ -2325,6 +2345,20 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         std::remove(held_info.c_str());
     }
 
+    /* (3.0.1) What an earlier try already downloaded, when it's of this same file: the rest is asked
+     * for, instead of all of it again. Only with a checksum to prove the whole of it afterwards. */
+    const std::string zip_path = g.data + "/downloads/" + a.id + ".zip", zip_info = zip_path + ".txt";
+    const bool can_keep = t.size > (8u << 20) && !t.sha256.empty();
+    std::uint64_t have = 0;
+    if (!reused && can_keep)
+    {
+        std::string info;
+        struct stat ps;
+        if (read_file(zip_info, info) && info == partial_info(t.url, t.size, t.sha256) && stat(zip_path.c_str(), &ps) == 0 &&
+            ps.st_size > 0 && std::uint64_t(ps.st_size) <= t.size)
+            have = std::uint64_t(ps.st_size);
+    }
+
     /* (2.0) Where it goes: where it already is, else the homebrew folder the player chose (the
      * console's own, or a drive's). A drive that isn't there now stops it before the download. */
     /* (2.2.2) A new app goes to the homebrew folder the player picked for it, if they did. */
@@ -2335,7 +2369,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     /* Room for the zip and its unpacked files on disk, with some to spare: on the console for
      * the download, and where it unpacks. */
     /* (2.2.2) Said with the numbers, and before anything is downloaded. */
-    const std::uint64_t data_need = t.size * (drive == "/data" ? 3 : 1) + (512ull << 20);
+    const std::uint64_t data_need = t.size * (drive == "/data" ? 3 : 1) + (512ull << 20) - have; /* (3.0.1) less what's here */
     std::uint64_t room = 0;
     if (!reused && t.size && free_bytes("/data", room) && room < data_need)
     {
@@ -2354,9 +2388,12 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
 
     /* Download to the store's own folder, checking the checksum as it arrives. */
-    const std::string zip_path = g.data + "/downloads/" + a.id + ".zip";
     const std::string inner_path = g.data + "/downloads/" + a.id + ".inner.zip";
-    std::remove(zip_path.c_str());
+    if (!have)
+    {
+        std::remove(zip_path.c_str());
+        std::remove(zip_info.c_str());
+    }
     Sha256 sha;
     std::uint64_t got = 0;
     bool write_ok = true, cancelled = false;
@@ -2370,9 +2407,51 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     else
     {
-        std::FILE *out = std::fopen(zip_path.c_str(), "wb");
+        const bool in_parts = a.source != "github" && t.size > 0;
+        if (!in_parts && t.size > (8u << 20) && g_gh_ranges.load() == 0)
+        {
+            /* Can it go on from part way? One byte asked for, through GitHub's redirect. (3.0.1) No
+             * answer at all says nothing about it: asked again next time. */
+            const int pst = http.get_part(t.url, 1, 1, [](const std::uint8_t *, std::size_t) { return false; }, 30);
+            g_gh_ranges = pst == 206 ? 1 : pst > 0 ? -1 : 0;
+            slog("download: a part of a GitHub file: HTTP %d (%s)", pst,
+                 pst == 206 ? "other requests can go first during downloads" : "downloads keep the connection to the end");
+        }
+        const bool parts_ok = in_parts || g_gh_ranges.load() == 1;
+        if (have && !in_parts && g_gh_ranges.load() < 0) have = 0; /* it can't go on part way: from the start */
+        std::FILE *out = nullptr;
+        if (have && (out = std::fopen(zip_path.c_str(), "r+b")) != nullptr)
+        {
+            /* (3.0.1) What's here, read again for the checksum, then the rest after it. */
+            std::vector<std::uint8_t> buf(1u << 20);
+            set_job(N_("Checking the download"), 0, have);
+            while (got < have && !cancelled)
+            {
+                const std::size_t n = std::fread(buf.data(), 1, std::size_t(std::min<std::uint64_t>(buf.size(), have - got)), out);
+                if (n == 0) break;
+                sha.update(buf.data(), n);
+                got += n;
+                set_job(N_("Checking the download"), got, have);
+                if (cancel_now()) cancelled = true;
+            }
+            if (!cancelled && (got != have || std::fseek(out, 0, SEEK_CUR) != 0))
+            {
+                std::fclose(out);
+                out = nullptr;
+                sha = Sha256();
+                got = 0;
+            }
+            slog("download %s: %llu of %llu bytes are here from before", a.id.c_str(), (unsigned long long)got, (unsigned long long)t.size);
+        }
+        if (!out) out = std::fopen(zip_path.c_str(), "wb");
         if (!out) return fail_job(tr("The store couldn't save the download on your PS5."));
-        set_job(N_("Downloading"), 0, t.size);
+        if (can_keep)
+        {
+            const std::string info = partial_info(t.url, t.size, t.sha256);
+            write_file(zip_info, info.data(), info.size());
+        }
+        const std::uint64_t before = got;
+        set_job(N_("Downloading"), got, t.size);
         timespec dl0;
         clock_gettime(CLOCK_MONOTONIC, &dl0);
         /* (2.2.3) While one long request streams, another thread waiting for the session (Send logs,
@@ -2404,41 +2483,53 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             }
             return true;
         };
-        const bool in_parts = a.source != "github" && t.size > 0;
-        slog("download %s: started%s", a.id.c_str(), in_parts ? " (in parts)" : "");
-        if (!in_parts && t.size > (8u << 20) && g_gh_ranges.load() == 0)
+        slog("download %s: started%s", a.id.c_str(), in_parts || got ? " (in parts)" : "");
+        if (cancelled) status = -1;
+        else if (in_parts || got) /* (3.0.1) the rest of one from before comes in parts too */
+            status = download_in_parts(http, t.url, t.size, take, got, write_ok, kPatience);
+        else
         {
-            /* Can it go on from part way? One byte asked for, through GitHub's redirect. */
-            const int pst = http.get_part(t.url, 1, 1, [](const std::uint8_t *, std::size_t) { return false; }, 30);
-            g_gh_ranges = pst == 206 ? 1 : -1;
-            slog("download: a part of a GitHub file: HTTP %d (%s)", pst,
-                 pst == 206 ? "other requests can go first during downloads" : "downloads keep the connection to the end");
+            streaming = true;
+            status = http.get_stream(t.url, take);
+            streaming = false;
         }
-        streaming = !in_parts;
-        status = in_parts ? download_in_parts(http, t.url, t.size, take, got, write_ok) : http.get_stream(t.url, take);
-        streaming = false;
         while (hand_over && !cancelled && write_ok && got < t.size)
         {
             hand_over = false;
-            status = hand_session_over(http) ? download_in_parts(http, t.url, t.size, take, got, write_ok) : -1;
+            status = hand_session_over(http) ? download_in_parts(http, t.url, t.size, take, got, write_ok, kPatience) : -1;
+        }
+        /* (3.0.1) Dropped part way (no answer any more, or an answer that ended early): it goes on
+         * from there rather than failing. */
+        if (!in_parts && parts_ok && !cancelled && write_ok && got < t.size && (status == -1 || status == 200))
+        {
+            slog("download %s: dropped at %llu of %llu bytes (error %#x); going on from there", a.id.c_str(), (unsigned long long)got,
+                 (unsigned long long)t.size, unsigned(http.last_error()));
+            status = download_in_parts(http, t.url, t.size, take, got, write_ok, kPatience);
         }
         set_job(N_("Downloading"), got, t.size);
-        std::fclose(out);
+        if (std::fclose(out) != 0) write_ok = false;
         timespec dl1;
         clock_gettime(CLOCK_MONOTONIC, &dl1);
         const double secs = double(dl1.tv_sec - dl0.tv_sec) + double(dl1.tv_nsec - dl0.tv_nsec) / 1e9;
         slog("download %s: HTTP %d, %llu bytes (expected %llu) in %.0f s, %.1f MB/s", t.url.c_str(), status,
-             (unsigned long long)got, (unsigned long long)t.size, secs, secs > 0 ? double(got) / 1048576.0 / secs : 0.0);
+             (unsigned long long)got, (unsigned long long)t.size, secs, secs > 0 ? double(got - before) / 1048576.0 / secs : 0.0);
         char st[128];
-        std::snprintf(st, sizeof st, "%.0f MB in %.0f s \xC2\xB7 %.1f MB/s", double(got) / 1048576.0, secs,
-                      secs > 0 ? double(got) / 1048576.0 / secs : 0.0);
+        std::snprintf(st, sizeof st, "%.0f MB in %.0f s \xC2\xB7 %.1f MB/s", double(got - before) / 1048576.0, secs,
+                      secs > 0 ? double(got - before) / 1048576.0 / secs : 0.0);
         set_stat("Last download", st);
     }
     struct ZipFile
     {
         std::string path;
         std::FILE *f = nullptr;
-        ~ZipFile() { if (f) std::fclose(f); std::remove(path.c_str()); } /* the store's own download, not the game */
+        bool keep = false; /* (3.0.1) unfinished: the next try goes on from it */
+        ~ZipFile()
+        {
+            if (f) std::fclose(f);
+            if (keep || path.empty()) return;
+            std::remove(path.c_str()); /* the store's own download, not the game */
+            std::remove((path + ".txt").c_str());
+        }
     } zf{zip_path}, kept_inner{reused_inner ? inner_path : std::string()}; /* (2.0) a kept inner zip goes too */
     if (cancelled || cancel_now())
     {
@@ -2453,7 +2544,11 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     if (!write_ok) return fail_job(tr("Your PS5 ran out of room while downloading."));
     if (status != 200 || got == 0 || (t.size && got != t.size))
-        return fail_job(tr("The download didn't finish. Check your connection and try again."));
+    {
+        zf.keep = !reused && can_keep && got > 0 && got < t.size && status < 400 && (a.source != "github" || g_gh_ranges.load() >= 0);
+        return fail_job(zf.keep ? tr("The download stopped. Try again once you're online, and it goes on from where it was.")
+                                : tr("The download didn't finish. Check your connection and try again."));
+    }
 
     set_job(N_("Checking the download"), got, got);
     const std::string got_hex = reused ? std::string() : sha.hex(); /* (finishes the hash: once) */
@@ -4753,13 +4848,20 @@ void run_store_download()
     std::uint64_t got = 0;
     bool write_ok = true;
     set_job(N_("Downloading"), 0, size);
-    const int st = http.get_stream(url, [&](const std::uint8_t *p, std::size_t n) {
+    const auto take = [&](const std::uint8_t *p, std::size_t n) {
         if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
         sha.update(p, n);
         got += n;
         set_job(N_("Downloading"), got, size);
         return got < (std::uint64_t(512) << 20);
-    });
+    };
+    int st = http.get_stream(url, take);
+    /* (3.0.1) Dropped part way: on from there, as an install's. */
+    if (write_ok && got > 0 && got < size && size < (std::uint64_t(512) << 20) && (st == -1 || st == 200))
+    {
+        slog("store update: dropped at %llu of %llu bytes; going on from there", (unsigned long long)got, (unsigned long long)size);
+        st = download_in_parts(http, url, size, take, got, write_ok, kPatience);
+    }
     std::fclose(out);
     const std::string hash = sha.hex();
     slog("store update: %s: HTTP %d, %llu bytes, SHA-256 %s", url.c_str(), st, (unsigned long long)got, hash.c_str());

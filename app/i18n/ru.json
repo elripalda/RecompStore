@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "Восстановить RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "Заново загружает список, чарты и картинки магазина. Ваши приложения, сохранения и настройки остаются.",
  "button|Repair": "Восстановить",
- "Repair": "Восстановить"
+ "Repair": "Восстановить",
+ "Check your setup": "Проверка настройки",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "Джейлбрейк, загрузчик payload, ShadowMountPlus, интернет и дата, и как исправить каждый пункт.",
+ "Full access": "Полный доступ",
+ "Date and time": "Дата и время",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "Они неверны, поэтому ничего не скачать. Задайте их на PS5: Настройки > Система > Дата и время.",
+ "Fix what's marked in red, and RecompStore is ready.": "Исправьте отмеченное красным, и RecompStore готов к работе.",
+ "Everything's ready. Pick a game and press Install.": "Всё готово. Выберите игру и нажмите «Установить».",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "Загрузка остановилась. Повторите, когда появится интернет, и она продолжится с того же места.",
+ "Details on its page": "Подробности на странице"
 }

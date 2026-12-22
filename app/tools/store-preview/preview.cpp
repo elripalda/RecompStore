@@ -253,6 +253,7 @@ int main(int argc, char **argv)
     };
 
     recomp::Store store;
+    store.preview_no_setup(); /* (3.0.1) not over every other picture */
     store.start(gfx, out, true, float(W) / 1920.f);
     store.set_display(W, H);
     porpoise::pad::State none;
@@ -327,6 +328,9 @@ int main(int argc, char **argv)
         store.preview_tab(3); settle(90); frame("v30-updates");
         store.preview_settings(0); settle(90); frame("v30-settings");
         store.preview_settings(3); settle(90); frame("v30-settings-about");
+        /* (3.0.1) Check your setup (PREVIEW_NET, PREVIEW_SMP_STATE), and its row. */
+        store.preview_settings(0); store.preview_general(6); settle(60); frame("v301-settings-row");
+        store.preview_panel(14); settle(30); frame("v301-setup"); store.preview_panel_close();
         return 0;
     }
     if (want("v27"))

@@ -1495,5 +1495,14 @@
  "Repair RecompStore": "Sửa chữa RecompStore",
  "Downloads the store's list, charts and pictures again. Your apps, saves and settings stay.": "Tải lại danh sách, bảng xếp hạng và hình ảnh của cửa hàng. Ứng dụng, dữ liệu lưu và cài đặt của bạn vẫn giữ nguyên.",
  "button|Repair": "Sửa chữa",
- "Repair": "Sửa chữa"
+ "Repair": "Sửa chữa",
+ "Check your setup": "Kiểm tra thiết lập",
+ "Your jailbreak, payload loader, ShadowMountPlus, internet and date, and how to fix each one.": "Jailbreak, trình nạp payload, ShadowMountPlus, internet và ngày giờ, cùng cách sửa từng mục.",
+ "Full access": "Toàn quyền truy cập",
+ "Date and time": "Ngày và giờ",
+ "They're wrong, so nothing can download. Set them in your PS5's Settings > System > Date and Time.": "Ngày giờ bị sai nên không thể tải gì. Hãy đặt lại trong Cài đặt > Hệ thống > Ngày và giờ trên PS5.",
+ "Fix what's marked in red, and RecompStore is ready.": "Sửa những mục màu đỏ là RecompStore sẵn sàng.",
+ "Everything's ready. Pick a game and press Install.": "Mọi thứ đã sẵn sàng. Chọn một trò chơi rồi nhấn Cài đặt.",
+ "The download stopped. Try again once you're online, and it goes on from where it was.": "Quá trình tải đã dừng. Hãy thử lại khi có mạng, nó sẽ tiếp tục từ chỗ đang dở.",
+ "Details on its page": "Chi tiết ở trang của nó"
 }
