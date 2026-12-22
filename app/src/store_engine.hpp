@@ -431,6 +431,9 @@ bool store_too_old(const App &a);
 bool version_newer(const std::string &a, const std::string &b);
 /* Where a version's numbers start: 1 for "v1.0", 2 for "V.1.1.1", 0 for "1.0". */
 std::size_t version_start(const std::string &v);
+/* A version made plain, to tell whether two are the same: "v1.0", "V.1.0", "1.0.0" and
+ * "01.000.000" all come out alike, and so do "1.0.121" and "1.000.121". */
+std::string version_key(std::string v);
 
 enum class Phase
 {

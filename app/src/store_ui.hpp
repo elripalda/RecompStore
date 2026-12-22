@@ -40,15 +40,6 @@ inline float ease_back(float t)
 }
 inline float approach(float cur, float target, float dt, float rate) { return cur + (target - cur) * std::min(1.f, dt * rate); }
 
-inline std::string version_key(std::string v)
-{
-    /* "v1.0", "V.1.0", "1.0" and "1.0.0" are the same version. */
-    v.erase(0, version_start(v));
-    while (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0 && std::count(v.begin(), v.end(), '.') > 0)
-        v.erase(v.size() - 2);
-    return v;
-}
-
 /* object-fit: cover with a focus point and zoom: the part of the picture a box shows. */
 inline void cover_uv(const Texture *t, float bw, float bh, float fx, float fy, float zoom, float uv[4])
 {
