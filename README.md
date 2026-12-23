@@ -35,9 +35,10 @@ To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FT
 
 ## What it does
 
-- **Home** picks up where you left off: your games, emulators and apps, then what's popular, new and coming soon.
+- **Home** shows what you can get: the categories, the latest games, the latest emulators and apps, this week's top 10, popular emulators and what's coming soon. Choose its rows, and their order, in Customize Home.
 - **Catalog** has everything: games, emulators, apps and tools, with filters, sorting and search.
 - **Library** has what's on your PS5, as covers, wide art, a list or Cover Flow. Games show their box art, apps their icon.
+- **Fits your screen.** Interface Size in Settings > Customization makes everything smaller for a monitor, or bigger for across the room.
 - **Downloads** has the queue, waiting updates and each version's changes.
 - **Installs and updates** from GitHub releases (.zip or .7z), keeping your game files, saves, DLC and mods when a port updates. In Advanced mode, new apps can go to the M.2 SSD, extended storage or a USB drive.
 - **Never writes over another app.** If something else already uses an app's title ID, the store asks first, and can install it under a new ID so both work.

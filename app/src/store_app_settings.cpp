@@ -20,7 +20,7 @@ using Sfx = porpoise::sound::Effect;
 
 namespace
 {
-constexpr float kRowH = 88, kPitch = 98, kHeadH = 48; /* a group's heading, over its first row */
+constexpr float kRowH = 88, kPitch = 98, kHeadH = 54; /* a group's heading, over its first row */
 constexpr float kFirst = 258;                                      /* where the list starts: its first heading */
 constexpr float kPanelW = 640, kPanelY = 274, kPanelGap = 56; /* what the focused row does, beside the list */
 float row_w() { return page_w() - kPanelW - kPanelGap; }
@@ -811,7 +811,7 @@ void Store::draw_set_list(Gfx &gfx, int page, float slide)
                 ease_to(at->second, ys[std::size_t(i)], dt_, 20);
                 ry += at->second - ys[std::size_t(i)];
             }
-            if (!r.group.empty() && ry > kTopEnd - 40 && ry < foot_y() + 60) draw_group(gfx, r.group, kX + 8, ry - 21);
+            if (!r.group.empty() && ry > kTopEnd - 40 && ry < foot_y() + 60) draw_group(gfx, r.group, kX + 8, ry - 27);
             if (ry > foot_y() + 30 || ry + kRowH < kTopEnd - 40) continue;
             draw_set_row(gfx, r, ry, focus_k("set" + std::to_string(page) + "/" + std::to_string(r.id) + r.arg, i == s.at && here));
         }
