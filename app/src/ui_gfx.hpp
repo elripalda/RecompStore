@@ -233,11 +233,13 @@ public:
         dy = layer_dy_;
         fade = layer_fade_;
     }
-    void set_layer(float dx = 0, float dy = 0, float fade = 1)
+    /* zoom: about the middle of the screen, before it's moved (a box over the store, a little bigger). */
+    void set_layer(float dx = 0, float dy = 0, float fade = 1, float zoom = 1)
     {
         layer_dx_ = dx;
         layer_dy_ = dy;
         layer_fade_ = fade;
+        layer_zoom_ = zoom;
     }
 
     /* Everything drawn after this is cut off outside the box (design pixels, moved by the
@@ -247,7 +249,8 @@ public:
     void unclip();
     /* (2.2.2) A box inside the clip there is now (both apply), its sides on whole framebuffer
      * pixels: for drawing part of a rounded shape. pop_clip() puts the one before back. */
-    void push_clip(float x, float y, float w, float h);
+    /* fade: what's in the first so many pixels comes in from clear (a list going under the bar). */
+    void push_clip(float x, float y, float w, float h, float fade = 0);
     void pop_clip();
     /* (2.2.2) x (design pixels) moved to the nearest whole framebuffer pixel, as the layer and the
      * content scale place it: shapes that meet there neither overlap nor leave a gap. */
@@ -350,6 +353,7 @@ private:
         VkDescriptorSet set;
         std::uint32_t first, count;
         VkRect2D scissor; /* {0,0,0,0}: the whole target */
+        float edge0, edge1; /* (4.0) push_clip()'s fade, framebuffer pixels; equal: none */
     };
     struct GlyphInfo
     {
@@ -463,7 +467,7 @@ private:
     unsigned slot_ = 0;
     float target_w_ = 1920, target_h_ = 1080;
     float time_ = 0, dim_ = 0;
-    float layer_dx_ = 0, layer_dy_ = 0, layer_fade_ = 1;
+    float layer_dx_ = 0, layer_dy_ = 0, layer_fade_ = 1, layer_zoom_ = 1;
     Texture *watch_tex_ = nullptr;
     float watch_cur_[4] = {0, 0, 0, 0}, watch_last_[4] = {0, 0, 0, 0}; /* x y w h */
     void note_watched(Texture *t, float x0, float y0, float x1, float y1)
@@ -484,6 +488,7 @@ private:
     bool overflowed_ = false;
     VkRect2D clip_{}; /* clip(): in framebuffer pixels; {0,0,0,0} none */
     VkRect2D clip_saved_[4]{}; /* (2.2.2) push_clip()'s, to put back */
+    float edge0_ = 0, edge1_ = 0, edge_saved_[4][2]{};
     int clip_depth_ = 0;
 
 #define PORPOISE_UI_VK_FUNCS(X)                                                                  \

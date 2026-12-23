@@ -503,6 +503,15 @@ void load_cached()
     }
 }
 
+/* (4.0) A cover at 400x600, as the site makes it from the 600x900 one: enough for every shelf, at
+ * half the download. "" when the address isn't one of the site's own pictures. */
+std::string cover_small(const std::string &url)
+{
+    const std::string media = "https://recompstore.com/media/";
+    if (url.rfind(media, 0) != 0 || url.find('/', media.size()) != std::string::npos) return "";
+    return media + "t/400/" + url.substr(media.size());
+}
+
 void attach_art(Catalog &c)
 {
     for (std::vector<App> *list : {&c.apps, &c.soon})
@@ -514,6 +523,9 @@ void attach_art(Catalog &c)
                 a.hero_file = g.data + "/art/" + art_name(a.hero_url);
             if (!a.logo_url.empty() && exists(g.data + "/art/" + art_name(a.logo_url)))
                 a.logo_file = g.data + "/art/" + art_name(a.logo_url);
+            /* (4.0) The big cover when it's here (an installed game's), else the small one. */
+            for (const std::string &u : {cover_small(a.cover_url), a.cover_url})
+                if (!u.empty() && exists(g.data + "/art/" + art_name(u))) a.cover_file = g.data + "/art/" + art_name(u);
         }
     /* (2.7.2) Developers' pictures. */
     for (Developer &d : c.developers)
@@ -1428,7 +1440,7 @@ std::vector<App> source_apps_from(const Catalog &c, const Source &s)
         a.news.clear();
         /* Pictures only from the site (it keeps a copy of each app's icon): never fetched from
          * anywhere a source names. */
-        for (std::string *u : {&a.icon_url, &a.hero_url})
+        for (std::string *u : {&a.icon_url, &a.hero_url, &a.cover_url})
             if (u->rfind("https://recompstore.com/media/", 0) != 0 || u->size() > 300 || u->find("..") != std::string::npos) u->clear();
         if (!a.title_id.empty() && a.title_id != a.id && a.id.rfind("gh-", 0) != 0) a.title_id = a.id;
         out.push_back(a);
@@ -1722,7 +1734,7 @@ const std::string kSite = "https://recompstore.com";
 constexpr std::size_t kArtBatch = 24;
 
 bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::string> &urls, std::size_t &saved,
-                     std::vector<std::string> &alone)
+                     std::vector<std::string> &alone, std::vector<std::string> &missing)
 {
     saved = 0;
     std::map<std::string, std::string> left; /* path -> address */
@@ -1755,7 +1767,11 @@ bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::strin
         const long long n = std::strtoll(line.c_str() + sp + 1, nullptr, 10);
         if (n > 0 && std::uint64_t(n) > body.size() - at) break;
         if (n > 0 && write_file(g.data + "/art/" + art_name(it->second), body.data() + at, std::size_t(n))) ++saved;
-        else if (n == 0) slog("art %s: not on the site", it->second.c_str());
+        else if (n == 0)
+        {
+            slog("art %s: not on the site", it->second.c_str());
+            missing.push_back(it->second);
+        }
         else if (n < 0) alone.push_back(it->second);
         if (n > 0) at += std::size_t(n);
         left.erase(it);
@@ -1783,8 +1799,23 @@ void fetch_art(porpoise::http::Session &http, int budget)
     const auto add = [&](const std::string &u) {
         if (!u.empty() && seen.insert(u).second && !exists(g.data + "/art/" + art_name(u))) want.push_back(u);
     };
+    /* (4.0) Covers right after the icons: the small ones, and an installed game's big one too. */
+    std::map<std::string, std::string> covers; /* small -> big */
+    const auto add_cover = [&](const App &a, bool big) {
+        if (a.cover_url.empty()) return;
+        const std::string small = cover_small(a.cover_url);
+        if (small.empty() || big) add(a.cover_url);
+        if (small.empty() || exists(g.data + "/art/" + art_name(a.cover_url))) return;
+        covers[small] = a.cover_url;
+        add(small);
+    };
     for (const std::string App::*field : {&App::icon_url, &App::logo_url, &App::hero_url})
     {
+        if (field == &App::logo_url)
+        {
+            for (const App &a : c.apps) add_cover(a, !a.cover_url.empty() && !engine().installed(a.id).empty());
+            for (const App &a : c.soon) add_cover(a, false);
+        }
         for (const App &a : c.apps) add(a.*field);
         for (const App &a : c.soon) add(a.*field);
         if (field == &App::icon_url)
@@ -1821,11 +1852,11 @@ void fetch_art(porpoise::http::Session &http, int budget)
         const auto batchable = [&](const std::string &u) { return batches && u.rfind(media, 0) == 0 && !single.count(u); };
         if (batchable(want[i]))
         {
-            std::vector<std::string> batch, alone;
+            std::vector<std::string> batch, alone, missing;
             const std::size_t from = i;
             while (i < want.size() && batch.size() < kArtBatch && batchable(want[i])) batch.push_back(want[i++]);
             std::size_t saved = 0;
-            if (!fetch_art_batch(http, batch, saved, alone))
+            if (!fetch_art_batch(http, batch, saved, alone, missing))
             {
                 batches = false;
                 i = from;
@@ -1833,6 +1864,11 @@ void fetch_art(porpoise::http::Session &http, int budget)
             }
             for (const std::string &u : alone)
                 if (single.insert(u).second) want.push_back(u); /* on its own, after the rest */
+            /* (4.0) A cover the site has no small copy of yet: the big one. */
+            for (const std::string &u : missing)
+                if (const auto big = covers.find(u); big != covers.end() && seen.insert(big->second).second &&
+                                                     !exists(g.data + "/art/" + art_name(big->second)))
+                    want.push_back(big->second);
             if (saved) shown();
             continue;
         }
@@ -2227,7 +2263,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     if (!found) return fail_job(tr("That game isn't in the catalog."));
     if (store_too_old(a))
-        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Downloads first.",
                             {{"name", a.name}, {"version", a.min_store}}));
     /* (2.1) Where it downloads from changed: an app the store installed from one GitHub repo
      * whose catalog entry names another now. Nothing is downloaded until the player says the new
@@ -4128,7 +4164,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
             : slot.kind == "folder" ? N_("Reading your folder") : N_("Reading the disc image"), 0, 0);
     if (!found) return fail_job(tr("This game doesn't take that file."));
     if (store_too_old(a))
-        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Downloads first.",
                             {{"name", a.name}, {"version", a.min_store}}));
     if (fetch)
     {
@@ -7083,9 +7119,9 @@ int refresh_smp(std::string &why)
         return 0;
     }
     /* (2.2.1) Not sent from here (see smp_file_ok): the launcher starts it once the store has
-     * closed, for Open and Refresh home screen. */
+     * closed, for Open and Refresh Home Screen. */
     slog("ShadowMountPlus didn't answer on port 10101; the launcher starts it once the store closes");
-    why = tr("ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh home screen.");
+    why = tr("ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh the Home Screen.");
     return 1;
 }
 
@@ -7917,7 +7953,7 @@ bool files_may_change(const std::string &path, std::string &why)
     const std::string r = files_root_of(path), low = lower_text(path);
     if (low == r + "/homebrew") { why = tr("That's a homebrew folder: apps are found there, so it stays."); return false; }
     const std::size_t slash = low.find_last_of('/');
-    if (low.substr(0, slash) == r + "/homebrew") { why = tr("That's an app's folder: move or delete apps in My Apps > On this PS5."); return false; }
+    if (low.substr(0, slash) == r + "/homebrew") { why = tr("That's an app's folder: move or delete apps in Settings > Storage."); return false; }
     if (files_link_on_way(path.substr(0, path.find_last_of('/')))) { why = tr("That's through a link to somewhere else, so it stays."); return false; }
     return true;
 }

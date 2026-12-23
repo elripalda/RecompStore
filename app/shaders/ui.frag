@@ -21,6 +21,7 @@ layout(push_constant) uniform Push {
     vec4 extra;  /* still background (0/1), background kind, colour filter, panel style */
     vec4 look0;  /* the theme's first light (rgb), w: its effect strength */
     vec4 look1;  /* the theme's second light (rgb), w: spare */
+    vec4 edge;   /* (4.0) x, y: from clear to solid between these lines (px), a list going under the bar */
 } pc;
 
 layout(location = 0) out vec4 o;
@@ -54,6 +55,7 @@ const int BG_STARCUBE = 13; /* black, a fine grid far below */
 const int BG_PIXEL = 14;    /* 8-Bit: a pixel-art night, hills and clouds drifting */
 const int BG_BEIGE = 15;    /* Beige: a home computer's warm plastic */
 const int BG_CLEAR = 16;    /* Translucent: see-through colored plastic, its insides showing */
+const int BG_STORE = 18;    /* RecompStore 4.0: slow light in the game's colour (look1.x: 0 aurora, 1 grid, 2 drift) */
 const int BG_ARCADE = 17;   /* Arcade: cabinets glowing along the wall, a carpet that glows */
 
 float sdRoundBox(vec2 p, vec2 b, float r)
@@ -705,11 +707,84 @@ vec3 arcade(vec2 uv)
     return col;
 }
 
+/* RecompStore 4.0, after RecompLauncher's Big Picture: look0 is the game's colour, look1.x the
+ * kind (0 aurora: slow light; 1 grid: a floor of light running to the horizon; 2 drift: specks
+ * floating by), look1.y 1 on black for OLED screens. */
+float glowAt(vec2 uv, vec2 c, vec2 r)
+{
+    float t = clamp(1.0 - length((uv - c) / r) / 0.72, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+vec3 specks(vec2 q, float cell, float size, vec3 tint)
+{
+    vec2 g = floor(q / cell), f = fract(q / cell) - 0.5;
+    vec2 at = (vec2(hash(g), hash(g + 17.3)) - 0.5) * 0.7;
+    float tw = 0.55 + 0.45 * sin(now() * (0.4 + hash(g + 5.1)) + 6.28 * hash(g + 9.7));
+    return tint * tw * smoothstep(size, size * 0.25, length(f - at) * cell);
+}
+
+vec3 store_room(vec2 uv)
+{
+    float t = now(), oled = pc.look1.y;
+    vec3 tone = pc.look0.rgb;
+    float k = pc.look0.w;
+    float d = length((uv - vec2(0.5, 0.0)) / vec2(1.2, 0.9));
+    vec3 col = d < 0.55 ? mix(vec3(0.071, 0.125, 0.227), vec3(0.043, 0.071, 0.125), d / 0.55)
+                        : mix(vec3(0.043, 0.071, 0.125), vec3(0.027, 0.043, 0.078), clamp((d - 0.55) / 0.45, 0.0, 1.0));
+    int kind = int(pc.look1.x + 0.5);
+    if (kind == 1)
+    {
+        const float hz = 0.58;
+        col = uv.y < 0.46 ? mix(vec3(0.027, 0.043, 0.086), vec3(0.063, 0.102, 0.212), uv.y / 0.46)
+            : uv.y < hz ? mix(vec3(0.063, 0.102, 0.212), vec3(0.114, 0.078, 0.275), (uv.y - 0.46) / 0.12)
+                        : mix(vec3(0.114, 0.078, 0.275), vec3(0.027, 0.043, 0.078), clamp((uv.y - hz) / 0.42, 0.0, 1.0));
+        col *= 1.0 - 0.75 * oled;
+        float sun = clamp(1.0 - length((uv - vec2(0.5, hz)) / vec2(0.45, 0.46)), 0.0, 1.0);
+        if (uv.y < hz)
+            col = mix(col, tone, 0.30 * sun * sun * k);
+        else
+        {
+            float z = 1.0 / max(uv.y - hz, 0.002);
+            vec2 g = vec2((uv.x - 0.5) * z * 2.6, z * 0.9 + t * 0.42);
+            vec2 w = fwidth(g), a = abs(fract(g) - 0.5);
+            vec2 l = 1.0 - smoothstep(vec2(0.0), max(w * 1.6, vec2(0.02)), 0.5 - a);
+            l *= clamp(1.2 - w * 1.6, 0.0, 1.0);
+            float far = smoothstep(0.02, 0.24, uv.y - hz);
+            col += (tone * l.y * 0.42 + vec3(0.216, 0.482, 0.714) * l.x * 0.45) * far * 0.8 * k;
+            col = mix(col, tone, 0.16 * (1.0 - smoothstep(0.0, 0.10, uv.y - hz)) * k);
+        }
+        return col;
+    }
+    col *= 1.0 - oled;
+    float a = 1.0 - 0.45 * oled;
+    vec2 s1 = vec2(sin(t * 0.111), cos(t * 0.087)), s2 = vec2(sin(t * 0.073 + 2.0), cos(t * 0.095 + 1.0));
+    if (kind == 2)
+    {
+        col = mix(col, vec3(0.216, 0.482, 0.714), 0.30 * a * glowAt(uv, vec2(0.70, 0.20), vec2(0.70, 0.60)));
+        col = mix(col, tone, 0.18 * a * k * glowAt(uv, vec2(0.15, 0.90), vec2(0.60, 0.50)));
+        vec2 q = uv * vec2(1920.0, 1080.0);
+        col += specks(q + vec2(-14.0, 9.0) * t, 140.0, 3.4, tone) * 0.55 * k;
+        col += specks(q + vec2(-8.0, 5.5) * t + 60.0, 230.0, 5.0, vec3(0.627, 0.745, 1.0)) * 0.40;
+        col += specks(q + vec2(-20.0, 14.0) * t + 300.0, 320.0, 7.0, tone) * 0.22 * k;
+        return col;
+    }
+    col = mix(col, vec3(0.314, 0.275, 0.784), 0.20 * a * glowAt(uv, vec2(0.60, 1.05) + 0.05 * s2, vec2(0.55, 0.50)));
+    col = mix(col, vec3(0.216, 0.482, 0.714), 0.34 * a * glowAt(uv, vec2(0.20, 0.15) + vec2(0.07, 0.04) * s1, vec2(0.60, 0.60)));
+    col = mix(col, vec3(0.043, 0.071, 0.125) * (1.0 - oled), 0.5 * clamp((uv.y - 0.62) / 0.38, 0.0, 1.0));
+    col = mix(col, tone, 0.24 * a * k * glowAt(uv, vec2(0.10, 0.95) + vec2(0.05, 0.03) * s2, vec2(0.55, 0.60)));
+    col = mix(col, tone, 0.34 * a * k * glowAt(uv, vec2(0.85, 0.20) + vec2(0.05, 0.05) * s1.yx, vec2(0.60, 0.65)));
+    return col;
+}
+
 vec3 background_at(vec2 uv)
 {
     int kind = int(pc.extra.y + 0.5);
     vec3 col;
-    if (kind == BG_MIDNIGHT)
+    if (kind == BG_STORE)
+        /* (dithered: slow gradients this dark show as bands on a TV) */
+        col = store_room(uv) + (hash(gl_FragCoord.xy + fract(pc.screen.z) * 61.0) - 0.5) / 255.0;
+    else if (kind == BG_MIDNIGHT)
         col = midnight(uv);
     else if (kind == BG_MINIMAL)
         col = minimal(uv);
@@ -1092,7 +1167,7 @@ vec4 shade()
         vec4 c = texture(tex, v_uv) * v_color;
         float a = coverage(d);
         if (kind == K_REFLECTION)
-            a *= pow(clamp(1.0 - v_local.y, 0.0, 1.0), 2.2);
+            a *= pow(clamp(1.0 - v_local.y, 0.0, 1.0), 1.6);
         return vec4(c.rgb, c.a * a);
     }
 
@@ -1108,9 +1183,11 @@ vec4 shade()
     vec4 c = vec4(fill, fill_a);
     if (v_p0.z > 0.0)
     {
-        float b = coverage(abs(d + v_p0.z * 0.5) - v_p0.z * 0.5);
-        c.rgb = mix(c.rgb, v_bcolor.rgb, b * v_bcolor.a);
-        c.a = max(c.a, b * v_bcolor.a);
+        /* The line is laid over the fill, so it shows as well on a clear one. */
+        float b = coverage(abs(d + v_p0.z * 0.5) - v_p0.z * 0.5) * v_bcolor.a;
+        float over = b + c.a * (1.0 - b);
+        c.rgb = mix(c.rgb, v_bcolor.rgb, b / max(over, 1e-4));
+        c.a = over;
     }
     if (v_p0.w > 0.0)
     {
@@ -1127,4 +1204,6 @@ void main()
 {
     o = shade();
     o.rgb = colour_filter(o.rgb);
+    if (pc.edge.y > pc.edge.x)
+        o.a *= smoothstep(pc.edge.x, pc.edge.y, gl_FragCoord.y);
 }

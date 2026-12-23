@@ -185,6 +185,9 @@ struct App
     std::string min_store;
     int order = 0; /* where the admin lists it */
     std::string icon_url, hero_url, hero_web_url;
+    /* (4.0) A game's tall cover (600x900, "" when it has none: its icon on a card then), and the
+     * console it came from, by RecompLauncher's id ("n64", "x360", "" when not known). */
+    std::string cover_url, console;
     int banner_x = 50, banner_y = 30, banner_zoom = 100;
     /* A logo to show instead of the name (PNG with transparency), and where it sits on
      * the featured banner and on the game's page. */
@@ -263,7 +266,7 @@ struct App
         std::uint64_t bytes = 0;
     } beta_opt;
     /* Filled by the engine: where its art was saved, empty until it is. */
-    std::string icon_file, hero_file, logo_file;
+    std::string icon_file, hero_file, logo_file, cover_file;
     /* (2.0) data_dir and saves as the catalog says them, before the engine points them at
      * where the game is (a new title ID's folder, a drive): worked out from these each time. */
     std::string data_dir_src;

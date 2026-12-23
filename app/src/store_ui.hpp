@@ -20,8 +20,8 @@ using porpoise::ui::Color;
 using porpoise::ui::Texture;
 inline Color C(std::uint32_t hex, float a = 1) { return porpoise::ui::rgba(hex, a); }
 /* (2.7) kCyan is the brand's top colour now; the brand gradient runs from it down to kBrandBlue. */
-inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x34F2E8, kMuted = 0xAAB6C6, kGreen = 0x5FE3A1,
-                    kSoft = 0xCDD6E2, kDim = 0x95A2B4, kBody = 0xE1E8F1, kAmber = 0xFFC857 /* (1.1.0) beta */,
+inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x34F2E8, kMuted = 0xA7B3C4, kGreen = 0x5FE3A1,
+                    kSoft = 0xC9D3E0, kDim = 0x8F9CB0, kBody = 0xDBE5EE, kAmber = 0xFFC857 /* (1.1.0) beta */,
                     kBrandBlue = 0x377BB6, kInk = 0x020509 /* (2.7) the aurora's darkest */;
 inline const Color kGlass = {1, 1, 1, 0.08f}, kRim = {1, 1, 1, 0.16f}, kLine = {1, 1, 1, 0.12f};
 
@@ -276,6 +276,14 @@ inline std::string size_text(std::uint64_t b)
     if (b >= (1u << 20))
         return trf("{size} MB", {{"size", std::to_string((b + (1u << 19)) >> 20)}});
     return trf("{size} KB", {{"size", std::to_string((b + 512) >> 10)}});
+}
+
+/* A drive's size: TB once it's that big. */
+inline std::string space_text(std::uint64_t b)
+{
+    if (b >= (1000ull << 30))
+        return trf("{n} TB", {{"n", decimal(double(b) / double(1ull << 40), 2)}});
+    return size_text(b);
 }
 
 /* (2.6) A worker step as shown. The engine keeps its steps in English, since the screens check

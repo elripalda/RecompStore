@@ -43,11 +43,6 @@ void read_list(const Json &a, std::vector<std::string> &out, std::size_t most, s
     }
 }
 
-bool tab_entry_ok(const std::string &t)
-{
-    return t == "games" || t == "emulators" || t == "apps" || t == "tools" || (t.rfind("source:", 0) == 0 && t.size() > 7);
-}
-
 int version_part(const std::string &v, std::size_t &at)
 {
     int n = 0;
@@ -80,11 +75,15 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     if (!Json::parse(text, j) || !j.is_object()) return false;
     StorePrefs p;
     const int st = int(j["startTab"].integer(0));
-    p.start_tab = st == 1 || (st >= 4 && st <= 7) ? st : 0; /* Library, Games, Emulators, Apps, Tools; else Discover */
-    p.lib_view = std::clamp(int(j["libraryView"].integer(0)), 0, 1);
+    p.start_tab = st == 1 || st == 8 ? st : st >= 4 && st <= 7 ? 8 : 0; /* Library, Catalog (4.0: it has the old parts' tabs in it); else Home */
+    p.lib_view = std::clamp(int(j["libraryLook"].integer(3)), 0, 3);
     p.lib_order = std::clamp(int(j["libraryOrder"].integer(0)), 0, 2);
-    p.pins_on_discover = j["pinsOnDiscover"].boolean(true);
-    p.backdrop = std::clamp(int(j["backdrop"].integer(0)), 0, 1);
+    p.backdrop = std::clamp(int(j["backdrop"].integer(0)), 0, 3);
+    p.accent = std::clamp(int(j["accent"].integer(0)), 0, 4); /* (4.0) */
+    p.oled = j["oled"].boolean(false);
+    p.home_pins = j["homePins"].boolean(false);
+    p.case_color = std::clamp(int(j["caseColor"].integer(0)), 0, 1);
+    p.clock = std::clamp(int(j["clock"].integer(0)), 0, 2);
     p.reduced_motion = j["reducedMotion"].boolean(false);
     p.advanced = j["advanced"].boolean(false);
     p.sounds = j["sounds"].boolean(true);
@@ -97,26 +96,12 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     else
         p.music_volume = std::min(100, (std::clamp(int(j["musicVolume"].integer(40)), 0, 100) * 25 + 50) / 100 * 10);
     read_list(j["pins"], p.pins, 64, 64);
-    p.icon_colors = 0; /* (2.6) the option is gone: the logo's colour */
-    p.tabs_custom = j["tabsCustom"].boolean(false);
-    {
-        std::vector<std::string> t;
-        read_list(j["tabs"], t, 24, 300);
-        for (const std::string &x : t)
-            if (tab_entry_ok(x)) p.tabs.push_back(x);
-        read_list(j["sourceTabs"], t, 16, 300);
-        for (const std::string &x : t)
-            if (tab_entry_ok("source:" + x)) p.source_tabs.push_back(x);
-    }
-    if (!p.tabs_custom) p.tabs.clear();
-    p.con_view = std::clamp(int(j["consoleView"].integer(0)), 0, 1);
-    p.all_sort = std::clamp(int(j["librarySort"].integer(0)), 0, 3);
+    p.all_sort = std::clamp(int(j["catalogSort"].integer(0)), 0, 3);
     p.language = std::clamp(int(j["language"].integer(0)), 0, 23); /* (2.6) 0 the PS5's; (3.0.1) up to recomp::kLangs: Ukrainian, Indonesian and Thai came back as Korean */
     p.tr_written = j["translateWritten"].boolean(true);
-    p.con_sort = std::clamp(int(j["consoleSort"].integer(0)), 0, 3);
+    p.con_sort = std::clamp(int(j["storageSort"].integer(1)), 0, 3);
     p.con_filter = j["consoleFilter"].str("all");
     if (p.con_filter.empty() || p.con_filter.size() > 64) p.con_filter = "all";
-    p.my_filter = std::clamp(int(j["myFilter"].integer(0)), 0, 1);
     p.auto_all = j["autoAll"].boolean(false);
     read_list(j["autoUpdate"], p.auto_ids, 256, 64);
     read_list(j["seenNews"], p.seen_news, 32, 24);
@@ -135,27 +120,25 @@ bool save_prefs_file(const std::string &path, const StorePrefs &p)
     auto yes = [](bool b) { return b ? "true" : "false"; };
     std::string t = "{";
     t += "\"startTab\":" + std::to_string(p.start_tab);
-    t += ",\"libraryView\":" + std::to_string(p.lib_view);
+    t += ",\"libraryLook\":" + std::to_string(p.lib_view);
     t += ",\"libraryOrder\":" + std::to_string(p.lib_order);
-    t += std::string(",\"pinsOnDiscover\":") + yes(p.pins_on_discover);
     t += ",\"backdrop\":" + std::to_string(p.backdrop);
+    t += ",\"accent\":" + std::to_string(p.accent); /* (4.0) */
+    t += std::string(",\"oled\":") + yes(p.oled);
+    t += std::string(",\"homePins\":") + yes(p.home_pins);
+    t += ",\"caseColor\":" + std::to_string(p.case_color);
+    t += ",\"clock\":" + std::to_string(p.clock);
     t += std::string(",\"reducedMotion\":") + yes(p.reduced_motion);
     t += std::string(",\"advanced\":") + yes(p.advanced);
     t += std::string(",\"sounds\":") + yes(p.sounds);
     t += std::string(",\"music\":") + yes(p.music) + ",\"musicLevel\":" + std::to_string(p.music_volume);
     t += std::string(",\"bootSound\":") + yes(p.boot_sound); /* (2.7) */
     t += ",\"pins\":" + json_list(p.pins);
-    t += ",\"iconColors\":" + std::to_string(p.icon_colors);
-    t += std::string(",\"tabsCustom\":") + yes(p.tabs_custom);
-    t += ",\"tabs\":" + json_list(p.tabs_custom ? p.tabs : std::vector<std::string>{});
-    t += ",\"sourceTabs\":" + json_list(p.source_tabs);
-    t += ",\"consoleView\":" + std::to_string(p.con_view);
-    t += ",\"librarySort\":" + std::to_string(p.all_sort);
+    t += ",\"catalogSort\":" + std::to_string(p.all_sort);
     t += ",\"language\":" + std::to_string(p.language);
     t += std::string(",\"translateWritten\":") + yes(p.tr_written);
-    t += ",\"consoleSort\":" + std::to_string(p.con_sort);
+    t += ",\"storageSort\":" + std::to_string(p.con_sort);
     t += ",\"consoleFilter\":" + json_text(p.con_filter);
-    t += ",\"myFilter\":" + std::to_string(p.my_filter);
     t += std::string(",\"autoAll\":") + yes(p.auto_all);
     t += ",\"autoUpdate\":" + json_list(p.auto_ids);
     t += ",\"seenNews\":" + json_list(p.seen_news);

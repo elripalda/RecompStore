@@ -171,7 +171,7 @@ bool parse_catalog(const std::string &text, Catalog &out)
         if (!v.empty() && v.size() <= 24 && !body.empty())
         {
             out.whats_new_version = v;
-            out.whats_new_title = w["title"].str(trf("What's new in {version}", {{"version", v}}));
+            out.whats_new_title = w["title"].str(trf("What's New in {version}", {{"version", v}}));
             out.whats_new_body = body.size() > 16000 ? body.substr(0, 16000) : body;
         }
     }
@@ -310,6 +310,8 @@ bool parse_catalog(const std::string &text, Catalog &out)
         a.icon_url = x["icon"].str();
         a.hero_url = x["hero"].str();
         a.hero_web_url = x["heroWeb"].str();
+        a.cover_url = x["cover"].str(); /* (4.0) */
+        a.console = x["console"].str().substr(0, 16);
         a.banner_x = int(x["banner"]["x"].integer(50));
         a.banner_y = int(x["banner"]["y"].integer(30));
         a.banner_zoom = int(x["banner"]["zoom"].integer(100));

@@ -29,13 +29,16 @@ Website: [recompstore.com](https://recompstore.com) · Report a bug: [recompstor
    ```
 3. A notification tells you when it's done. If ShadowMountPlus is running, RecompStore shows up on your home screen a few seconds later. If it isn't running, start it.
 
-The installer downloads the newest release's `PPSA92000.zip` from this repository and checks it against GitHub's SHA-256 (offline, it uses the copy built into it). It unpacks it into `/data/homebrew/PPSA92000`, or into the folder where the store already is, and checks every file as it is written. You only do this once: after that the store updates itself from **Latest Updates**.
+The installer downloads the newest release's `PPSA92000.zip` from this repository and checks it against GitHub's SHA-256 (offline, it uses the copy built into it). It unpacks it into `/data/homebrew/PPSA92000`, or into the folder where the store already is, and checks every file as it is written. You only do this once: after that the store updates itself from **Downloads**.
 
 To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FTP and let ShadowMountPlus pick it up.
 
 ## What it does
 
-- **Games, Emulators, Apps and Tools**, each with its own tab. Your Library has everything installed, waiting updates and betas.
+- **Home** picks up where you left off: your games, emulators and apps, then what's popular, new and coming soon.
+- **Catalog** has everything: games, emulators, apps and tools, with filters, sorting and search.
+- **Library** has what's on your PS5, as covers, wide art, a list or Cover Flow. Games show their box art, apps their icon.
+- **Downloads** has the queue, waiting updates and each version's changes.
 - **Installs and updates** from GitHub releases (.zip or .7z), keeping your game files, saves, DLC and mods when a port updates. In Advanced mode, new apps can go to the M.2 SSD, extended storage or a USB drive.
 - **Never writes over another app.** If something else already uses an app's title ID, the store asks first, and can install it under a new ID so both work.
 - **Sources you add.** A GitHub repo or a list of them, from Settings > Sources. Their apps are marked as not checked by the store.
@@ -43,7 +46,7 @@ To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FT
 - **Sets games up from your own files.** Pick your disc image, your Xbox Live Arcade game's file, a Title Update or DLC, or a ROM on the game's page, and the store puts what the port needs where it expects it, at the drive's full speed.
 - **Opens games**, refreshes ShadowMountPlus so new games appear on the home screen, and deletes a game (after asking) when you're done with it.
 - **Shows every release's patch notes** from each game's GitHub repository.
-- **Beta games.** A code from Settings > Redeem a code unlocks a game in testing on that console; it shows up in the Library.
+- **Beta games.** A code from Settings > Redeem a Code unlocks a game in testing on that console; it shows up in the Library.
 - **Send logs** from a game's page: the store's log and the game's own, with a message, go to the admin's Inbox.
 
 ## Repository layout
@@ -62,16 +65,18 @@ cd app
 PS5_VULKAN_DIR=../PS5_Vulkan bash tools/build-store.sh
 ```
 
-That builds the three payloads into `app/assets/payloads/`, then the title into `app/dist/PPSA92000/`.
+That builds the three payloads into `app/assets/payloads/`, then the title into `app/dist/PPSA92000/`, zipped as `app/release/PPSA92000.zip` with the installer beside it.
+
+Texts and their translations are in `app/i18n/`. After changing one, run `python3 tools/make-store-i18n.py`. Icons are in `app/tools/store-icons/` (`python3 tools/make-store-icons.py`).
 
 ## Releasing a new version
 
 1. Raise `kVersion`, the `kVersionMajor/Minor/Patch` numbers and `kBuild` in `app/src/ui_app_common.hpp`, then build.
-2. Zip `app/dist/PPSA92000` (the folder itself, so the zip's top folder is `PPSA92000/`) as `PPSA92000.zip`.
+2. The build leaves `PPSA92000.zip` and `RecompStore-Installer.elf` in `app/release/`. Sign the zip with the Signer.
 3. Commit the source for that version to `main` first, so the tag points at the code that was built.
-4. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip` and `app/payload/installer/RecompStore-Installer.elf`.
+4. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip`, `PPSA92000.zip.sig` and `RecompStore-Installer.elf`.
 
-Every copy of the store checks this repository's releases when it starts, and every six hours after that. It offers the update at the top of **Latest Updates**.
+Every copy of the store checks this repository's releases when it starts, and every six hours after that. It offers the update at the top of **Downloads**. It skips a release that has no `PPSA92000.zip.sig`.
 
 ## License and credits
 
@@ -81,7 +86,7 @@ RecompStore is free software under the [GNU General Public License v3.0 or later
 - Built on [Porpoise](https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5), which builds on Mihawk's PS5 RetroArch port, PS5_Vulkan, and ps5-native-app-boilerplate by BlackBearReloaded.
 - The PS5 payload SDK and the launch call follow John Törnblom's work (ps5-payload-dev).
 - Home screen integration works with [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) by drakmor.
-- Uses stb by Sean Barrett. Fonts are under the SIL Open Font License; their license files are in `app/assets/fonts`.
+- Uses stb by Sean Barrett. Fonts are under the SIL Open Font License; their license files are in `app/assets/fonts`. Icons are from [Lucide](https://lucide.dev) (ISC).
 - Each game's own credits are on its page in the store and in its repository.
 
 RecompStore and the games listed in it aren't affiliated with or endorsed by Sony Interactive Entertainment, Microsoft, or any game's publisher or developer. All trademarks belong to their owners.

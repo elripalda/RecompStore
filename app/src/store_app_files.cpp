@@ -31,10 +31,10 @@ const char *action_label(int code, bool pinned)
     {
     case kCopy: return tr("Copy");
     case kMove: return tr("Move");
-    case kPaste: return tr("Paste here");
+    case kPaste: return tr("Paste Here");
     case kDuplicate: return tr("Duplicate");
     case kRename: return tr("Rename");
-    case kNewFolder: return tr("New folder");
+    case kNewFolder: return tr("New Folder");
     case kPin: return pinned ? tr("Unpin from Look in") : tr("Pin to Look in");
     case kDelete: return tr("Delete");
     case kStop: return tr("Stop");
@@ -357,24 +357,23 @@ void Store::draw_files_parts(Gfx &gfx, float bx, float by, float bw, float bh)
         std::string line = trf("{step} {name}", {{"step", step_text(job.step)}, {"name", what}});
         if (job.total) line += "  \xC2\xB7  " + trf("{done} of {total}", {{"done", size_text(job.done)}, {"total", size_text(job.total)}});
         else if (deleting(job.step) && job.done) line += "  \xC2\xB7  " + plural((long long)job.done, "1 file", "{n} files");
-        gfx.text_mid(Font::SemiBold, 17, rx, y + 8, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 17, rw - 160, line + "\xE2\x80\xA6"));
-        gfx.text_mid(Font::Regular, 15, rx + rw, y + 8, C(kDim), Align::Right, deleting(job.step) ? "" : tr("Options to stop"));
-        gfx.panel(rx, y + 24, rw, 6, C(kFrost, 0.12f), 1.f, 3);
+        body(gfx, 600, 17, rx, y + 6, C(kFrost), fit(gfx, body_font(600), 17 * kBodyK, rw - 220, line + "\xE2\x80\xA6"));
+        body(gfx, 400, 16, rx + rw, y + 6, C(kDim), deleting(job.step) ? "" : tr("Options to stop"), Align::Right);
+        gfx.panel(rx, y + 28, rw, 6, C(kFrost, 0.12f), 1.f, 3);
         const float frac = job.total ? float(double(job.done) / double(job.total)) : 0.f;
-        if (job.total) gfx.panel(rx, y + 24, std::max(6.f, rw * std::min(1.f, frac)), 6, accent(), 1.f, 3);
+        if (job.total) gfx.panel(rx, y + 28, std::max(6.f, rw * std::min(1.f, frac)), 6, C(kCyan), 1.f, 3);
     }
     else if (!files_note_.empty())
-        gfx.text_mid(Font::SemiBold, 17, rx, y + 14, files_note_bad_ ? C(0xFFB4A8) : C(0x9FF0C6), Align::Left, fit(gfx, Font::SemiBold, 17, rw, files_note_));
+        body(gfx, 600, 17, rx, y + 14, files_note_bad_ ? C(0xFFB4A8) : C(kGreen), fit(gfx, body_font(600), 17 * kBodyK, rw, files_note_));
     else if (!files_clip_.empty())
     {
         const std::string line = files_clip_move_
-                                     ? trf("Moving {name}: open the folder it goes in, then Options > Paste here.", {{"name", leaf_name(files_clip_)}})
-                                     : trf("Copying {name}: open the folder it goes in, then Options > Paste here.", {{"name", leaf_name(files_clip_)}});
-        gfx.text_mid(Font::SemiBold, 17, rx, y + 14, accent(), Align::Left, fit(gfx, Font::SemiBold, 17, rw, line));
+                                     ? trf("Moving {name}: open the folder it goes in, then Options > Paste Here.", {{"name", leaf_name(files_clip_)}})
+                                     : trf("Copying {name}: open the folder it goes in, then Options > Paste Here.", {{"name", leaf_name(files_clip_)}});
+        body(gfx, 600, 17, rx, y + 14, C(kCyan), fit(gfx, body_font(600), 17 * kBodyK, rw, line));
     }
     else
-        gfx.text_mid(Font::Regular, 16, rx, y + 14, C(kDim), Align::Left,
-                     tr("Options copies, moves, renames or deletes. Square pins a folder to Look in."));
+        body(gfx, 400, 17, rx, y + 14, C(kDim), tr("Options copies, moves, renames or deletes. Square pins a folder to Look In."));
 
     if (!files_menu_) return;
     /* Options: a card over the files, what it's for at its top. */
@@ -391,32 +390,31 @@ void Store::draw_files_parts(Gfx &gfx, float bx, float by, float bw, float bh)
         labels.push_back(action_label(code, dir_pinned(target)));
         danger.push_back(code == kDelete || code == kDeleteYes);
     }
-    gfx.panel(bx, by, bw, bh, C(kMidnight, 0.45f * k), 1.f, 36);
-    draw_menu_card(gfx, rx + rw / 2, by + bh / 2, head, sub, files_confirm_, labels, danger, files_menu_sel_, k);
+    draw_menu_card(gfx, head, sub, files_confirm_, labels, danger, files_menu_sel_, k);
 }
 
-void Store::draw_menu_card(Gfx &gfx, float cx, float cy, const std::string &head, const std::string &sub, bool sub_bad,
+void Store::draw_menu_card(Gfx &gfx, const std::string &head, const std::string &sub, bool sub_bad,
                            const std::vector<std::string> &labels, const std::vector<bool> &danger, int sel, float k)
 {
+    const float W = gfx.design_w(), H = gfx.design_h();
     const int n = int(labels.size());
-    const float row = 56, mw = 470;
-    const float mh = 30 + 34 + 26 + 18 + float(n) * (row + 6) + 24;
-    const float mx = cx - mw / 2, my = cy - mh / 2 + (1 - k) * 16;
-    glass(gfx, mx, my, mw, mh, 28, C(0x111B2E, 0.98f * k), true);
+    const float row = 56, mw = 520;
+    const float mh = 30 + 34 + 26 + 18 + float(n) * (row + 8) + 22;
+    const float mx = (W - mw) / 2, my = (H - mh) / 2;
+    pop_box(gfx, k, mx, my, mw, mh);
     float yy = my + 30;
-    gfx.text_mid(Font::ExtraBold, 24, mx + 32, yy + 15, C(kFrost, k), Align::Left, fit(gfx, Font::ExtraBold, 24, mw - 64, head));
+    gfx.text_mid(Font::ExtraBold, 25, mx + 30, yy + 15, C(kFrost), Align::Left, fit(gfx, Font::ExtraBold, 25, mw - 60, head));
     yy += 34;
-    gfx.text_mid(Font::Regular, 16, mx + 32, yy + 11, sub_bad ? C(0xFFB4A8, k) : C(kMuted, k), Align::Left, fit(gfx, Font::Regular, 16, mw - 64, sub));
+    gfx.text_mid(Font::Regular, 18, mx + 30, yy + 12, sub_bad ? C(0xFFB4A8) : C(kMuted), Align::Left, fit(gfx, Font::Regular, 18, mw - 60, sub));
     yy += 26 + 18;
     for (int i = 0; i < n; ++i)
     {
-        const bool f = i == sel;
-        const bool bad = i < int(danger.size()) && danger[std::size_t(i)];
-        gfx.panel(mx + 20, yy, mw - 40, row, f ? (bad ? C(0xE5484D, 0.9f * k) : C(kFrost, 0.95f * k)) : C(kFrost, 0.06f * k), 1.f, 16);
-        const Color fg = f ? (bad ? C(kFrost, k) : C(kMidnight, k)) : bad ? C(0xFFB4A8, k) : C(kFrost, k);
-        gfx.text_mid(Font::SemiBold, 19, mx + 20 + 24, yy + row / 2, fg, Align::Left, labels[std::size_t(i)]);
-        yy += row + 6;
+        const bool f = i == sel, bad = i < int(danger.size()) && danger[std::size_t(i)];
+        pop_row(gfx, mx + 24, yy, mw - 48, row, f);
+        gfx.text_mid(Font::SemiBold, 21, mx + 24 + 22, yy + row / 2, bad ? C(0xFFA39D) : C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, mw - 92, labels[std::size_t(i)]));
+        yy += row + 8;
     }
+    gfx.set_layer();
 }
 
 /* ---- (2.6) My Apps > Drives: what's on a drive, each a press away from Files ------------------- */
@@ -501,8 +499,8 @@ bool Store::update_drive_menu(float dt)
         files_clip_move_ = code == kDMove;
         open_files(drv_mount_);
         picker_col_ = 0;
-        files_note_ = code == kDMove ? trf("Moving {name}: pick where it goes, open that folder, then Options > Paste here.", {{"name", name}})
-                                     : trf("Copying {name}: pick where it goes, open that folder, then Options > Paste here.", {{"name", name}});
+        files_note_ = code == kDMove ? trf("Moving {name}: pick where it goes, open that folder, then Options > Paste Here.", {{"name", name}})
+                                     : trf("Copying {name}: pick where it goes, open that folder, then Options > Paste Here.", {{"name", name}});
         files_note_bad_ = false;
         break;
     case kDDelete:
@@ -542,8 +540,6 @@ void Store::draw_drive_menu(Gfx &gfx)
 {
     if (!drv_menu_) return;
     const float k = ease_out(drv_menu_t_);
-    const float W = gfx.design_w(), H = gfx.design_h();
-    gfx.panel(0, 0, W, H, C(kMidnight, 0.6f * k), 1.f, 0);
     const std::string name = leaf_name(drv_target_.path);
     const std::string head = drv_menu_confirm_ ? trf("Delete {name}?", {{"name", name}}) : name;
     const std::string sub = drv_menu_confirm_ ? std::string(drv_target_.dir ? tr("The folder and everything in it go. It can't be undone.") : tr("It can't be undone."))
@@ -557,7 +553,7 @@ void Store::draw_drive_menu(Gfx &gfx)
                          : code == kDMove ? tr("Move to\xE2\x80\xA6") : code == kDDelete || code == kDDeleteYes ? tr("Delete") : tr("Cancel"));
         danger.push_back(code == kDDelete || code == kDDeleteYes);
     }
-    draw_menu_card(gfx, W / 2, H / 2, head, sub, drv_menu_confirm_, labels, danger, drv_menu_sel_, k);
+    draw_menu_card(gfx, head, sub, drv_menu_confirm_, labels, danger, drv_menu_sel_, k);
 }
 
 } // namespace recomp

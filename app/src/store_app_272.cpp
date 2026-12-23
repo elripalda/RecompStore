@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_app.hpp"
-#include "store_ui.hpp"
+#include "store_look.hpp"
 #include "porpoise_pad.hpp"
 #include "porpoise_sound.hpp"
 
@@ -68,8 +68,8 @@ std::string bare_url(std::string u)
     return u;
 }
 
-const float kDvTile = 190, kDvGap = 30;
-const int kDvShown = 6;
+const float kDvTile = 176, kDvGap = 28;
+const int kDvShown = 7;
 } // namespace
 
 /* ---- Who made it ---------------------------------------------------------------------------- */
@@ -136,15 +136,6 @@ void Store::draw_seal(Gfx &gfx, float cx, float cy, float size, Color c)
     if (seal_) gfx.image(seal_, cx - size / 2, cy - size / 2, size, size, c);
 }
 
-void Store::draw_maker_line(Gfx &gfx, const App &a, const std::string &line, Font f, float size, float x, float cy, float width, Color c)
-{
-    const bool tick = maker_verified(a) && line == maker(a);
-    const float room = tick ? width - size * 1.15f - 6 : width;
-    const std::string t = fit(gfx, f, size, room, line);
-    gfx.text_mid(f, size, x, cy, c, Align::Left, t);
-    if (tick) draw_seal(gfx, x + gfx.measure(f, size, t) + 6 + size * 0.55f, cy, size * 1.1f, C(kCyan, c.a));
-}
-
 /* ---- A developer's picture ------------------------------------------------------------------ */
 
 void Store::draw_dev_pic(Gfx &gfx, const Developer &d, float x, float y, float size, float alpha)
@@ -167,29 +158,6 @@ void Store::draw_dev_pic(Gfx &gfx, const Developer &d, float x, float y, float s
         std::string initial = d.name.empty() ? std::string("?") : d.name.substr(0, 1);
         for (char &ch : initial) ch = char(std::toupper(static_cast<unsigned char>(ch)));
         gfx.text_mid(Font::ExtraBold, size * 0.46f, x + size / 2, y + size / 2, C(kFrost, alpha), Align::Center, initial);
-    }
-}
-
-/* ---- Under the app's name ------------------------------------------------------------------- */
-
-float Store::dev_line_height(const App &a) const { return dev_of(a) ? 44.f + 22.f : 0.f; }
-
-void Store::draw_dev_line(Gfx &gfx, const App &a, float x, float y, float alpha)
-{
-    const Developer *d = dev_of(a);
-    if (!d) return;
-    draw_dev_pic(gfx, *d, x, y, 44, alpha);
-    const std::string by = trf("By {author}", {{"author", d->name}});
-    float tx = x + 44 + 14;
-    gfx.text_mid(Font::SemiBold, 24, tx, y + 22, C(kFrost, alpha), Align::Left, by);
-    tx += gfx.measure(Font::SemiBold, 24, by) + 16;
-    if (d->verified)
-    {
-        const char *v = tr("Verified developer");
-        const float pw = 12 + 22 + 8 + gfx.measure(Font::SemiBold, 17, v) + 16;
-        gfx.panel(tx, y + 22 - 16, pw, 32, C(kCyan, 0.12f * alpha), 1.f, 16, C(kCyan, 0.45f * alpha), 1.25f);
-        draw_seal(gfx, tx + 12 + 11, y + 22, 22, C(kCyan, alpha));
-        gfx.text_mid(Font::SemiBold, 17, tx + 12 + 22 + 8, y + 22, C(kCyan, alpha), Align::Left, v);
     }
 }
 
@@ -246,55 +214,54 @@ void Store::draw_dev_panel(Gfx &gfx, float k)
     if (!d) return;
     const auto apps = dev_apps(dv_slug_);
     const float W = gfx.design_w(), H = gfx.design_h();
-    const float bw = 1440, pad = 56, pic = 132, qr = 196;
+    const float bw = 1500, pad = 52, pic = 132, qr = 196;
     const float tx = pad + pic + 32, tw = bw - tx - pad - qr - 40;
-    const auto about = d->about.empty() ? std::vector<std::string>{} : wrap(gfx, Font::Regular, 21, tw, written(d->about), 3);
+    const auto about = d->about.empty() ? std::vector<std::string>{} : wrap(gfx, body_font(400), 19 * kBodyK, tw, written(d->about), 3);
     const std::size_t nlinks = std::min<std::size_t>(d->links.size(), 6);
-    const float links_h = nlinks ? 18 + 34.f * float((nlinks + 1) / 2) : 0;
-    const float head_h = std::max(pic, 58 + 12 + 34 + (about.empty() ? 0 : 16 + 31.f * float(about.size())) + links_h);
-    const float row_h = apps.empty() ? 40 : kDvTile + 74;
-    const float bh = pad + std::max(head_h, qr + 54) + 36 + 22 + 18 + row_h + pad;
-    gfx.panel(0, 0, W, H, C(kMidnight, 0.72f * k), 1.f, 0);
-    gfx.set_layer(0, (1 - k) * 20, k);
-    const float bx = (W - bw) / 2, by = std::max(44.f, (H - bh) / 2);
-    glass(gfx, bx, by, bw, bh, 34, C(0x0E1729, 0.97f), true);
+    const float links_h = nlinks ? 16 + 36.f * float((nlinks + 1) / 2) : 0;
+    const float head_h = std::max(pic, 58 + 12 + 36 + (about.empty() ? 0 : 14 + 31.f * float(about.size())) + links_h);
+    bool covers = false;
+    for (const App *a : apps) covers = covers || tall(*a);
+    const float art_h = covers ? kDvTile * 1.5f : kDvTile; /* covers and icons stand on one line */
+    const float row_h = apps.empty() ? 40 : art_h + 74;
+    const float bh = pad + std::max(head_h, qr + 50) + 34 + 56 + row_h + pad - 10;
+    const float bx = (W - bw) / 2, by = (H - bh) / 2;
+    pop_box(gfx, k, bx, by, bw, bh);
     float y = by + pad;
     draw_dev_pic(gfx, *d, bx + pad, y, pic);
     /* The name, the badge after it; under it, Verified developer and how many apps. */
     {
-        const std::string name = fit(gfx, Font::ExtraBold, 44, tw - 60, d->name);
-        gfx.text_mid(Font::ExtraBold, 44, bx + tx, y + 29, C(kFrost), Align::Left, name, -0.5f);
-        if (d->verified) draw_seal(gfx, bx + tx + gfx.measure(Font::ExtraBold, 44, name) + 14 + 18, y + 31, 36, C(kCyan));
+        const std::string name = fit(gfx, Font::ExtraBold, 44 * kHeadK, tw - 60, d->name);
+        const float nw = head(gfx, 44, bx + tx, y + 29, C(kFrost), name);
+        if (d->verified) draw_seal(gfx, bx + tx + nw + 14 + 18, y + 31, 36, C(kCyan));
         float cy = y + 58 + 12 + 17, cx = bx + tx;
         if (d->verified)
         {
             const char *v = tr("Verified developer");
-            const float pw = 12 + 22 + 8 + gfx.measure(Font::SemiBold, 17, v) + 16;
-            gfx.panel(cx, cy - 16, pw, 32, C(kCyan, 0.12f), 1.f, 16, C(kCyan, 0.45f), 1.25f);
+            const float pw = 12 + 22 + 8 + body_w(gfx, 600, 17, v) + 16;
+            gfx.panel(cx, cy - 18, pw, 36, C(kCyan, 0.12f), 1.f, 18, C(kCyan, 0.45f), 1.25f);
             draw_seal(gfx, cx + 12 + 11, cy, 22, C(kCyan));
-            gfx.text_mid(Font::SemiBold, 17, cx + 12 + 22 + 8, cy, C(kCyan), Align::Left, v);
+            body(gfx, 600, 17, cx + 12 + 22 + 8, cy, C(kCyan), v);
             cx += pw + 16;
         }
         int listed = 0;
         for (const App *a : apps) listed += a->soon ? 0 : 1;
-        gfx.text_mid(Font::Regular, 18, cx, cy, C(kMuted), Align::Left, plural(listed, "1 app in RecompStore", "{n} apps in RecompStore"));
-        float ay = y + 58 + 12 + 34;
+        body(gfx, 400, 18, cx, cy, C(kMuted), plural(listed, "1 app in RecompStore", "{n} apps in RecompStore"));
+        float ay = y + 58 + 12 + 36;
         if (!about.empty())
         {
-            ay += 16;
-            ay += draw_lines(gfx, Font::Regular, 21, bx + tx, ay, 31, C(kSoft), about);
+            ay += 14;
+            ay += draw_lines(gfx, body_font(400), 19 * kBodyK, bx + tx, ay, 31, C(kSoft), about);
         }
         if (nlinks)
         {
-            ay += 18;
+            ay += 16;
             const float colw = tw / 2;
             for (std::size_t i = 0; i < nlinks; ++i)
             {
-                const float lx = bx + tx + float(i % 2) * colw, ly = ay + 34.f * float(i / 2) + 14;
-                const char *lab = link_label(d->links[i].first);
-                gfx.text_mid(Font::Bold, 15, lx, ly, C(kCyan), Align::Left, lab);
-                const float lw = gfx.measure(Font::Bold, 15, lab) + 10;
-                gfx.text_mid(Font::Regular, 17, lx + lw, ly, C(kSoft), Align::Left, fit(gfx, Font::Regular, 17, colw - lw - 16, bare_url(d->links[i].second)));
+                const float lx = bx + tx + float(i % 2) * colw, ly = ay + 36.f * float(i / 2) + 16;
+                const float lw = body(gfx, 600, 17, lx, ly, C(kMuted), link_label(d->links[i].first)) + 12;
+                body(gfx, 400, 17, lx + lw, ly, C(kFrost), fit(gfx, body_font(400), 17 * kBodyK, colw - lw - 20, bare_url(d->links[i].second)));
             }
         }
     }
@@ -302,54 +269,49 @@ void Store::draw_dev_panel(Gfx &gfx, float k)
     {
         const float qx = bx + bw - pad - qr;
         draw_qr(gfx, "https://recompstore.com/dev/" + d->slug, qx, y, qr);
-        gfx.text_mid(Font::Regular, 15, qx + qr / 2, y + qr + 22, C(kMuted), Align::Center, fit(gfx, Font::Regular, 15, qr + 40, "recompstore.com/dev/" + d->slug));
+        body(gfx, 400, 16, qx + qr / 2, y + qr + 32, C(kMuted), tr("Scan for their page"), Align::Center);
     }
-    y += std::max(head_h, qr + 54) + 36;
-    gfx.panel(bx + pad, y - 18, bw - pad * 2, 1.25f, kLine, 1.f, 0);
-    gfx.text_mid(Font::Bold, 15, bx + pad, y + 11, C(kCyan), Align::Left, trf("APPS BY {name}", {{"name", d->name}}), 2);
-    y += 22 + 18;
+    y += std::max(head_h, qr + 50) + 34;
+    gfx.panel(bx + pad, y - 14, bw - pad * 2, 1, C(kFrost, 0.12f), 1.f, 0);
+    head(gfx, 26, bx + pad, y + 20, C(kFrost), trf("By {author}", {{"author", d->name}}));
+    y += 56;
     const int n = int(apps.size());
     if (!n)
     {
-        gfx.text_mid(Font::Regular, 20, bx + pad, y + 14, C(kMuted), Align::Left, tr("Nothing listed right now."));
+        body(gfx, 400, 20, bx + pad, y + 14, C(kMuted), tr("Nothing listed right now."));
         gfx.set_layer();
         return;
     }
     const int sel = std::clamp(panel_sel_, 0, n - 1);
     const int first = std::clamp(sel - kDvShown + 2, 0, std::max(0, n - kDvShown));
-    dv_scroll_ = approach(dv_scroll_, float(first), 1.f / 60.f, prefs_.reduced_motion ? 60.f : 14.f);
+    dv_scroll_ = prefs_.reduced_motion ? float(first) : approach(dv_scroll_, float(first), dt_, 14.f);
     const float x0 = bx + pad - dv_scroll_ * (kDvTile + kDvGap);
-    gfx.clip(bx + 8, y - 30, bw - 16, row_h + 40);
+    gfx.push_clip(bx + 2, y - 40, bw - 4, row_h + 60);
     for (int i = 0; i < n; ++i)
     {
         const float x = x0 + float(i) * (kDvTile + kDvGap);
         if (x + kDvTile < bx || x > bx + bw) continue;
-        float &f = rel_focus_[90000 + i];
-        f = approach(f, i == sel ? 1.f : 0.f, 1.f / 60.f, prefs_.reduced_motion ? 60.f : 14.f);
-        draw_tile(gfx, *apps[std::size_t(i)], x, y, kDvTile, ease_out(f));
+        const App &a = *apps[std::size_t(i)];
+        const float f = focus_k("dev:" + std::to_string(i), i == sel), h = tall(a) ? kDvTile * 1.5f : kDvTile;
+        draw_card(gfx, a, x, y + art_h - h, kDvTile, h, f);
+        draw_card_text(gfx, a, x, y + art_h, kDvTile, f);
     }
-    gfx.unclip();
-    if (first > 0) gfx.glyph(Glyph::Arrow, bx + 26, y + kDvTile / 2, 16, C(kFrost, 0.55f), -1.5708f);
-    if (first + kDvShown < n) gfx.glyph(Glyph::Arrow, bx + bw - 26, y + kDvTile / 2, 16, C(kFrost, 0.55f), 1.5708f);
+    gfx.pop_clip();
     gfx.set_layer();
 }
 
-/* ---- Their card, first in More from ------------------------------------------------------- */
+/* ---- Their card, first in the row of what else they made ------------------------------------ */
 
-void Store::draw_dev_card(Gfx &gfx, const Developer &d, float x, float y, float size, float focus)
+void Store::draw_dev_tile(Gfx &gfx, const Developer &d, float x, float y, float w, float k)
 {
-    const float s = 1 + 0.06f * focus;
-    const float w = size * s;
-    const float tx = x + size / 2 - w / 2, ty = y + size / 2 - w / 2 - 10 * focus;
-    gfx.panel(tx + 8, ty + 22 + 8 * focus, w - 16, w - 16, {0, 0, 0, 0}, 1.f, 28, {0, 0, 0, 0.25f + 0.25f * focus}, 0, 24 + 12 * focus);
-    glass(gfx, tx, ty, w, w, 28 * s, C(0x16233A, 0.92f), false);
-    const float ps = w * 0.5f;
-    draw_dev_pic(gfx, d, tx + (w - ps) / 2, ty + w * 0.14f, ps);
-    if (d.verified) draw_seal(gfx, tx + (w + ps) / 2 - ps * 0.12f, ty + w * 0.14f + ps * 0.88f, ps * 0.32f, C(kCyan));
-    gfx.text_mid(Font::SemiBold, 17, tx + w / 2, ty + w * 0.82f, C(kSoft), Align::Center, tr("Their page"));
-    ring(gfx, tx, ty, w, w, 28 * s, focus);
-    gfx.text_mid(Font::SemiBold, 21, x, y + size + 14 + 13, C(kFrost), Align::Left, fit(gfx, Font::SemiBold, 21, size + 6, d.name));
-    gfx.text_mid(Font::Regular, 17, x, y + size + 14 + 26 + 4 + 11, C(kMuted), Align::Left,
-                 d.verified ? std::string(tr("Verified developer")) : std::string(tr("Developer")));
+    const float z = 1 + 0.05f * k, cw = w * z, cx = x + (w - cw) / 2, cy = y + (w - cw) / 2 - 8 * k;
+    if (k > 0.01f) focus_shape(gfx, cx, cy, cw, cw, 12 * z, k);
+    gfx.panel(cx, cy, cw, cw, C(0x141F33), 0.8f, 12 * z, C(kFrost, 0.12f), 1.f);
+    const float p = cw * 0.5f;
+    draw_dev_pic(gfx, d, cx + (cw - p) / 2, cy + (cw - p) / 2, p);
+    const std::string name = fit(gfx, body_font(700), 19 * kBodyK, w - 4 - (d.verified ? 26 : 0), d.name);
+    const float nw = body(gfx, 700, 19, x + 2, y + w + 25.3f, C(kFrost), name);
+    if (d.verified) draw_seal(gfx, x + 2 + nw + 14, y + w + 25.3f, 18, C(kCyan));
+    body(gfx, 400, 16, x + 2, y + w + 53.8f, C(kMuted), tr("Developer"));
 }
 } // namespace recomp

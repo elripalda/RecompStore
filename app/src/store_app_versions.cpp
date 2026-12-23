@@ -158,25 +158,6 @@ void Store::open_versions(const App &a)
     play(int(Sfx::Open));
 }
 
-void Store::preview_versions(int sel, bool ask, int ask_sel)
-{
-    const App *a = find(page_id_);
-    if (!a)
-        return;
-    open_versions(*a);
-    vers_t_ = 1;
-    vers_sel_ = sel;
-    int state = 0;
-    const auto rows = version_rows(*a, state);
-    if (ask && sel >= 0 && sel < int(rows.size()))
-    {
-        vers_pick_ = rows[std::size_t(sel)];
-        vers_ask_ = true;
-        vers_ask_t_ = 1;
-        vers_ask_sel_ = ask_sel;
-    }
-}
-
 bool Store::update_versions(float dt)
 {
     vers_t_ = std::min(1.f, vers_t_ + dt * 5.f);
@@ -212,7 +193,7 @@ bool Store::update_versions(float dt)
             {
                 vers_ = vers_ask_ = false;
                 notice_.clear();
-                page_focus_ = 0; /* back on the button, which shows it going */
+                page_at_ = 0; /* back on the button, which shows it going */
             }
             else
                 play(int(Sfx::Error)); /* something else is going */
@@ -266,13 +247,11 @@ void Store::draw_versions(Gfx &gfx)
 
     const float k = ease_out(vers_t_);
     const float W = gfx.design_w(), H = gfx.design_h();
-    gfx.panel(0, 0, W, H, C(kMidnight, 0.72f * k), 1.f, 0);
-    gfx.set_layer(0, (1 - k) * 20, k);
     const float bw = 900, bx = (W - bw) / 2, pad = 48, iw = bw - pad * 2;
     const float list_h = float(std::clamp(n, 1, kVersShown)) * kVersRowH;
     const float bh = pad + 40 + 16 + 30 + 26 + list_h + pad;
     const float by = (H - bh) / 2;
-    glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
+    pop_box(gfx, k, bx, by, bw, bh);
     float y = by + pad;
     gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 20, C(kFrost), Align::Left, tr("Versions"));
     y += 40 + 16;
@@ -296,8 +275,7 @@ void Store::draw_versions(Gfx &gfx)
             gfx.panel(bx + pad, ry, iw, 1.25f, kLine, 1.f, 0);
         if (on)
         {
-            gfx.panel(bx + pad - 12, ry + 5, iw + 24, kVersRowH - 10, C(kFrost, 0.08f), 1.f, 18);
-            ring(gfx, bx + pad - 12, ry + 5, iw + 24, kVersRowH - 10, 18, 1.f, true);
+            pop_row(gfx, bx + pad - 12, ry + 5, iw + 24, kVersRowH - 10, true);
         }
         /* Its version, then when it came out (and a beta build's size), then what it is: newest,
          * the one installed, a pre-release. */
@@ -335,8 +313,6 @@ void Store::draw_versions(Gfx &gfx)
 
     /* "Install <name> <version>?" over the list. */
     const float k2 = ease_out(vers_ask_t_);
-    gfx.panel(0, 0, W, H, C(kMidnight, 0.5f * k2), 1.f, 0);
-    gfx.set_layer(0, (1 - k2) * 20, k2);
     const float cw = 820, cx0 = (W - cw) / 2, cpad = 48, ciw = cw - cpad * 2;
     /* Over an install: what stays. Older than the newest: Update All leaves it (it's kept). */
     const std::string inst = inst_v(a->id);
@@ -349,7 +325,7 @@ void Store::draw_versions(Gfx &gfx)
     const auto lines = wrap(gfx, Font::Regular, 20, ciw, body, 4);
     const float ch = cpad + 40 * float(title.size()) + 18 + 30 * float(lines.size()) + 36 + 64 + cpad;
     const float cy0 = (H - ch) / 2;
-    glass(gfx, cx0, cy0, cw, ch, 32, C(0x0E1729, 0.98f), true);
+    pop_box(gfx, k2, cx0, cy0, cw, ch);
     float ty = cy0 + cpad;
     for (std::size_t i = 0; i < title.size(); ++i)
         gfx.text_mid(Font::ExtraBold, 32, cx0 + cpad, ty + 40 * (float(i) + 0.5f), C(kFrost), Align::Left, title[i]);
@@ -361,9 +337,7 @@ void Store::draw_versions(Gfx &gfx)
     {
         const float x = cx0 + cpad + float(i) * (w2 + gap);
         const bool on = vers_ask_sel_ == i;
-        gfx.panel(x, ty, w2, 64, i == 1 ? C(kCyan, on ? 1.f : 0.3f) : C(kFrost, on ? 1.f : 0.12f), 1.f, 20);
-        ring(gfx, x, ty, w2, 64, 20, on ? 1.f : 0.f, true);
-        gfx.text_mid(Font::Bold, 22, x + w2 / 2, ty + 32, on ? C(kMidnight) : C(kFrost), Align::Center, labels[i]);
+        pop_button(gfx, x, ty, w2, 64, labels[i], on, i);
     }
     gfx.set_layer();
 }
@@ -396,7 +370,7 @@ bool Store::update_moved(float dt)
         if (engine().resolve_clash(a->id, 3, moved_job_.version, moved_job_.root))
         {
             notice_.clear();
-            page_focus_ = 0;
+            page_at_ = 0;
             play(int(Sfx::Install));
         }
         else
@@ -414,15 +388,13 @@ void Store::draw_moved(Gfx &gfx)
         return;
     const float k = ease_out(moved_t_);
     const float W = gfx.design_w(), H = gfx.design_h();
-    gfx.panel(0, 0, W, H, C(kMidnight, 0.72f * k), 1.f, 0);
-    gfx.set_layer(0, (1 - k) * 20, k);
     const float bw = 880, bx = (W - bw) / 2, pad = 48, iw = bw - pad * 2;
-    const auto title = wrap(gfx, Font::ExtraBold, 32, iw, trf("Where {name} downloads from changed", {{"name", a->name}}), 2);
+    const auto title = wrap(gfx, Font::ExtraBold, 32, iw, trf("Where {name} Downloads From Changed", {{"name", a->name}}), 2);
     const auto lines = wrap(gfx, Font::Regular, 20, iw, tr("Only update if you trust the new place."), 2);
     const float row_h = 56;
     const float bh = pad + 40 * float(title.size()) + 22 + row_h * 2 + 22 + 30 * float(lines.size()) + 36 + 64 + pad;
     const float by = (H - bh) / 2;
-    glass(gfx, bx, by, bw, bh, 32, C(0x0E1729, 0.97f), true);
+    pop_box(gfx, k, bx, by, bw, bh);
     float y = by + pad;
     for (std::size_t i = 0; i < title.size(); ++i)
         gfx.text_mid(Font::ExtraBold, 32, bx + pad, y + 40 * (float(i) + 0.5f), C(kFrost), Align::Left, title[i]);
@@ -442,14 +414,12 @@ void Store::draw_moved(Gfx &gfx)
     y += 22;
     y += draw_lines(gfx, Font::Regular, 20, bx + pad, y, 30, C(kSoft), lines) + 36;
     const float gap = 16, w2 = (iw - gap) / 2;
-    const char *labels[2] = {tr("Update from the new place"), tr("Cancel")};
+    const char *labels[2] = {tr("Update From the New Place"), tr("Cancel")};
     for (int i = 0; i < 2; ++i)
     {
         const float x = bx + pad + float(i) * (w2 + gap);
         const bool on = moved_sel_ == i;
-        gfx.panel(x, y, w2, 64, C(kFrost, on ? 1.f : 0.12f), 1.f, 20);
-        ring(gfx, x, y, w2, 64, 20, on ? 1.f : 0.f, true);
-        gfx.text_mid(Font::Bold, 22, x + w2 / 2, y + 32, on ? C(kMidnight) : C(kFrost), Align::Center, labels[i]);
+        pop_button(gfx, x, y, w2, 64, labels[i], on);
     }
     gfx.set_layer();
 }
