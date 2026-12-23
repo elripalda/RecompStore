@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# RecompStore - cuts the fonts for the languages Figtree and Sora can't write. (2.6)
+# RecompStore - cuts the fonts for the languages Figtree and Archivo can't write. (2.6)
 #
 #   assets/fonts/NotoSans{JP,SC,TC,KR}-Store.ttf  Noto Sans JP/SC/TC/KR at weight 600, each cut to the
 #       letters its language's translation uses (i18n/<code>.json), the languages' own names, and the

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Text is drawn from signed-distance-field glyphs built at startup from the
- * Nunito font (SIL Open Font License) with stb_truetype; images are decoded
+ * Figtree and Archivo fonts (SIL Open Font License) with stb_truetype; images are decoded
  * with stb_image (both public domain / MIT, Sean Barrett). */
 #include "ui_gfx.hpp"
 #include "ui_bidi.hpp"
@@ -44,8 +44,8 @@ namespace
 #include "ui_frag.inc"
 #include "ui_vert.inc"
 
-constexpr float kDesignW = 1920.0f;
-constexpr float kDesignH = 1080.0f;
+/* (4.0) The design's size: 1920x1080, or a larger one, which makes everything on it smaller. */
+float design_wide = 1920.0f, design_high = 1080.0f;
 constexpr float kBase = 64.0f;  /* SDF glyph base size, px */
 constexpr int kPad = 8;         /* SDF padding, px */
 constexpr int kAtlas = 2048;
@@ -203,70 +203,45 @@ void frost(std::vector<unsigned char> &px, int w, int h, int radius)
 
 bool blur_tag(const std::string &path) { return path.size() > 5 && path.compare(path.size() - 5, 5, "#blur") == 0; }
 
-/* (2.2.3) A picture's main colour: its colourful pixels by hue (in 24 slices, each with its
- * neighbours), the strongest slice's average, made bright enough to glow. About 4000 pixels
- * looked at, whatever its size. false when it's mostly grey. */
+/* (4.0) A picture's main colour, found the way RecompLauncher finds it, so a game has the same one in
+ * both: the picture as 28 by 28 squares, each counted for its hue (twelve of them) by how vivid it is,
+ * and the strongest hue's average. Read from the picture as it was downloaded, so it doesn't change
+ * with the size it's drawn at. false when it's mostly grey. */
 bool main_colour(const unsigned char *rgba, int w, int h, std::uint32_t &out)
 {
+    constexpr int N = 28;
     if (!rgba || w <= 0 || h <= 0) return false;
-    const int step = std::max(1, std::max(w, h) / 64);
-    double wt[24] = {}, sr[24] = {}, sg[24] = {}, sb[24] = {};
-    double seen = 0, colourful = 0;
-    for (int y = step / 2; y < h; y += step)
-        for (int x = step / 2; x < w; x += step)
+    struct Hue { double w = 0, r = 0, g = 0, b = 0; } hues[12];
+    double all = 0;
+    for (int cy = 0; cy < N; ++cy)
+        for (int cx = 0; cx < N; ++cx)
         {
-            const unsigned char *p = rgba + (std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4;
-            if (p[3] < 128) continue;
-            seen += 1;
-            const int r = p[0], g = p[1], b = p[2];
-            const int mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b));
-            if (mx < 40) continue;
-            const double sat = double(mx - mn) / double(mx), val = double(mx) / 255.0;
-            if (sat < 0.22) continue;
-            double hue;
-            const double d = double(mx - mn);
-            if (mx == r)
-            {
-                hue = double(g - b) / d; /* (no fmod: only the imports the console is known to have) */
-                if (hue < 0) hue += 6.0;
-            }
-            else if (mx == g) hue = double(b - r) / d + 2.0;
-            else hue = double(r - g) / d + 4.0;
-            const int k = std::clamp(int(hue * 4.0), 0, 23);
-            const double q = sat * val;
-            colourful += 1;
-            wt[k] += q;
-            sr[k] += q * r;
-            sg[k] += q * g;
-            sb[k] += q * b;
+            const int x0 = cx * w / N, x1 = std::max(x0 + 1, (cx + 1) * w / N);
+            const int y0 = cy * h / N, y1 = std::max(y0 + 1, (cy + 1) * h / N);
+            const int sx = std::max(1, (x1 - x0) / 8), sy = std::max(1, (y1 - y0) / 8); /* 64 pixels say enough */
+            double r = 0, g = 0, b = 0, n = 0;
+            for (int y = y0; y < y1; y += sy)
+                for (int x = x0; x < x1; x += sx)
+                {
+                    const unsigned char *p = rgba + (std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4;
+                    r += p[0] * p[3], g += p[1] * p[3], b += p[2] * p[3], n += 255.0 * 255.0;
+                }
+            r /= n, g /= n, b /= n;
+            const double mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b)), d = mx - mn;
+            if (d < 0.08 || mx < 0.15) continue;
+            /* (no fmod: only the imports the console is known to have) */
+            double hue = mx == r ? (g - b) / d : mx == g ? (b - r) / d + 2 : (r - g) / d + 4;
+            if (hue < 0) hue += 6;
+            const double q = d * d * mx;
+            Hue &k = hues[std::clamp(int(hue * 2), 0, 11)];
+            k.w += q, k.r += r * q, k.g += g * q, k.b += b * q, all += q;
         }
-    if (seen < 16 || colourful < seen * 0.04) return false;
-    int best = 0;
-    double best_w = -1;
-    for (int k = 0; k < 24; ++k)
-    {
-        const double v = wt[k] + 0.5 * (wt[(k + 23) % 24] + wt[(k + 1) % 24]);
-        if (v > best_w) { best_w = v; best = k; }
-    }
-    double r = 0, g = 0, b = 0, q = 0;
-    for (int k : {(best + 23) % 24, best, (best + 1) % 24})
-    {
-        r += sr[k]; g += sg[k]; b += sb[k]; q += wt[k];
-    }
-    if (q <= 0) return false;
-    r /= q; g /= q; b /= q;
-    /* As bright as a glow wants (value 0.92), and coloured enough (saturation 0.45 to 0.85). */
-    const double mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b));
-    if (mx <= 0) return false;
-    double sat = (mx - mn) / mx;
-    const double want_sat = std::clamp(sat, 0.45, 0.85);
-    auto fix = [&](double c) {
-        const double t = mx > mn ? (c - mn) / (mx - mn) : 1.0; /* 0 at the least, 1 at the most */
-        const double v = 0.92 * 255.0;
-        return std::clamp(v * (1.0 - want_sat * (1.0 - t)), 0.0, 255.0);
-    };
-    const int R = int(std::lround(fix(r))), G = int(std::lround(fix(g))), B = int(std::lround(fix(b)));
-    out = (std::uint32_t(R) << 16) | (std::uint32_t(G) << 8) | std::uint32_t(B);
+    const Hue *best = &hues[0];
+    for (const Hue &k : hues)
+        if (k.w > best->w) best = &k;
+    if (best->w <= 0 || all < 2) return false;
+    auto byte = [&](double c) { return std::uint32_t(std::clamp(int(std::lround(c / best->w * 255)), 0, 255)); };
+    out = (byte(best->r) << 16) | (byte(best->g) << 8) | byte(best->b);
     return true;
 }
 
@@ -335,19 +310,19 @@ void *load_work(void *)
         }
         std::vector<unsigned char> bytes, rgba;
         int w = 0, h = 0, n = 0;
-        bool ok = false;
+        std::uint32_t tint = 0;
+        bool ok = false, has_tint = false;
         /* "file#tag": the same file loaded again at another size, under its own entry. */
         if (read_file(path.substr(0, path.find('#')), bytes))
             if (unsigned char *pixels = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &n, 4))
             {
+                has_tint = !blur_tag(path) && main_colour(pixels, w, h, tint);
                 fit_side(pixels, w, h, max_side, rgba);
                 stbi_image_free(pixels);
                 ok = w > 0 && h > 0;
                 if (ok && blur_tag(path))
                     frost(rgba, w, h, std::max(2, std::max(w, h) / 48));
             }
-        std::uint32_t tint = 0;
-        const bool has_tint = ok && !blur_tag(path) && main_colour(rgba.data(), w, h, tint);
         std::lock_guard<std::mutex> g(L.lock);
         auto it = L.loads.find(path);
         if (it == L.loads.end())
@@ -454,7 +429,7 @@ bool Gfx::create_pipeline()
     if (vkCreateDescriptorSetLayout_(device_, &dsl, nullptr, &set_layout_) != VK_SUCCESS)
         return false;
 
-    VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64};
+    VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80};
     VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pl.setLayoutCount = 1;
     pl.pSetLayouts = &set_layout_;
@@ -743,10 +718,12 @@ Texture *Gfx::texture_file_async(const std::string &path, bool *pending, int max
             unsigned char *pixels = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &n, 4);
             if (!pixels)
                 return nullptr;
+            std::uint32_t tint = 0;
+            const bool has_tint = main_colour(pixels, w, h, tint);
             fit_side(pixels, w, h, max_side, rgba);
             stbi_image_free(pixels);
             Texture *t = texture_rgba(rgba.data(), w, h);
-            if (t) t->has_tint = main_colour(rgba.data(), w, h, t->tint);
+            if (t) t->tint = tint, t->has_tint = has_tint;
             return t;
         }
         std::vector<unsigned char> bytes, rgba;
@@ -1109,7 +1086,7 @@ bool Gfx::build_fonts()
         return atlas_ != nullptr;
     }
     static const char *const files[4] = {"Figtree-Regular.ttf", "Figtree-SemiBold.ttf", "Figtree-Bold.ttf",
-                                         "Sora-Bold.ttf"};
+                                         "ArchivoStore-ExtraBold.ttf"};
     /* The fonts themselves and their measurements: quick. */
     for (int f = 0; f < 4; ++f)
     {
@@ -1541,7 +1518,7 @@ void Gfx::set_theme_fonts(const std::string &set)
         return;
     if (set.empty())
     {
-        /* Back to Nunito: the theme's atlas goes. */
+        /* Back to Figtree: the other atlas goes. */
         if (theme_atlas_)
             free_texture(theme_atlas_);
         theme_atlas_ = nullptr;
@@ -1567,36 +1544,15 @@ void Gfx::set_theme_fonts(const std::string &set)
     }
 }
 
-/* The theme's four weights, sized so their capitals stand as tall as
- * Nunito's, with the same letters baked. */
+/* Another alphabet's four weights, sized so their capitals stand as tall as
+ * Figtree's, with its own letters baked. */
 bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<std::uint8_t> &pixels) const
 {
-    static const char *const kMono[4] = {"JetBrainsMono-Regular.ttf", "JetBrainsMono-SemiBold.ttf",
-                                         "JetBrainsMono-Bold.ttf", "JetBrainsMono-ExtraBold.ttf"};
-    static const char *const kVt[4] = {"VT323-Regular.ttf", "VT323-Regular.ttf", "VT323-Regular.ttf",
-                                       "VT323-Regular.ttf"};
-    static const char *const kDot[4] = {"JetBrainsMono-Regular.ttf", "JetBrainsMono-SemiBold.ttf", "Doto-Black.ttf",
-                                        "Doto-Black.ttf"};
-    /* Star Cube: Nunito, its headings in dots. */
-    static const char *const kDotN[4] = {"Nunito-Regular.ttf", "Nunito-SemiBold.ttf", "Nunito-Bold.ttf", "Doto-Black.ttf"};
-    static const char *const kMplus[4] = {"MPLUS1-Regular.ttf", "MPLUS1-SemiBold.ttf", "MPLUS1-Bold.ttf",
-                                          "MPLUS1-ExtraBold.ttf"};
-    static const char *const kExo[4] = {"Exo2-Regular.ttf", "Exo2-SemiBold.ttf", "Exo2-Bold.ttf", "Exo2-ExtraBold.ttf"};
-    static const char *const kLora[4] = {"PorpoiseSerif-Regular.ttf", "PorpoiseSerif-SemiBold.ttf", "PorpoiseSerif-Bold.ttf",
-                                         "PorpoiseSerif-ExtraBold.ttf"}; /* Lora, renamed */
-    /* (RecompStore 2.6) Russian and Vietnamese: Figtree and Sora have neither's letters. */
+    /* (RecompStore 2.6) Russian and Vietnamese: Figtree and Archivo have neither's letters. */
     static const char *const kOnest[4] = {"Onest-Regular.ttf", "Onest-SemiBold.ttf", "Onest-Bold.ttf",
                                           "Onest-ExtraBold.ttf"};
     const bool onest = set.rfind("onest", 0) == 0; /* onest-ru, onest-vi: the one font, each language's letters */
-    const char *const *files = onest           ? kOnest
-                               : set == "mono"   ? kMono
-                               : set == "vt"   ? kVt
-                               : set == "dot"  ? kDot
-                               : set == "dotn" ? kDotN
-                               : set == "mplus" ? kMplus
-                               : set == "exo"  ? kExo
-                               : set == "lora" ? kLora
-                                               : nullptr;
+    const char *const *files = onest ? kOnest : nullptr;
     if (!files)
         return false;
     for (int f = 0; f < 4; ++f)
@@ -1620,7 +1576,7 @@ bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<st
     if (!init_.cache_dir.empty())
     {
         CacheKey key;
-        const char version[] = "porpoise-theme-2"; /* (RecompStore 2.6) */
+        const char version[] = "porpoise-theme-3"; /* (RecompStore 4.0) */
         key.mix(version, sizeof version);
         const int dims[4] = {kAtlas, int(kBase), kPad, int(sizeof(GlyphInfo))};
         key.mix(dims, sizeof dims);
@@ -1644,61 +1600,71 @@ bool Gfx::make_theme_fonts(const std::string &set, FontData *out, std::vector<st
 
     std::vector<std::uint8_t> atlas = blank_atlas(kAtlas);
     Pen pen;
+    /* (RecompStore 4.0) The language's own letters go in first, tallest to shortest so the rows
+     * waste little, then the other languages' while there's room: those that don't fit are
+     * Figtree's. */
+    struct Letter
+    {
+        int font, height;
+        bool own;
+        std::uint32_t cp;
+    };
+    std::vector<Letter> letters;
     for (int f = 0; f < 4; ++f)
     {
         FontData &fd = out[f];
-        auto *info = static_cast<stbtt_fontinfo *>(fd.info);
-        for (std::uint32_t cp = 32; cp < 127; ++cp)
-        {
-            if (!stbtt_FindGlyphIndex(info, int(cp)) && cp != 32)
-                continue;
-            bake(fd, cp, fd.glyphs[cp], atlas, pen);
-            fd.glyphs[cp].theme = true;
-        }
         fd.extra.clear();
-        for (const auto &e : fonts_[f].extra)
-        {
-            if (!stbtt_FindGlyphIndex(info, int(e.first)))
-                continue;
-            GlyphInfo g;
-            bake(fd, e.first, g, atlas, pen);
-            g.theme = true;
-            if (g.present)
-                fd.extra.push_back({e.first, g});
-        }
+        std::vector<std::uint32_t> own;
+        for (std::uint32_t cp = 32; cp < 127; ++cp)
+            own.push_back(cp);
         /* (RecompStore 2.6) Onest: Russian's letters, or Vietnamese's (both don't fit one atlas). */
-        if (onest)
+        if (set == "onest-ru")
+            for (std::uint32_t cp = 0x400; cp <= 0x45F; ++cp)
+                own.push_back(cp);
+        else
         {
-            std::vector<std::uint32_t> more;
-            if (set == "onest-ru")
-                for (std::uint32_t cp = 0x400; cp <= 0x45F; ++cp)
-                    more.push_back(cp);
-            else
-            {
-                for (std::uint32_t cp : {0x102u, 0x103u, 0x110u, 0x111u, 0x128u, 0x129u, 0x168u, 0x169u, 0x1A0u, 0x1A1u,
-                                         0x1AFu, 0x1B0u})
-                    more.push_back(cp);
-                for (std::uint32_t cp = 0x1EA0; cp <= 0x1EF9; ++cp)
-                    more.push_back(cp);
-            }
-            for (std::uint32_t cp : more)
-            {
-                if (!stbtt_FindGlyphIndex(info, int(cp)))
-                    continue;
-                bool have = false;
-                for (const auto &e : fd.extra)
-                    have = have || e.first == cp;
-                if (have)
-                    continue;
-                GlyphInfo g;
-                bake(fd, cp, g, atlas, pen);
-                g.theme = true;
-                if (g.present)
-                    fd.extra.push_back({cp, g});
-            }
-            std::sort(fd.extra.begin(), fd.extra.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+            for (std::uint32_t cp : {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC8u, 0xC9u, 0xCAu, 0xCCu, 0xCDu, 0xD2u, 0xD3u, 0xD4u,
+                                     0xD5u, 0xD9u, 0xDAu, 0xDDu, 0xE0u, 0xE1u, 0xE2u, 0xE3u, 0xE8u, 0xE9u, 0xEAu, 0xECu,
+                                     0xEDu, 0xF2u, 0xF3u, 0xF4u, 0xF5u, 0xF9u, 0xFAu, 0xFDu, 0x102u, 0x103u, 0x110u,
+                                     0x111u, 0x128u, 0x129u, 0x168u, 0x169u, 0x1A0u, 0x1A1u, 0x1AFu, 0x1B0u})
+                own.push_back(cp);
+            for (std::uint32_t cp = 0x1EA0; cp <= 0x1EF9; ++cp)
+                own.push_back(cp);
         }
+        auto *info = static_cast<stbtt_fontinfo *>(fd.info);
+        auto add = [&](std::uint32_t cp, bool mine) {
+            if (!stbtt_FindGlyphIndex(info, int(cp)) && cp != 32)
+                return;
+            int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+            stbtt_GetCodepointBitmapBox(info, int(cp), fd.scale, fd.scale, &x0, &y0, &x1, &y1);
+            letters.push_back({f, y1 - y0, mine, cp});
+        };
+        for (std::uint32_t cp : own)
+            add(cp, true);
+        for (const auto &e : fonts_[f].extra)
+            if (std::find(own.begin(), own.end(), e.first) == own.end())
+                add(e.first, false);
     }
+    std::stable_sort(letters.begin(), letters.end(), [](const Letter &x, const Letter &y) {
+        return x.own != y.own ? x.own : x.height > y.height;
+    });
+    int left_out = 0;
+    for (const Letter &l : letters)
+    {
+        FontData &fd = out[l.font];
+        GlyphInfo g;
+        bake(fd, l.cp, g, atlas, pen);
+        g.theme = true;
+        left_out += !g.present;
+        if (l.cp < 127)
+            fd.glyphs[l.cp] = g;
+        else if (g.present)
+            fd.extra.push_back({l.cp, g});
+    }
+    for (int f = 0; f < 4; ++f)
+        std::sort(out[f].extra.begin(), out[f].extra.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+    if (left_out)
+        std::fprintf(stderr, "[gfx] %s fonts: %d letters left to Figtree\n", set.c_str(), left_out);
     std::fprintf(stderr, "[gfx] %s fonts: atlas filled to row %d of %d\n", set.c_str(), pen.y + pen.row_h, kAtlas);
     pixels = std::move(atlas);
     if (!cache.empty())
@@ -1872,6 +1838,15 @@ void Gfx::shutdown()
 
 /* ---- frame ------------------------------------------------------------------------------- */
 
+float Gfx::design_w() const { return design_wide; }
+float Gfx::design_h() const { return design_high; }
+
+void Gfx::set_design(float w)
+{
+    design_wide = std::clamp(w, 1920.0f, 2560.0f);
+    design_high = design_wide * 0.5625f;
+}
+
 void Gfx::begin(unsigned slot, float target_w, float target_h, float time, float dim, bool reduced_motion)
 {
     tone_ = false;
@@ -1883,6 +1858,7 @@ void Gfx::begin(unsigned slot, float target_w, float target_h, float time, float
     reduced_motion_ = reduced_motion;
     layer_dx_ = layer_dy_ = 0;
     layer_fade_ = 1;
+    layer_zoom_ = 1;
     intro_fade_ = 1;
     intro_dy_ = 0;
     for (int i = 0; i < 4; ++i)
@@ -1923,19 +1899,20 @@ void Gfx::begin(unsigned slot, float target_w, float target_h, float time, float
     overflowed_ = false;
     clip_ = VkRect2D{};
     clip_depth_ = 0;
+    edge0_ = edge1_ = 0;
 }
 
 void Gfx::clip(float x, float y, float w, float h)
 {
     /* Moved and scaled as push() moves what's drawn: the layer, the intro, the content
      * scale about the middle; then to framebuffer pixels. */
-    const float dy = layer_dy_ + intro_dy_, scale = look_.content_scale;
+    const float dy = layer_dy_ + intro_dy_, scale = look_.content_scale * layer_zoom_;
     auto px = [&](float dx, float v, float design, float target) {
         /* As push(): scaled about the middle, then moved (the move isn't scaled). */
         return (design / 2 + (v - design / 2) * scale + dx) / design * target;
     };
-    float x0 = px(layer_dx_, x, kDesignW, target_w_), x1 = px(layer_dx_, x + w, kDesignW, target_w_);
-    float y0 = px(dy, y, kDesignH, target_h_), y1 = px(dy, y + h, kDesignH, target_h_);
+    float x0 = px(layer_dx_, x, design_wide, target_w_), x1 = px(layer_dx_, x + w, design_wide, target_w_);
+    float y0 = px(dy, y, design_high, target_h_), y1 = px(dy, y + h, design_high, target_h_);
     x0 = std::clamp(x0, 0.f, target_w_);
     x1 = std::clamp(x1, 0.f, target_w_);
     y0 = std::clamp(y0, 0.f, target_h_);
@@ -1950,27 +1927,36 @@ void Gfx::unclip() { clip_ = VkRect2D{}; }
 
 float Gfx::snap_x(float x) const
 {
-    const float scale = look_.content_scale;
-    const float p = (kDesignW / 2 + (x - kDesignW / 2) * scale + layer_dx_) / kDesignW * target_w_;
+    const float scale = look_.content_scale * layer_zoom_;
+    const float p = (design_wide / 2 + (x - design_wide / 2) * scale + layer_dx_) / design_wide * target_w_;
     const float q = float(std::lround(p));
-    return ((q * kDesignW / target_w_) - layer_dx_ - kDesignW / 2) / scale + kDesignW / 2;
+    return ((q * design_wide / target_w_) - layer_dx_ - design_wide / 2) / scale + design_wide / 2;
 }
 
-void Gfx::push_clip(float x, float y, float w, float h)
+void Gfx::push_clip(float x, float y, float w, float h, float fade)
 {
     const VkRect2D outer = clip_;
     if (clip_depth_ < 4)
+    {
         clip_saved_[clip_depth_] = outer;
+        edge_saved_[clip_depth_][0] = edge0_;
+        edge_saved_[clip_depth_][1] = edge1_;
+    }
     ++clip_depth_;
     /* As clip(), but each side to its nearest pixel (snap_x()'s), not outward. */
-    const float dy = layer_dy_ + intro_dy_, scale = look_.content_scale;
+    const float dy = layer_dy_ + intro_dy_, scale = look_.content_scale * layer_zoom_;
     auto px = [&](float d, float v, float design, float target) {
         return float(std::lround((design / 2 + (v - design / 2) * scale + d) / design * target));
     };
-    float x0 = std::clamp(px(layer_dx_, x, kDesignW, target_w_), 0.f, target_w_);
-    float x1 = std::clamp(px(layer_dx_, x + w, kDesignW, target_w_), 0.f, target_w_);
-    float y0 = std::clamp(px(dy, y, kDesignH, target_h_), 0.f, target_h_);
-    float y1 = std::clamp(px(dy, y + h, kDesignH, target_h_), 0.f, target_h_);
+    float x0 = std::clamp(px(layer_dx_, x, design_wide, target_w_), 0.f, target_w_);
+    float x1 = std::clamp(px(layer_dx_, x + w, design_wide, target_w_), 0.f, target_w_);
+    float y0 = std::clamp(px(dy, y, design_high, target_h_), 0.f, target_h_);
+    float y1 = std::clamp(px(dy, y + h, design_high, target_h_), 0.f, target_h_);
+    if (fade > 0)
+    {
+        edge0_ = y0;
+        edge1_ = px(dy, y + fade, design_high, target_h_);
+    }
     if (outer.extent.width != 0 && outer.extent.height != 0)
     {
         x0 = std::max(x0, float(outer.offset.x));
@@ -1986,13 +1972,17 @@ void Gfx::push_clip(float x, float y, float w, float h)
 void Gfx::pop_clip()
 {
     if (clip_depth_ > 0 && --clip_depth_ < 4)
+    {
         clip_ = clip_saved_[clip_depth_];
+        edge0_ = edge_saved_[clip_depth_][0];
+        edge1_ = edge_saved_[clip_depth_][1];
+    }
 }
 
 void Gfx::to_clip(const Corner &c, float out[4]) const
 {
-    out[0] = (c.x / kDesignW * 2.0f - 1.0f) * c.w;
-    out[1] = (c.y / kDesignH * 2.0f - 1.0f) * c.w;
+    out[0] = (c.x / design_wide * 2.0f - 1.0f) * c.w;
+    out[1] = (c.y / design_high * 2.0f - 1.0f) * c.w;
     out[2] = 0.0f;
     out[3] = c.w;
 }
@@ -2016,11 +2006,12 @@ void Gfx::push(Texture *t, const Vertex v[4])
         return a.offset.x == clip_.offset.x && a.offset.y == clip_.offset.y && a.extent.width == clip_.extent.width &&
                a.extent.height == clip_.extent.height;
     };
-    if (batches_.empty() || batches_.back().set != set || !same_clip(batches_.back().scissor))
-        batches_.push_back({set, std::uint32_t(vertices_.size()), 0, clip_});
+    if (batches_.empty() || batches_.back().set != set || !same_clip(batches_.back().scissor) ||
+        batches_.back().edge0 != edge0_ || batches_.back().edge1 != edge1_)
+        batches_.push_back({set, std::uint32_t(vertices_.size()), 0, clip_, edge0_, edge1_});
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     const float fade = layer_fade_ * intro_fade_, dy = layer_dy_ + intro_dy_;
-    const float scale = look_.content_scale;
+    const float scale = look_.content_scale * layer_zoom_;
     const bool layered = layer_dx_ != 0 || dy != 0 || fade < 1 || scale != 1;
     for (int i : order)
     {
@@ -2031,8 +2022,8 @@ void Gfx::push(Texture *t, const Vertex v[4])
         Vertex &o = vertices_.back();
         o.pos[0] *= scale; /* clip space: about the middle of the screen */
         o.pos[1] *= scale;
-        o.pos[0] += layer_dx_ * 2.0f / kDesignW * o.pos[3];
-        o.pos[1] += dy * 2.0f / kDesignH * o.pos[3];
+        o.pos[0] += layer_dx_ * 2.0f / design_wide * o.pos[3];
+        o.pos[1] += dy * 2.0f / design_high * o.pos[3];
         if (int(o.p0[0] + 0.5f) == K_GLASS)
             o.p2[3] *= fade;
         else
@@ -2117,7 +2108,7 @@ void Gfx::fx(int which, float strength)
 {
     Vertex v[4]{};
     float pos[4][4];
-    corners_flat(0, 0, kDesignW, kDesignH, pos);
+    corners_flat(0, 0, design_wide, design_high, pos);
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
     {
@@ -2135,7 +2126,7 @@ void Gfx::background(float alpha)
 {
     Vertex v[4]{};
     float pos[4][4];
-    corners_flat(0, 0, kDesignW, kDesignH, pos);
+    corners_flat(0, 0, design_wide, design_high, pos);
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
     {
@@ -2176,7 +2167,7 @@ void Gfx::panel(float x, float y, float w, float h, Color fill_c, float bottom_m
         border.a = 1.0f;
         glow *= 1.3f;
     }
-    const float px = target_w_ / kDesignW; /* design px -> screen px */
+    const float px = target_w_ / design_wide; /* design px -> screen px */
     float margin = glow > 0 ? glow * 3.0f : 1.0f;
     if (look_.panel_style == 1 && fill_c.a > 0.05f && !look_.high_contrast && !solid_)
         margin = std::max(margin, std::min(30.0f, std::min(w, h) * 0.5f + 8)); /* room for its shadow */
@@ -2200,7 +2191,7 @@ void Gfx::panel(float x, float y, float w, float h, Color fill_c, float bottom_m
 void Gfx::image(Texture *t, float x, float y, float w, float h, Color tint, float radius)
 {
     note_watched(t, x, y, x + w, y + h);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(x, y, w, h, pos);
@@ -2220,7 +2211,7 @@ void Gfx::image(Texture *t, float x, float y, float w, float h, Color tint, floa
 void Gfx::blob(float cx, float cy, float w, float h, Color c)
 {
     c = tone(c);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(cx - w * 0.5f, cy - h * 0.5f, w, h, pos);
@@ -2239,7 +2230,7 @@ void Gfx::blob(float cx, float cy, float w, float h, Color c)
 void Gfx::image_part(Texture *t, float x, float y, float w, float h, const float uv[4], Color tint, float radius)
 {
     note_watched(t, x, y, x + w, y + h);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(x, y, w, h, pos);
@@ -2308,7 +2299,7 @@ void Gfx::glyph(Glyph g, float cx, float cy, float size, Color c, float rotation
     if (int(g) >= int(Glyph::L1))
         g = Glyph::Cross; /* no atlas: any button will do */
     c = tone(c);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(cx - size * 0.5f, cy - size * 0.5f, size, size, pos);
@@ -2344,7 +2335,7 @@ void Gfx::quad3d(Texture *t, const Corner c[4], float shape_w, float shape_h, Co
     }
     const float u0 = uv_rect ? uv_rect[0] : 0.0f, v0 = uv_rect ? uv_rect[1] : 0.0f;
     const float u1 = uv_rect ? uv_rect[2] : 1.0f, v1 = uv_rect ? uv_rect[3] : 1.0f;
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2365,7 +2356,7 @@ void Gfx::panel3d(const Corner c[4], float shape_w, float shape_h, float margin,
 {
     fill_c = tone(fill_c);
     border = tone(border);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2409,7 +2400,7 @@ void Gfx::glass(const Corner c[4], float shape_w, float shape_h, float margin, c
      * menu's), as panels do. */
     g.tint = map_colour(g.tint);
     g.rim = map_colour(g.rim);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2447,7 +2438,7 @@ const Gfx::GlyphInfo *Gfx::find(const FontData &f, std::uint32_t cp) const
                                      [](const std::pair<std::uint32_t, GlyphInfo> &e, std::uint32_t c) { return e.first < c; });
     if (it != f.extra.end() && it->first == cp)
         return &it->second;
-    /* A theme's font without the letter: Nunito's. */
+    /* A theme's font without the letter: Figtree's. */
     if (&f >= theme_fonts_ && &f < theme_fonts_ + 4)
         return find(fonts_[&f - theme_fonts_], cp);
     if (cp < 128)
@@ -2495,12 +2486,21 @@ bool Gfx::can_draw(const std::string &s_in) const
     return true;
 }
 
+/* The letter spacing after one letter. It would pull Thai marks off their letters and break Arabic's
+ * joins, so those get none, and a Chinese, Japanese or Korean letter fills its square: never tighter. */
+static float gap_after(std::uint32_t cp, bool cjk, float spacing)
+{
+    const bool joined = (cp >= 0x0E00 && cp <= 0x0E7F) || (cp >= 0x0600 && cp <= 0x06FF) ||
+                        (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF);
+    return joined || (cjk && spacing < 0) ? 0 : spacing;
+}
+
 float Gfx::measure(Font font, float size, const std::string &s_in, float spacing) const
 {
     const std::string &s = visual(s_in);
     const FontData &f = face(font);
     const float k = size / kBase;
-    float w = 0;
+    float w = 0, last = 0;
     std::size_t i = 0;
     std::uint32_t prev = 0;
     while (i < s.size())
@@ -2512,10 +2512,11 @@ float Gfx::measure(Font font, float size, const std::string &s_in, float spacing
         if (prev && f.info && !g->cjk)
             w += stbtt_GetCodepointKernAdvance(static_cast<stbtt_fontinfo *>(f.info), int(prev), int(cp)) *
                  f.scale * k;
-        w += g->advance * k + spacing;
+        last = gap_after(cp, g->cjk, spacing);
+        w += g->advance * k + last;
         prev = cp;
     }
-    return s.empty() ? 0 : w - spacing;
+    return w - last;
 }
 
 float Gfx::text_mid(Font font, float size, float x, float cy, Color c, Align a, const std::string &s,
@@ -2556,7 +2557,7 @@ float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const
     else if (a == Align::Right)
         x -= width;
     const float baseline = y + f.ascent * k;
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     std::size_t i = 0;
     std::uint32_t prev = 0;
     float pen = x;
@@ -2584,14 +2585,14 @@ float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const
                 fill(v[n].uv, {uv[n][0], uv[n][1]});
                 fill(v[n].local, {local[n][0], local[n][1]});
                 fill(v[n].color, {c.r, c.g, c.b, c.a});
-                /* Japanese has one weight: bolder fonts thicken it. */
-                const float w8 = g->cjk ? weight + 0.03f * float(int(font)) : weight;
+                /* Japanese has one weight: bolder fonts thicken it, not so far that its strokes run together. */
+                const float w8 = g->cjk ? std::min(weight + 0.03f * float(int(font)), 0.05f) : weight;
                 fill(v[n].p0, {float(K_TEXT), w8, 0, 0});
                 fill(v[n].p1, {gw * px, gh * px, gw * px, gh * px});
             }
             push(g->cjk ? cjk_atlas_ : g->theme ? theme_atlas_ : atlas_, v);
         }
-        pen += g->advance * k + spacing;
+        pen += g->advance * k + gap_after(cp, g->cjk, spacing);
         prev = cp;
     }
     return width;
@@ -2624,8 +2625,8 @@ void Gfx::text_mapped(Font font, float size, const std::string &s_in, Color c, A
             const float gw = g->w * k, gh = g->h * k;
             const Corner q[4] = {map(gx, gy), map(gx + gw, gy), map(gx + gw, gy + gh), map(gx, gy + gh)};
             /* Its size on screen, for the edge's softness. */
-            const float sw = std::hypot(q[1].x - q[0].x, q[1].y - q[0].y) * target_w_ / kDesignW;
-            const float sh = std::hypot(q[3].x - q[0].x, q[3].y - q[0].y) * target_w_ / kDesignW;
+            const float sw = std::hypot(q[1].x - q[0].x, q[1].y - q[0].y) * target_w_ / design_wide;
+            const float sh = std::hypot(q[3].x - q[0].x, q[3].y - q[0].y) * target_w_ / design_wide;
             Vertex v[4]{};
             const float uv[4][2] = {{g->u0, g->v0}, {g->u1, g->v0}, {g->u1, g->v1}, {g->u0, g->v1}};
             const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
@@ -2635,7 +2636,7 @@ void Gfx::text_mapped(Font font, float size, const std::string &s_in, Color c, A
                 fill(v[n].uv, {uv[n][0], uv[n][1]});
                 fill(v[n].local, {local[n][0], local[n][1]});
                 fill(v[n].color, {c.r, c.g, c.b, c.a});
-                const float w8 = g->cjk ? weight + 0.03f * float(int(font)) : weight;
+                const float w8 = g->cjk ? std::min(weight + 0.03f * float(int(font)), 0.05f) : weight;
                 fill(v[n].p0, {float(K_TEXT), w8, 0, 0});
                 fill(v[n].p1, {sw, sh, sw, sh});
             }
@@ -2659,7 +2660,7 @@ void Gfx::record(VkCommandBuffer cmd)
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers_(cmd, 0, 1, &vbufs_[slot_], &offset);
     const Look &L = look_;
-    const float push_data[16] = {target_w_,
+    const float push_data[20] = {target_w_,
                                  target_h_,
                                  time_,
                                  dim_,
@@ -2677,8 +2678,14 @@ void Gfx::record(VkCommandBuffer cmd)
                                  L.flat ? 1.0f : 0.0f};
     vkCmdPushConstants_(cmd, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push_data, push_data);
     VkRect2D cur = scissor;
+    float edge0 = 0, edge1 = 0;
     for (const Batch &b : batches_)
     {
+        if (b.edge0 != edge0 || b.edge1 != edge1)
+        {
+            const float edge[4] = {edge0 = b.edge0, edge1 = b.edge1, 0, 0};
+            vkCmdPushConstants_(cmd, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 64, sizeof edge, edge);
+        }
         const VkRect2D want = b.scissor.extent.width ? b.scissor : scissor;
         if (want.offset.x != cur.offset.x || want.offset.y != cur.offset.y || want.extent.width != cur.extent.width ||
             want.extent.height != cur.extent.height)

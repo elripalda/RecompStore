@@ -25,6 +25,19 @@ std::size_t version_start(const std::string &v)
     return 0;
 }
 
+std::string version_key(std::string v)
+{
+    v.erase(0, version_start(v));
+    /* (3.0.1) Zeros in front of a number don't count ("01.000.12" is "1.0.12"): some projects'
+     * tags have them and their apps' own versions don't, which read as an update every time. */
+    auto digit = [&](std::size_t i) { return i < v.size() && v[i] >= '0' && v[i] <= '9'; };
+    for (std::size_t i = 0; i < v.size(); ++i)
+        if (i == 0 || v[i - 1] == '.')
+            while (v[i] == '0' && digit(i + 1)) v.erase(i, 1);
+    while (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0) v.erase(v.size() - 2);
+    return v;
+}
+
 bool version_newer(const std::string &a, const std::string &b)
 {
     auto parts = [](std::string v) {
@@ -158,7 +171,7 @@ bool parse_catalog(const std::string &text, Catalog &out)
         if (!v.empty() && v.size() <= 24 && !body.empty())
         {
             out.whats_new_version = v;
-            out.whats_new_title = w["title"].str(trf("What's new in {version}", {{"version", v}}));
+            out.whats_new_title = w["title"].str(trf("What's New in {version}", {{"version", v}}));
             out.whats_new_body = body.size() > 16000 ? body.substr(0, 16000) : body;
         }
     }
@@ -297,6 +310,8 @@ bool parse_catalog(const std::string &text, Catalog &out)
         a.icon_url = x["icon"].str();
         a.hero_url = x["hero"].str();
         a.hero_web_url = x["heroWeb"].str();
+        a.cover_url = x["cover"].str(); /* (4.0) */
+        a.console = x["console"].str().substr(0, 16);
         a.banner_x = int(x["banner"]["x"].integer(50));
         a.banner_y = int(x["banner"]["y"].integer(30));
         a.banner_zoom = int(x["banner"]["zoom"].integer(100));
@@ -569,7 +584,13 @@ bool parse_catalog(const std::string &text, Catalog &out)
             if (known_layout && (s.category == "games" || s.category == "emulators" || s.category == "apps" || s.category == "tools"))
                 out.sections.push_back(s);
         }
-        else if (s.type == "games" && known_layout) out.sections.push_back(s);
+        else if (s.type == "games" && known_layout)
+        {
+            /* (4.0) A whole part of the store's: Home has its own way to those (the categories at the top). */
+            const std::string c = x["category"].str();
+            if (c == "games" || c == "emulators" || c == "apps" || c == "tools") s.category = c;
+            out.sections.push_back(s);
+        }
         else if ((s.type == "top" || s.type == "trending" || s.type == "new" || s.type == "updated") && known_layout)
         {
             /* (2.0) filled from the charts; (2.2.2) only one part of the store's, when it says so */

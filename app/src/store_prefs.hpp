@@ -11,32 +11,31 @@ namespace recomp
 {
 struct StorePrefs
 {
-    int start_tab = 0;    /* a Store::Tab kind; 0 Discover */
-    int lib_view = 0;     /* My Apps: 0 grid, 1 list */
+    int start_tab = 0;    /* a Store::Tab kind: 0 Home, 1 Library, (4.0) 8 Catalog */
+    int lib_view = 0;     /* (4.0) Library: 0 covers, 1 list, 2 wide, 3 Cover Flow ("libraryAs") */
     int lib_order = 0;    /* 0 name, 1 recently installed, 2 updates first */
-    bool pins_on_discover = true; /* (2.2.2) "Favorites on Discover" (pins are favorites now) */
-    int backdrop = 0;     /* 0 the game's art, 1 calm (the gradient only) */
+    int backdrop = 0;     /* 0 the game's art, 1 aurora, (4.0) 2 grid, 3 drift */
+    /* (4.0) */
+    int accent = 0;       /* the colour of buttons and highlights: 0 the game's, 1 teal, 2 purple, 3 orange, 4 pink */
+    bool oled = false;    /* the background black, for OLED screens */
+    int ui_size = 1;      /* how large everything is: 0 small, 1 medium, 2 large */
+    std::vector<std::string> home_rows; /* Home's rows, in order, "-" before a hidden one; empty: as they come */
+    int case_color = 0;   /* Cover Flow's cases: 0 black, 1 blue */
+    int clock = 0;        /* 0 as the PS5 shows it, 1 3:30 PM, 2 15:30 */
     bool reduced_motion = false;
     bool advanced = false;
     bool sounds = true;
     std::vector<std::string> pins; /* favorites, newest first */
     /* (2.2.2) */
-    int icon_colors = 0;            /* the category icons: 0 the logo's cyan, 1 a colour each */
-    bool tabs_custom = false;       /* tabs: the player's own (else the catalog's) */
-    std::vector<std::string> tabs;  /* when tabs_custom: the tabs shown, in order: "games", "emulators",
-                                       "apps", "tools", "source:<a source's value>" */
-    std::vector<std::string> source_tabs; /* sources pinned as tabs while tabs_custom is off */
-    int con_view = 0;               /* On this PS5: 0 grid, 1 list */
-    int con_sort = 0;               /* 0 name, 1 biggest, 2 newest, 3 where it is */
+    int con_sort = 1;               /* 0 name, 1 biggest, 2 newest, 3 where it is */
     std::string con_filter = "all"; /* "all", "store" (from RecompStore), "other", or a homebrew folder */
-    int my_filter = 0;              /* My Apps: 0 everything, 1 favorites */
     bool auto_all = false;          /* Update everything automatically */
     std::vector<std::string> auto_ids; /* apps updated automatically on their own */
     std::vector<std::string> seen_news; /* What's new versions already shown */
     std::string last_root;          /* the last homebrew folder picked for an install */
     std::string last_version;       /* the store version that last saved these */
     /* (2.2.3) */
-    int all_sort = 0;               /* Library: 0 name, 1 popular, 2 new, 3 updated */
+    int all_sort = 0;               /* the Catalog: 0 popular, 1 newest, 2 updated, 3 name ("catalogSort") */
     /* (2.5) The menu music: on by default, at 40%. */
     bool music = true;
     /* (2.6) The file browsers' Look in: folders pinned there, and the ones used last (newest first). */

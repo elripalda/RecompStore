@@ -185,6 +185,9 @@ struct App
     std::string min_store;
     int order = 0; /* where the admin lists it */
     std::string icon_url, hero_url, hero_web_url;
+    /* (4.0) A game's tall cover (600x900, "" when it has none: its icon on a card then), and the
+     * console it came from, by RecompLauncher's id ("n64", "x360", "" when not known). */
+    std::string cover_url, console;
     int banner_x = 50, banner_y = 30, banner_zoom = 100;
     /* A logo to show instead of the name (PNG with transparency), and where it sits on
      * the featured banner and on the game's page. */
@@ -263,7 +266,7 @@ struct App
         std::uint64_t bytes = 0;
     } beta_opt;
     /* Filled by the engine: where its art was saved, empty until it is. */
-    std::string icon_file, hero_file, logo_file;
+    std::string icon_file, hero_file, logo_file, cover_file;
     /* (2.0) data_dir and saves as the catalog says them, before the engine points them at
      * where the game is (a new title ID's folder, a drive): worked out from these each time. */
     std::string data_dir_src;
@@ -431,6 +434,9 @@ bool store_too_old(const App &a);
 bool version_newer(const std::string &a, const std::string &b);
 /* Where a version's numbers start: 1 for "v1.0", 2 for "V.1.1.1", 0 for "1.0". */
 std::size_t version_start(const std::string &v);
+/* A version made plain, to tell whether two are the same: "v1.0", "V.1.0", "1.0.0" and
+ * "01.000.000" all come out alike, and so do "1.0.121" and "1.000.121". */
+std::string version_key(std::string v);
 
 enum class Phase
 {
@@ -589,6 +595,9 @@ public:
     /* (2.2.2) Stop the install that's downloading (JobState::cancelled then); false when nothing can
      * be stopped now (it's past the download, or it isn't an install). */
     bool cancel_job();
+    /* (4.0) A picture on screen that isn't on this PS5 yet (a page's backdrop): fetched next, ahead of
+     * all the others, also while something downloads. */
+    void want_art(const std::string &url);
     /* (2.2.2) The download queue: Install, Update and Update all add to it, and the store starts
      * the next one whenever nothing else is going (queue_pump, after each result is taken). Kept in
      * /data/recompstore/queue.txt, so it carries on after the store opens again. queue_add: false

@@ -74,8 +74,8 @@ void load()
                     g_cat.apps.push_back(a);
                 }
         }
-    for (App &a : g_cat.apps) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); }
-    for (App &a : g_cat.soon) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); }
+    for (App &a : g_cat.apps) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); a.cover_file = local(a.cover_url); }
+    for (App &a : g_cat.soon) { a.icon_file = local(a.icon_url); a.hero_file = local(a.hero_url); a.logo_file = local(a.logo_url); a.cover_file = local(a.cover_url); }
     for (Developer &d : g_cat.developers) d.avatar_file = local(d.avatar_url); /* (2.7.2) */
     if (const char *bo = std::getenv("PREVIEW_BETA_OPT")) /* (2.7.2) "ID=version": a tester's beta of an app that's out */
     {
@@ -92,6 +92,7 @@ void load()
 }
 } // namespace
 void Engine::start(const std::string &) { load(); }
+void Engine::want_art(const std::string &) {}
 bool Engine::catalog(Catalog &out) const { load(); out = g_cat; return true; }
 unsigned Engine::revision() const { return 1; }
 bool Engine::online() const { const char *n = std::getenv("PREVIEW_NET"); return !(n && *n); }
@@ -243,7 +244,8 @@ bool slot_fetchable(const Slot &s)
 }
 bool store_downloaded(const std::string &path) { return path.rfind("/data/recompstore/updates/", 0) == 0; }
 static std::string g_job_kind, g_job_app;
-void preview_job(const char *kind, const char *app) { g_job_kind = kind ? kind : ""; g_job_app = app ? app : ""; }
+static int g_job_percent = 0;
+void preview_job(const char *kind, const char *app, int percent) { g_job_kind = kind ? kind : ""; g_job_app = app ? app : ""; g_job_percent = percent; }
 JobState Engine::job() const
 {
     JobState j;
@@ -253,6 +255,7 @@ JobState Engine::job() const
     if (g_job_kind == "folder") { j.phase = Phase::Working; j.kind = "setup"; j.slot = "valve"; j.app_id = g_job_app; j.step = "Copying your folder"; j.done = 212ull << 20; j.total = 584ull << 20; }
     if (g_job_kind == "setup") { j.phase = Phase::Working; j.kind = "setup"; j.slot = "game"; j.app_id = g_job_app; j.step = "Copying the game's files"; j.done = 2900ull << 20; j.total = 7300ull << 20; }
     if (g_job_kind == "mmove") { j.phase = Phase::Working; j.kind = "mmove"; j.app_id = g_job_app; j.step = "Copying"; j.done = 640ull << 20; j.total = 1810ull << 20; }
+    if (g_job_percent) j.done = j.total * std::uint64_t(g_job_percent) / 100;
     return j;
 }
 /* (2.2) Library > On this PS5: a console with the store's apps, others, and a folder left behind.

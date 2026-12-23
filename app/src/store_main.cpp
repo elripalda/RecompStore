@@ -109,6 +109,15 @@ int main(int, char **)
         std::fprintf(stderr, "language: PS5 %d (rc %d), setting %d -> %s\n", language, rc, p.language,
                      recomp::language_code(recomp::language()));
     }
+    /* (4.0) The clock in the bar, as the PS5 shows it: 12 or 24 hours, its time zone, summer time. */
+    {
+        int form = 0, zone = 0, summer = 0;
+        const int a = sceSystemServiceParamGetInt(3 /* time format */, &form);
+        const int b = sceSystemServiceParamGetInt(4 /* time zone, minutes */, &zone);
+        const int c = sceSystemServiceParamGetInt(5 /* summer time */, &summer);
+        g_store.set_clock(b == 0 && zone >= -720 && zone <= 840 ? zone + (c == 0 && summer == 1 ? 60 : 0) : 0, a == 0 && form == 1);
+        std::fprintf(stderr, "clock: format %d (rc %d), zone %d (rc %d), summer %d (rc %d)\n", form, a, zone, b, summer, c);
+    }
 
     if (!porpoise::vk::open_display())
         leave();

@@ -20,8 +20,8 @@ using porpoise::ui::Color;
 using porpoise::ui::Texture;
 inline Color C(std::uint32_t hex, float a = 1) { return porpoise::ui::rgba(hex, a); }
 /* (2.7) kCyan is the brand's top colour now; the brand gradient runs from it down to kBrandBlue. */
-inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x34F2E8, kMuted = 0xAAB6C6, kGreen = 0x5FE3A1,
-                    kSoft = 0xCDD6E2, kDim = 0x95A2B4, kBody = 0xE1E8F1, kAmber = 0xFFC857 /* (1.1.0) beta */,
+inline constexpr std::uint32_t kMidnight = 0x0B1220, kFrost = 0xF4F8FC, kCyan = 0x34F2E8, kMuted = 0xA7B3C4, kGreen = 0x5FE3A1,
+                    kSoft = 0xC9D3E0, kDim = 0x8F9CB0, kBody = 0xDBE5EE, kAmber = 0xFFC857 /* (1.1.0) beta */,
                     kBrandBlue = 0x377BB6, kInk = 0x020509 /* (2.7) the aurora's darkest */;
 inline const Color kGlass = {1, 1, 1, 0.08f}, kRim = {1, 1, 1, 0.16f}, kLine = {1, 1, 1, 0.12f};
 
@@ -38,16 +38,19 @@ inline float ease_back(float t)
     const float c = 1.4f;
     return 1 + (c + 1) * std::pow(t - 1, 3.f) + c * std::pow(t - 1, 2.f);
 }
-inline float approach(float cur, float target, float dt, float rate) { return cur + (target - cur) * std::min(1.f, dt * rate); }
-
-inline std::string version_key(std::string v)
+/* A critically damped spring: from where it is, at the speed it has, to rest at `to` with no overshoot.
+ * It starts gently and lands softly, and turns round smoothly when `to` moves (approach() starts at full
+ * speed, so a long way looks like a jump). quick: about 15 for a page, more for something small. */
+inline void glide(float &x, float &v, float to, float dt, float quick)
 {
-    /* "v1.0", "V.1.0", "1.0" and "1.0.0" are the same version. */
-    v.erase(0, version_start(v));
-    while (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0 && std::count(v.begin(), v.end(), '.') > 0)
-        v.erase(v.size() - 2);
-    return v;
+    const float s = quick * dt, fall = 1 / (1 + s + 0.48f * s * s + 0.235f * s * s * s); /* e^-s, near enough */
+    const float off = x - to, step = (v + quick * off) * dt;
+    v = (v - quick * step) * fall;
+    x = to + (off + step) * fall;
+    if (std::fabs(x - to) < 0.3f && std::fabs(v) < 12) { x = to; v = 0; }
 }
+
+inline float approach(float cur, float target, float dt, float rate) { return cur + (target - cur) * std::min(1.f, dt * rate); }
 
 /* object-fit: cover with a focus point and zoom: the part of the picture a box shows. */
 inline void cover_uv(const Texture *t, float bw, float bh, float fx, float fy, float zoom, float uv[4])
@@ -285,6 +288,14 @@ inline std::string size_text(std::uint64_t b)
     if (b >= (1u << 20))
         return trf("{size} MB", {{"size", std::to_string((b + (1u << 19)) >> 20)}});
     return trf("{size} KB", {{"size", std::to_string((b + 512) >> 10)}});
+}
+
+/* A drive's size: TB once it's that big. */
+inline std::string space_text(std::uint64_t b)
+{
+    if (b >= (1000ull << 30))
+        return trf("{n} TB", {{"n", decimal(double(b) / double(1ull << 40), 2)}});
+    return size_text(b);
 }
 
 /* (2.6) A worker step as shown. The engine keeps its steps in English, since the screens check

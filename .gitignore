@@ -11,3 +11,4 @@ app/release/
 app/payload/*/*.o
 app/payload/*/lzma-obj/
 app/payload/*/embed.o
+app/payload/*/sig-obj/

@@ -2,9 +2,9 @@
  * Copyright (C) 2026 Ruben (Project Porpoise)
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * One session, one request at a time, every phase with a timeout, and no
- * request at all when the console isn't online. Used by the covers worker and
- * the updater; one session at a time across Porpoise (a second waits). */
+ * A session makes one request at a time, every phase with a timeout, and none at all when the
+ * console isn't online. (RecompStore 4.0) Several sessions can be open, each on its own thread:
+ * they share the console's libraries, which take up to four requests at once. */
 #pragma once
 
 #include <cstddef>
@@ -43,20 +43,32 @@ public:
      * -1 when there was no answer. */
     int request(const std::string &url, const std::string *form, std::vector<std::uint8_t> &out,
                 std::size_t limit = std::size_t(4) << 20);
-    /* (RecompStore 2.2.3) Another thread is waiting for the one session: a long download hands
-     * it over between pieces, so a quick request (Send logs, patch notes, pictures) needn't wait
-     * for the whole download. */
+    /* (RecompStore 2.2.3) A request is waiting for its turn: a long download that comes in pieces
+     * lets it go first, so a quick one (Send logs, patch notes, pictures) needn't wait for it all. */
     static bool others_waiting();
+    /* (RecompStore 4.0) How many requests can run at once: 4, or 1 on a console that refuses that. */
+    static int at_once();
     /* The console's error code from the last request that failed (0 if none). */
     int last_error() const { return last_error_; }
     /* (RecompStore 2.7.3) init() said no because the console isn't connected (not a setup failure). */
     bool offline() const { return offline_; }
 
 private:
+    struct Ask
+    {
+        std::string url;
+        const std::string *form = nullptr; /* a POST with it */
+        std::string range;
+        unsigned quiet_s = 20, total_s = 60; /* nothing for so long, and all of it */
+        std::size_t read_size = std::size_t(4) << 20;
+        bool stop_fails = true; /* sink saying stop makes it a failure */
+    };
+    int run(const Ask &a, const std::function<bool(int)> &want, const std::function<bool(const std::uint8_t *, std::size_t)> &sink);
+
     const char *name_;
     const char *agent_;
-    int pool_ = -1, ssl_ = -1, ctx_ = -1, tmpl_ = -1;
-    bool netctl_ = false, locked_ = false, offline_ = false;
+    int tmpl_ = -1;
+    bool failed_ = false, offline_ = false;
     int last_error_ = 0;
 };
 } // namespace porpoise::http

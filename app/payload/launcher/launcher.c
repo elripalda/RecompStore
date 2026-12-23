@@ -85,18 +85,6 @@ int sceSystemServiceGetAppIdOfRunningBigApp(void);
 int sceKernelSendNotificationRequest(int device, void *request, size_t size, int blocking);
 int sceNotificationSend(int user_id, bool logged, const char *payload);
 
-/* The kernel's plain toast (the installer's fallback too). */
-typedef struct
-{
-    int32_t type, req_id, priority, msg_id, target_id, user_id, unk1, unk2, app_id, error_num, unk3;
-    uint8_t use_icon_image_uri;
-    char message[1024];
-    char icon_uri[1024];
-    char unk[1024];
-    uint8_t pad[3];
-} __attribute__((packed)) kernel_toast_t;
-_Static_assert(sizeof(kernel_toast_t) == 0xc30, "the kernel toast is 0xc30 bytes");
-
 static void log_line(const char *fmt, ...)
 {
     char body[512];
@@ -171,39 +159,10 @@ static int cancelled(void)
     return stat(JOB_DIR "/cancel", &st) == 0;
 }
 
-/* A system toast, as the installer posts one: the rich kind, else the kernel's plain one. */
-static void toast(const char *text)
-{
-    static unsigned count = 0;
-    char quoted[600];
-    size_t o = 0;
-    for (const unsigned char *p = (const unsigned char *)text; *p && o + 8 < sizeof quoted; ++p)
-    {
-        if (*p == '"' || *p == '\\') { quoted[o++] = '\\'; quoted[o++] = (char)*p; }
-        else if (*p < 0x20) quoted[o++] = ' ';
-        else quoted[o++] = (char)*p;
-    }
-    quoted[o] = '\0';
-    char created[40];
-    const time_t now = time(NULL);
-    struct tm tm;
-    gmtime_r(&now, &tm);
-    strftime(created, sizeof created, "%Y-%m-%dT%H:%M:%S.000Z", &tm);
-    char json[1200];
-    snprintf(json, sizeof json,
-             "{\"rawData\":{\"viewTemplateType\":\"InteractiveToastTemplateB\",\"channelType\":\"Downloads\","
-             "\"useCaseId\":\"IDC\",\"toastOverwriteType\":\"No\",\"isImmediate\":true,\"priority\":100,"
-             "\"viewData\":{\"message\":{\"body\":\"%s\"}}},\"createdDateTime\":\"%s\",\"localNotificationId\":\"%u\"}",
-             quoted, created, 200000000u + ((unsigned)now % 800000u) * 1000u + (count++ % 1000u));
-    if (sceNotificationSend(0xFE, true, json) != 0)
-    {
-        kernel_toast_t req;
-        memset(&req, 0, sizeof req);
-        snprintf(req.message, sizeof req.message, "%s", text);
-        sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
-    }
-    log_line("toast: %s", text);
-}
+#include "../toast.h"
+
+/* A PS5 pop-up: a short title, and a line under it. */
+static void toast(const char *title, const char *line) { rs_toast(title, line, 200000000u); }
 
 /* (2.2) strstr and atoi, written out: the launcher imports nothing it didn't already. */
 static const char *find_text(const char *hay, const char *needle)
@@ -629,7 +588,7 @@ int main(void)
     {
         log_line("ShadowMountPlus %s; sending %s", was_up ? "is running" : "doesn't answer on port 10101", path);
         if (!reload)
-            toast("Starting ShadowMountPlus\xE2\x80\xA6");
+            toast("Starting ShadowMountPlus", "It puts your apps on the home screen.");
         sent = smp_start(path, was_up);
     }
     else if (reload)
@@ -644,15 +603,15 @@ int main(void)
         /* (2.2.1) Reload ShadowMountPlus: a look for apps with the new copy, then the store again. */
         const bool back = (sent == 2 || smp_up()) && smp_scan();
         if (sent == 2)
-            toast("ShadowMountPlus reloaded.");
+            toast("ShadowMountPlus Reloaded", "RecompStore opens again in a moment.");
         else if (sent == 1)
-            toast("ShadowMountPlus didn't restart. The copy that was running still is.");
+            toast("ShadowMountPlus", "It didn't restart. The copy that was running still is.");
         else if (sent == -2)
-            toast("RecompStore didn't close, so ShadowMountPlus wasn't reloaded.");
+            toast("ShadowMountPlus", "It wasn't reloaded, because RecompStore was still open.");
         else if (sent == -1)
-            toast("ShadowMountPlus couldn't be sent to your payload loader.");
+            toast("ShadowMountPlus", "It couldn't be sent to your payload loader.");
         else
-            toast("ShadowMountPlus didn't come back. Start it from your payload loader, then open RecompStore.");
+            toast("ShadowMountPlus", "It didn't come back. Start it from your payload loader, then open RecompStore.");
         FILE *st = fopen(JOB_DIR "/status.tmp", "w");
         if (st)
         {
@@ -674,7 +633,7 @@ int main(void)
         const bool smp = smp_scan() || asked;
         if (smp)
         {
-            toast("Refreshing your home screen\xE2\x80\xA6");
+            toast("Refreshing Home Screen", "RecompStore opens again when it's done.");
             const time_t start = time(NULL);
             int last = smp_count(), same = 0;
             while (time(NULL) - start < 40)
@@ -699,7 +658,7 @@ int main(void)
                 if (last != before) log_line("the last look added %d more", last - before);
             }
             log_line("home screen refreshed in %ld s (%d games, %d change(s) made)", (long)(time(NULL) - start), last, changes);
-            toast("Your home screen is up to date.");
+            toast("Home Screen Refreshed", "Everything on it is up to date.");
         }
         else
             log_line("ShadowMountPlus didn't answer on port 10101; nothing to refresh");
@@ -731,8 +690,8 @@ int main(void)
         if (smp_scan())
         {
             char msg[200];
-            snprintf(msg, sizeof msg, "Adding %s to your home screen. It opens in a moment.", name[0] ? name : title);
-            toast(msg);
+            snprintf(msg, sizeof msg, "%s opens in a moment.", name[0] ? name : title);
+            toast("Adding to Home Screen", msg);
             bool told_slow = false;
             const time_t start = time(NULL);
             time_t asked_at = start;
@@ -747,8 +706,8 @@ int main(void)
                 if (!told_slow && time(NULL) - start >= 20)
                 {
                     told_slow = true;
-                    snprintf(msg, sizeof msg, "Still adding %s. Almost there.", name[0] ? name : title);
-                    toast(msg);
+                    snprintf(msg, sizeof msg, "Still adding %s.", name[0] ? name : title);
+                    toast("Almost There", msg);
                 }
                 if (home == 0)
                 {

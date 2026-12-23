@@ -35,7 +35,10 @@
 #include <cstring>
 #include <mutex>
 #include <set>
+#include <chrono>
 #include <condition_variable>
+#include <deque>
+#include <new>
 #include <fcntl.h>
 #include <pthread.h>
 #include <sys/socket.h>
@@ -148,15 +151,6 @@ bool safe_name(const std::string &n)
     return true;
 }
 
-std::string version_key(std::string v)
-{
-    /* "v1.0", "V.1.0", "1.0" and "1.0.0" are the same version. */
-    v.erase(0, version_start(v));
-    while (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0 && std::count(v.begin(), v.end(), '.') > 0)
-        v.erase(v.size() - 2);
-    return v;
-}
-
 std::string art_name(const std::string &url)
 {
     unsigned long long hsh = 1469598103934665603ULL;
@@ -263,6 +257,8 @@ struct Shared
     std::vector<long long> smp_scan_at;
     /* (2.0) Art still to fetch, left for a job that came first. */
     bool art_more = false;
+    bool art_big_left = false;  /* (4.0) only backdrops and logos are left: they wait for a job to end */
+    std::string art_first;      /* (4.0) a picture on screen now that isn't here yet (Engine::want_art) */
     /* (2.0) Title IDs the site says are taken (ids.json): never given to a moved app. */
     std::set<std::string> taken_ids;
     /* (2.0) The custom sources' apps in the catalog now, and each one's repo: whose installs
@@ -512,6 +508,15 @@ void load_cached()
     }
 }
 
+/* (4.0) A cover at 400x600, as the site makes it from the 600x900 one: enough for every shelf, at
+ * half the download. "" when the address isn't one of the site's own pictures. */
+std::string cover_small(const std::string &url)
+{
+    const std::string media = "https://recompstore.com/media/";
+    if (url.rfind(media, 0) != 0 || url.find('/', media.size()) != std::string::npos) return "";
+    return media + "t/400/" + url.substr(media.size());
+}
+
 void attach_art(Catalog &c)
 {
     for (std::vector<App> *list : {&c.apps, &c.soon})
@@ -523,6 +528,9 @@ void attach_art(Catalog &c)
                 a.hero_file = g.data + "/art/" + art_name(a.hero_url);
             if (!a.logo_url.empty() && exists(g.data + "/art/" + art_name(a.logo_url)))
                 a.logo_file = g.data + "/art/" + art_name(a.logo_url);
+            /* (4.0) The big cover when it's here (an installed game's), else the small one. */
+            for (const std::string &u : {cover_small(a.cover_url), a.cover_url})
+                if (!u.empty() && exists(g.data + "/art/" + art_name(u))) a.cover_file = g.data + "/art/" + art_name(u);
         }
     /* (2.7.2) Developers' pictures. */
     for (Developer &d : c.developers)
@@ -999,9 +1007,8 @@ void run_send_logs(const std::string &id, const std::string &message, const std:
 }
 
 /* ---- Link a phone (2.0) ---------------------------------------------------------------
- * A thread of its own, so the screens never wait on it. The console's HTTP is one session
- * at a time across the store, so it opens one for a short burst of requests and lets it go
- * straight after (during an install it simply waits its turn). */
+ * A thread of its own, so the screens never wait on it. It opens a session for a short burst of
+ * requests and lets it go straight after. */
 double mono_s();
 std::string sources_state_json();
 
@@ -1437,7 +1444,7 @@ std::vector<App> source_apps_from(const Catalog &c, const Source &s)
         a.news.clear();
         /* Pictures only from the site (it keeps a copy of each app's icon): never fetched from
          * anywhere a source names. */
-        for (std::string *u : {&a.icon_url, &a.hero_url})
+        for (std::string *u : {&a.icon_url, &a.hero_url, &a.cover_url})
             if (u->rfind("https://recompstore.com/media/", 0) != 0 || u->size() > 300 || u->find("..") != std::string::npos) u->clear();
         if (!a.title_id.empty() && a.title_id != a.id && a.id.rfind("gh-", 0) != 0) a.title_id = a.id;
         out.push_back(a);
@@ -1731,7 +1738,7 @@ const std::string kSite = "https://recompstore.com";
 constexpr std::size_t kArtBatch = 24;
 
 bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::string> &urls, std::size_t &saved,
-                     std::vector<std::string> &alone)
+                     std::vector<std::string> &alone, std::vector<std::string> &missing)
 {
     saved = 0;
     std::map<std::string, std::string> left; /* path -> address */
@@ -1764,7 +1771,11 @@ bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::strin
         const long long n = std::strtoll(line.c_str() + sp + 1, nullptr, 10);
         if (n > 0 && std::uint64_t(n) > body.size() - at) break;
         if (n > 0 && write_file(g.data + "/art/" + art_name(it->second), body.data() + at, std::size_t(n))) ++saved;
-        else if (n == 0) slog("art %s: not on the site", it->second.c_str());
+        else if (n == 0)
+        {
+            slog("art %s: not on the site", it->second.c_str());
+            missing.push_back(it->second);
+        }
         else if (n < 0) alone.push_back(it->second);
         if (n > 0) at += std::size_t(n);
         left.erase(it);
@@ -1774,7 +1785,8 @@ bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::strin
     return true;
 }
 
-/* budget (2.2.3): 0 everything; else at most that many requests (the quick thread, during a job). */
+/* budget (2.2.3): 0 everything; else at most that many requests (the quick thread, during a job), and
+ * (4.0) only icons and covers: about 100 MB of backdrops would share the line with the download. */
 void fetch_art(porpoise::http::Session &http, int budget)
 {
     static std::mutex one; /* the worker and the quick thread never both at once */
@@ -1783,7 +1795,7 @@ void fetch_art(porpoise::http::Session &http, int budget)
     {
         std::lock_guard<std::mutex> l(g.m);
         c = g.catalog;
-        g.art_more = false;
+        g.art_more = g.art_big_left = false;
     }
     make_dirs(g.data + "/art");
     /* (2.0) Icons first, every app's (each tile shows one), then logos, then the big banners. */
@@ -1792,8 +1804,24 @@ void fetch_art(porpoise::http::Session &http, int budget)
     const auto add = [&](const std::string &u) {
         if (!u.empty() && seen.insert(u).second && !exists(g.data + "/art/" + art_name(u))) want.push_back(u);
     };
+    /* (4.0) Covers right after the icons: the small ones, and an installed game's big one too. */
+    std::map<std::string, std::string> covers; /* small -> big */
+    const auto add_cover = [&](const App &a, bool big) {
+        if (a.cover_url.empty()) return;
+        const std::string small = cover_small(a.cover_url);
+        if (small.empty() || big) add(a.cover_url);
+        if (small.empty() || exists(g.data + "/art/" + art_name(a.cover_url))) return;
+        covers[small] = a.cover_url;
+        add(small);
+    };
     for (const std::string App::*field : {&App::icon_url, &App::logo_url, &App::hero_url})
     {
+        if (field == &App::logo_url)
+        {
+            for (const App &a : c.apps) add_cover(a, !a.cover_url.empty() && !engine().installed(a.id).empty());
+            for (const App &a : c.soon) add_cover(a, false);
+            if (budget > 0) break;
+        }
         for (const App &a : c.apps) add(a.*field);
         for (const App &a : c.soon) add(a.*field);
         if (field == &App::icon_url)
@@ -1830,11 +1858,11 @@ void fetch_art(porpoise::http::Session &http, int budget)
         const auto batchable = [&](const std::string &u) { return batches && u.rfind(media, 0) == 0 && !single.count(u); };
         if (batchable(want[i]))
         {
-            std::vector<std::string> batch, alone;
+            std::vector<std::string> batch, alone, missing;
             const std::size_t from = i;
             while (i < want.size() && batch.size() < kArtBatch && batchable(want[i])) batch.push_back(want[i++]);
             std::size_t saved = 0;
-            if (!fetch_art_batch(http, batch, saved, alone))
+            if (!fetch_art_batch(http, batch, saved, alone, missing))
             {
                 batches = false;
                 i = from;
@@ -1842,16 +1870,47 @@ void fetch_art(porpoise::http::Session &http, int budget)
             }
             for (const std::string &u : alone)
                 if (single.insert(u).second) want.push_back(u); /* on its own, after the rest */
+            /* (4.0) A cover the site has no small copy of yet: the big one. */
+            for (const std::string &u : missing)
+                if (const auto big = covers.find(u); big != covers.end() && seen.insert(big->second).second &&
+                                                     !exists(g.data + "/art/" + art_name(big->second)))
+                    want.push_back(big->second);
             if (saved) shown();
             continue;
         }
-        const std::string &u = want[i++];
+        const std::string u = want[i++];
         std::vector<std::uint8_t> body;
         const int status = http.get(u, body, {}, 32u << 20);
         const bool saved = status == 200 && !body.empty() && write_file(g.data + "/art/" + art_name(u), body.data(), body.size());
         slog("art %s: HTTP %d, %zu bytes%s\n", u.c_str(), status, body.size(), saved ? "" : " (not saved)");
         if (saved) shown();
     }
+    if (budget > 0)
+    {
+        std::lock_guard<std::mutex> l(g.m);
+        g.art_more = g.art_big_left = true;
+    }
+}
+
+/* (4.0) The one on screen now, ahead of all the others: false when it couldn't be had. */
+bool fetch_art_first(const std::string &url)
+{
+    porpoise::http::Session http("art-first", "RecompStore/4.0");
+    if (!http.init()) return false;
+    make_dirs(g.data + "/art");
+    const std::string file = g.data + "/art/" + art_name(url);
+    std::size_t saved = 0;
+    std::vector<std::string> alone, missing;
+    if (url.rfind(kSite + "/media/", 0) != 0 || !fetch_art_batch(http, {url}, saved, alone, missing) || !saved)
+    {
+        std::vector<std::uint8_t> body;
+        const int st = http.get(url, body, {}, 32u << 20);
+        if (st != 200 || body.empty() || !write_file(file, body.data(), body.size())) return false;
+    }
+    std::lock_guard<std::mutex> l(g.m);
+    attach_art(g.catalog);
+    ++g.revision;
+    return true;
 }
 
 /* ---- Installing --------------------------------------------------------------------- */
@@ -1963,66 +2022,248 @@ bool resolve(porpoise::http::Session &http, const App &a, Target &t, std::string
     return true;
 }
 
-/* (1.1.2) A download from the site whose size the site says (a beta game's): in 4 MB
- * pieces, each asked for with a Range header and given two minutes. In 1.1.1 a beta
- * download from recompstore.com, asked for in one request, sat at Downloading on a PS5 with
- * no error and nothing arriving. A piece that comes back short or not at all is asked for
- * again from where it stopped, on a fresh connection; five tries in a row that bring nothing
- * new give up. 200 once all of it is here. */
 double mono_s();
 bool cancel_now();
-/* (2.2.3) The one HTTP session handed to whoever is waiting for it (Send logs, patch notes, the
- * pictures), then taken back: a long download no longer holds everything else up. false when the
- * network couldn't be set up again. */
-bool hand_session_over(porpoise::http::Session &http)
-{
-    if (!porpoise::http::Session::others_waiting()) return true;
-    http.term();
-    /* Until the one waiting has taken it (it's busy then, and init() below waits for it). */
-    for (int i = 0; i < 30 && porpoise::http::Session::others_waiting(); ++i) usleep(10000);
-    static unsigned told = 0;
-    if (told++ < 20) slog("download: let another request go first");
-    return http.init();
-}
-
 /* (2.2.3) Whether a GitHub download can go on from part way (a Range request answered with the
  * part, through GitHub's redirect): 0 not known yet, 1 yes, -1 no (it then never hands over). */
 std::atomic<int> g_gh_ranges{0};
 
-int download_in_parts(porpoise::http::Session &http, const std::string &url, std::uint64_t size,
-                      const std::function<bool(const std::uint8_t *, std::size_t)> &take, std::uint64_t &got,
-                      const bool &write_ok)
+#ifdef MSG_NOSIGNAL
+constexpr int kNoSignal = MSG_NOSIGNAL;
+#else
+constexpr int kNoSignal = 0;
+#endif
+
+/* (4.0) What a download is written with. The PS5 lets an app write about a gigabyte quickly, then slows
+ * it to a megabyte or two a second, for as long as it runs (it's why installs go through the copier).
+ * Up to 3.0.1 the downloads themselves didn't, so after a few big ones every later one crawled, however
+ * small. Once the store has written kOwnWrites, the copier payload saves the download too: the store
+ * hands it the bytes over a local connection. With no loader, the store goes on writing itself. */
+std::atomic<std::uint64_t> g_own_writes{0}; /* bytes this app wrote since it started */
+constexpr std::uint64_t kOwnWrites = 700ull << 20;
+int start_receiver(const std::string &path, std::uint64_t at); /* with the copier, below */
+bool end_receiver(int sock);
+
+struct SaveFile
 {
-    constexpr std::uint64_t kPart = 4ull << 20;
-    int idle = 0;
-    while (got < size)
+    int fd = -1, sock = -1;
+    bool lost = false; /* the copier went away part way: the file ends sooner than what was handed over */
+    ~SaveFile() { close(); }
+    /* path, at bytes long already (0: a new file), written on from there; need: how much is to come. */
+    bool open(const std::string &path, std::uint64_t at, std::uint64_t need)
     {
-        if (!hand_session_over(http)) return -1; /* (2.2.3) between pieces */
-        const std::uint64_t from = got, to = std::min(size, from + kPart) - 1;
-        const double t0 = mono_s();
-        const int st = http.get_part(
-            url, from, to,
-            [&](const std::uint8_t *p, std::size_t n) {
-                if (got + n > size) n = std::size_t(size - got); /* never past the end the site said */
-                return n > 0 && take(p, n) && got < size;
-            },
-            120);
-        if (!write_ok || cancel_now()) return -1; /* (2.2.2) cancel_now: the player stopped it */
-        if (got == size || (st == 206 && got > to)) continue; /* the piece, whole */
-        const bool moved = got > from;
-        slog("download: bytes %llu-%llu: HTTP %d (error %#x) after %.0f s, %llu bytes came; %s", (unsigned long long)from,
-             (unsigned long long)to, st, unsigned(http.last_error()), mono_s() - t0, (unsigned long long)(got - from),
-             moved ? "asking for the rest" : idle + 1 >= 5 ? "giving up" : "asking again");
-        if (moved)
-            idle = 0;
-        else if (++idle >= 5)
-            return st == 200 || st == 206 ? -1 : st;
-        /* A fresh connection for the next try, after a moment. */
-        http.term();
-        usleep(useconds_t(400000) * useconds_t(idle + 1));
-        if (!http.init()) return -1;
+        if (g_own_writes + need > kOwnWrites && (sock = start_receiver(path, at)) >= 0) return true;
+        fd = ::open(path.c_str(), O_WRONLY | O_CREAT | (at ? 0 : O_TRUNC), 0666);
+        if (fd < 0) return false;
+        if (at == 0 || lseek(fd, off_t(at), SEEK_SET) == off_t(at)) return true;
+        ::close(fd);
+        fd = -1;
+        return false;
     }
-    return 200;
+    bool write(const std::uint8_t *p, std::size_t n)
+    {
+        const std::size_t all = n;
+        while (n)
+        {
+            const ssize_t w = sock >= 0 ? send(sock, p, n, kNoSignal) : ::write(fd, p, n);
+            if (w < 0 && errno == EINTR) continue;
+            if (w <= 0)
+            {
+                lost = sock >= 0;
+                return false;
+            }
+            p += w;
+            n -= std::size_t(w);
+        }
+        if (sock < 0) g_own_writes += all;
+        return true;
+    }
+    /* true once all of it is in the file. */
+    bool close()
+    {
+        bool ok = true;
+        if (sock >= 0) lost = !(ok = end_receiver(sock)) || lost;
+        else if (fd >= 0) ok = ::close(fd) == 0;
+        fd = sock = -1;
+        return ok;
+    }
+};
+
+/* (4.0) A download whose size is known, in pieces: two asked for at once, each on a session of its
+ * own, handed to take in order as their bytes come, so the file only ever grows at its end and what's
+ * there can be gone on from. One request alone gets a fraction of the line on a PS5 (porpoise_http.cpp).
+ * A piece that comes back short is asked for again from where it stopped, on a fresh session; patience
+ * tries in a row that bring nothing new give up. shown hears how much has arrived. 200 once it's all here. */
+int download_in_parts(const std::string &url, std::uint64_t size,
+                      const std::function<bool(const std::uint8_t *, std::size_t)> &take, std::uint64_t &got, const bool &write_ok,
+                      const std::function<void(std::uint64_t)> &shown, int patience = 5)
+{
+    if (got >= size) return 200;
+    const bool two = porpoise::http::Session::at_once() >= 4;
+    struct Piece
+    {
+        std::uint64_t from = 0;
+        std::size_t size = 0, used = 0;
+        std::atomic<std::size_t> have{0};
+        std::unique_ptr<std::uint8_t[]> buf;
+    };
+    struct Work
+    {
+        std::string url;
+        std::uint64_t size = 0, next = 0;
+        std::size_t piece = 0, ahead = 1;
+        int patience = 5, idle = 0, lanes = 0, status = -1;
+        std::mutex m;
+        std::condition_variable cv;
+        std::deque<std::shared_ptr<Piece>> pieces; /* oldest first: the first one is being taken */
+        std::atomic<bool> stop{false};
+        bool over = false; /* gave up */
+    } w;
+    w.url = url;
+    w.size = size;
+    w.next = got;
+    /* Alone (the PS5 refused more at once), small pieces: the others get their turn between them. */
+    w.piece = std::size_t(!two ? 4 : size - got <= (64u << 20) ? 8 : 16) << 20;
+    w.ahead = two ? 3 : 1;
+    w.patience = patience * (two ? 2 : 1);
+    const auto lane = [](void *arg) -> void * {
+        Work &w = *static_cast<Work *>(arg);
+        porpoise::http::Session http("store-dl", "RecompStore/4.0");
+        bool up = http.init();
+        for (;;)
+        {
+            std::shared_ptr<Piece> p;
+            {
+                std::unique_lock<std::mutex> l(w.m);
+                w.cv.wait(l, [&] { return w.stop || w.next >= w.size || w.pieces.size() < w.ahead; });
+                if (w.stop || w.next >= w.size) break;
+                p = std::make_shared<Piece>();
+                p->from = w.next;
+                p->size = std::size_t(std::min<std::uint64_t>(w.piece, w.size - w.next));
+                p->buf.reset(new (std::nothrow) std::uint8_t[p->size]);
+                if (!p->buf)
+                {
+                    w.over = true;
+                    w.stop = true;
+                    w.cv.notify_all();
+                    break;
+                }
+                w.next += p->size;
+                w.pieces.push_back(p);
+            }
+            while (p->have < p->size && !w.stop)
+            {
+                const std::size_t before = p->have;
+                const double t0 = mono_s();
+                int st = -1;
+                if (up)
+                    st = http.get_part(
+                        w.url, p->from + before, p->from + p->size - 1,
+                        [&](const std::uint8_t *d, std::size_t n) {
+                            const std::size_t at = p->have;
+                            n = std::min(n, p->size - at); /* never past the piece's end */
+                            std::memcpy(p->buf.get() + at, d, n);
+                            p->have = at + n;
+                            w.cv.notify_all();
+                            return !w.stop && at + n < p->size;
+                        },
+                        300);
+                if (p->have >= p->size || w.stop) break;
+                const bool moved = p->have > before;
+                int idle = 0;
+                {
+                    std::lock_guard<std::mutex> l(w.m);
+                    w.idle = moved ? 0 : w.idle + 1;
+                    idle = w.idle;
+                    if (st > 0) w.status = st;
+                    if (idle >= w.patience)
+                    {
+                        w.over = true;
+                        w.stop = true;
+                    }
+                }
+                slog("download: bytes %llu-%llu: HTTP %d (error %#x) after %.0f s, %llu bytes came; %s",
+                     (unsigned long long)(p->from + before), (unsigned long long)(p->from + p->size - 1), st, unsigned(http.last_error()),
+                     mono_s() - t0, (unsigned long long)(p->have - before),
+                     moved ? "asking for the rest" : idle >= w.patience ? "giving up" : "asking again");
+                /* A fresh session for the next try, after a moment. The PS5 offline counts as a try too,
+                 * so a connection that comes back in time is used. */
+                http.term();
+                const int wait = std::min(idle + 1, 12); /* up to about 5 seconds between tries */
+                for (int i = 0; i < wait * 4 && !w.stop; ++i) usleep(100000);
+                if (w.stop) break;
+                up = http.init();
+            }
+            w.cv.notify_all();
+        }
+        std::lock_guard<std::mutex> l(w.m);
+        --w.lanes;
+        w.cv.notify_all();
+        return nullptr;
+    };
+    pthread_t threads[2];
+    int made = 0;
+    w.lanes = two ? 2 : 1;
+    for (const int want = w.lanes; made < want; ++made)
+        if (create_title_thread(&threads[made], lane, &w) != 0) break;
+    {
+        std::lock_guard<std::mutex> l(w.m);
+        w.lanes -= (two ? 2 : 1) - made;
+    }
+    int result = made ? 0 : -1;
+    while (!result)
+    {
+        std::shared_ptr<Piece> p;
+        std::uint64_t arrived = got;
+        {
+            std::unique_lock<std::mutex> l(w.m);
+            w.cv.wait_for(l, std::chrono::milliseconds(100),
+                          [&] { return w.lanes == 0 || (!w.pieces.empty() && w.pieces.front()->have > w.pieces.front()->used); });
+            for (const auto &x : w.pieces) arrived += x->have - x->used;
+            if (!w.pieces.empty()) p = w.pieces.front();
+            if (w.lanes == 0 && (!p || p->have == p->used)) result = w.status == 200 || w.status == 206 ? -1 : w.status;
+        }
+        if (cancel_now()) result = -1;
+        if (result) break;
+        shown(arrived);
+        const std::size_t have = p ? p->have.load() : 0;
+        while (p && p->used < have)
+        {
+            const std::size_t n = std::min<std::size_t>(have - p->used, 1u << 20);
+            if (!take(p->buf.get() + p->used, n))
+            {
+                result = -1;
+                break;
+            }
+            p->used += n;
+        }
+        if (result) break;
+        if (p && p->used == p->size)
+        {
+            std::lock_guard<std::mutex> l(w.m);
+            w.pieces.pop_front();
+            w.cv.notify_all();
+        }
+        if (got >= size) result = 200;
+    }
+    {
+        std::lock_guard<std::mutex> l(w.m);
+        w.stop = true;
+        w.cv.notify_all();
+    }
+    for (int i = 0; i < made; ++i) pthread_join(threads[i], nullptr);
+    if (got >= size && write_ok) return 200;
+    return result;
+}
+
+/* (3.0.1) Tries in a row that bring nothing before a dropped download gives up: about a minute and a
+ * half, long enough for a router to come back. */
+constexpr int kPatience = 24;
+/* (3.0.1) What an unfinished download is of, next to it (<id>.zip.txt): it only goes on when the
+ * release's file is the very same one (its address, size and checksum). */
+std::string partial_info(const std::string &url, std::uint64_t size, const std::string &sha256)
+{
+    return "url=" + url + "\nsize=" + std::to_string(size) + "\nsha256=" + sha256 + "\n";
 }
 
 enum class Copier : int { Done, Failed, Unavailable };
@@ -2216,7 +2457,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     if (!found) return fail_job(tr("That game isn't in the catalog."));
     if (store_too_old(a))
-        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Downloads first.",
                             {{"name", a.name}, {"version", a.min_store}}));
     /* (2.1) Where it downloads from changed: an app the store installed from one GitHub repo
      * whose catalog entry names another now. Nothing is downloaded until the player says the new
@@ -2334,6 +2575,20 @@ void run_install(const std::string &id, int answer, const std::string &version, 
         std::remove(held_info.c_str());
     }
 
+    /* (3.0.1) What an earlier try already downloaded, when it's of this same file: the rest is asked
+     * for, instead of all of it again. Only with a checksum to prove the whole of it afterwards. */
+    const std::string zip_path = g.data + "/downloads/" + a.id + ".zip", zip_info = zip_path + ".txt";
+    const bool can_keep = t.size > (8u << 20) && !t.sha256.empty();
+    std::uint64_t have = 0;
+    if (!reused && can_keep)
+    {
+        std::string info;
+        struct stat ps;
+        if (read_file(zip_info, info) && info == partial_info(t.url, t.size, t.sha256) && stat(zip_path.c_str(), &ps) == 0 &&
+            ps.st_size > 0 && std::uint64_t(ps.st_size) <= t.size)
+            have = std::uint64_t(ps.st_size);
+    }
+
     /* (2.0) Where it goes: where it already is, else the homebrew folder the player chose (the
      * console's own, or a drive's). A drive that isn't there now stops it before the download. */
     /* (2.2.2) A new app goes to the homebrew folder the player picked for it, if they did. */
@@ -2344,7 +2599,7 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     /* Room for the zip and its unpacked files on disk, with some to spare: on the console for
      * the download, and where it unpacks. */
     /* (2.2.2) Said with the numbers, and before anything is downloaded. */
-    const std::uint64_t data_need = t.size * (drive == "/data" ? 3 : 1) + (512ull << 20);
+    const std::uint64_t data_need = t.size * (drive == "/data" ? 3 : 1) + (512ull << 20) - have; /* (3.0.1) less what's here */
     std::uint64_t room = 0;
     if (!reused && t.size && free_bytes("/data", room) && room < data_need)
     {
@@ -2363,9 +2618,12 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
 
     /* Download to the store's own folder, checking the checksum as it arrives. */
-    const std::string zip_path = g.data + "/downloads/" + a.id + ".zip";
     const std::string inner_path = g.data + "/downloads/" + a.id + ".inner.zip";
-    std::remove(zip_path.c_str());
+    if (!have)
+    {
+        std::remove(zip_path.c_str());
+        std::remove(zip_info.c_str());
+    }
     Sha256 sha;
     std::uint64_t got = 0;
     bool write_ok = true, cancelled = false;
@@ -2379,33 +2637,72 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     else
     {
-        std::FILE *out = std::fopen(zip_path.c_str(), "wb");
-        if (!out) return fail_job(tr("The store couldn't save the download on your PS5."));
-        set_job(N_("Downloading"), 0, t.size);
-        timespec dl0;
-        clock_gettime(CLOCK_MONOTONIC, &dl0);
-        /* (2.2.3) While one long request streams, another thread waiting for the session (Send logs,
-         * patch notes, pictures) gets it between pieces: the stream stops, the session goes over, and
-         * the rest comes in parts. Progress is told about 10 times a second, not every read. */
-        bool streaming = false, hand_over = false;
+        const bool in_parts = a.source != "github" && t.size > 0;
+        if (!in_parts && t.size > (8u << 20) && g_gh_ranges.load() == 0)
+        {
+            /* Can it go on from part way? One byte asked for, through GitHub's redirect. (3.0.1) No
+             * answer at all says nothing about it: asked again next time. */
+            const int pst = http.get_part(t.url, 1, 1, [](const std::uint8_t *, std::size_t) { return false; }, 30);
+            g_gh_ranges = pst == 206 ? 1 : pst > 0 ? -1 : 0;
+            slog("download: a part of a GitHub file: HTTP %d (%s)", pst,
+                 pst == 206 ? "downloads come in pieces, two at once" : "downloads come in one piece");
+        }
+        const bool parts_ok = in_parts || g_gh_ranges.load() == 1;
+        if (have && !in_parts && g_gh_ranges.load() < 0) have = 0; /* it can't go on part way: from the start */
+        if (have)
+        {
+            /* (3.0.1) What's here, read again for the checksum, then the rest after it. */
+            std::FILE *in = std::fopen(zip_path.c_str(), "rb");
+            std::vector<std::uint8_t> buf(4u << 20);
+            set_job(N_("Checking the download"), 0, have);
+            while (in && got < have && !cancelled)
+            {
+                const std::size_t n = std::fread(buf.data(), 1, std::size_t(std::min<std::uint64_t>(buf.size(), have - got)), in);
+                if (n == 0) break;
+                sha.update(buf.data(), n);
+                got += n;
+                set_job(N_("Checking the download"), got, have);
+                if (cancel_now()) cancelled = true;
+            }
+            if (in) std::fclose(in);
+            if (!cancelled && got != have)
+            {
+                sha = Sha256();
+                got = 0;
+            }
+            slog("download %s: %llu of %llu bytes are here from before", a.id.c_str(), (unsigned long long)got, (unsigned long long)t.size);
+        }
+        SaveFile out;
+        if (!out.open(zip_path, got, t.size - std::min(got, t.size))) return fail_job(tr("The store couldn't save the download on your PS5."));
+        if (can_keep)
+        {
+            const std::string info = partial_info(t.url, t.size, t.sha256);
+            write_file(zip_info, info.data(), info.size());
+        }
+        const std::uint64_t before = got;
+        set_job(N_("Downloading"), got, t.size);
+        const double dl0 = mono_s();
+        double saving = 0; /* seconds spent writing it, for the log */
+        /* Progress is told about 10 times a second, not at every read. */
         double told = 0;
-        std::uint64_t since_yield = 0;
+        const auto shown = [&](std::uint64_t n) {
+            const double now = mono_s();
+            if (now - told < 0.1 && n != t.size) return;
+            told = now;
+            set_job(N_("Downloading"), n, t.size);
+        };
+        /* (2.2.3) While it comes as one long request, one that's waiting for its turn (only where the
+         * PS5 allows one at a time) gets it: the stream stops, and the rest comes in pieces. */
+        bool streaming = false, hand_over = false;
         auto take = [&](const std::uint8_t *p, std::size_t n) {
             if (cancel_now()) { cancelled = true; return false; } /* (2.2.2) the player stopped it */
-            if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
+            const double w0 = mono_s();
+            if (!out.write(p, n)) { write_ok = false; return false; }
+            saving += mono_s() - w0;
             sha.update(p, n);
             got += n;
-            const double now = mono_s();
-            if (now - told >= 0.1 || got == t.size)
-            {
-                told = now;
-                set_job(N_("Downloading"), got, t.size);
-            }
-            if ((since_yield += n) >= (1u << 20))
-            {
-                since_yield = 0;
-                sched_yield(); /* the screens first */
-            }
+            if (streaming) shown(got);
+            sched_yield(); /* the screens first */
             if (streaming && g_gh_ranges.load() == 1 && t.size > got && porpoise::http::Session::others_waiting())
             {
                 hand_over = true;
@@ -2413,41 +2710,64 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             }
             return true;
         };
-        const bool in_parts = a.source != "github" && t.size > 0;
-        slog("download %s: started%s", a.id.c_str(), in_parts ? " (in parts)" : "");
-        if (!in_parts && t.size > (8u << 20) && g_gh_ranges.load() == 0)
+        const bool pieces = in_parts || got || (parts_ok && t.size > (8u << 20));
+        slog("download %s: started%s%s", a.id.c_str(), pieces ? " (in pieces)" : "", out.sock >= 0 ? ", saved by the copier" : "");
+        if (cancelled) status = -1;
+        else if (pieces)
         {
-            /* Can it go on from part way? One byte asked for, through GitHub's redirect. */
-            const int pst = http.get_part(t.url, 1, 1, [](const std::uint8_t *, std::size_t) { return false; }, 30);
-            g_gh_ranges = pst == 206 ? 1 : -1;
-            slog("download: a part of a GitHub file: HTTP %d (%s)", pst,
-                 pst == 206 ? "other requests can go first during downloads" : "downloads keep the connection to the end");
+            http.term(); /* the pieces have sessions of their own */
+            status = download_in_parts(t.url, t.size, take, got, write_ok, shown, kPatience);
         }
-        streaming = !in_parts;
-        status = in_parts ? download_in_parts(http, t.url, t.size, take, got, write_ok) : http.get_stream(t.url, take);
-        streaming = false;
-        while (hand_over && !cancelled && write_ok && got < t.size)
+        else
         {
-            hand_over = false;
-            status = hand_session_over(http) ? download_in_parts(http, t.url, t.size, take, got, write_ok) : -1;
+            streaming = true;
+            status = http.get_stream(t.url, take);
+            streaming = false;
+            http.term();
+            /* (3.0.1) Dropped part way (no answer any more, or an answer that ended early): it goes on
+             * from there rather than failing. */
+            if (parts_ok && !cancelled && write_ok && got < t.size && (hand_over || status == -1 || status == 200))
+            {
+                if (!hand_over)
+                    slog("download %s: dropped at %llu of %llu bytes (error %#x); going on from there", a.id.c_str(),
+                         (unsigned long long)got, (unsigned long long)t.size, unsigned(http.last_error()));
+                status = download_in_parts(t.url, t.size, take, got, write_ok, shown, kPatience);
+            }
         }
         set_job(N_("Downloading"), got, t.size);
-        std::fclose(out);
-        timespec dl1;
-        clock_gettime(CLOCK_MONOTONIC, &dl1);
-        const double secs = double(dl1.tv_sec - dl0.tv_sec) + double(dl1.tv_nsec - dl0.tv_nsec) / 1e9;
-        slog("download %s: HTTP %d, %llu bytes (expected %llu) in %.0f s, %.1f MB/s", t.url.c_str(), status,
-             (unsigned long long)got, (unsigned long long)t.size, secs, secs > 0 ? double(got) / 1048576.0 / secs : 0.0);
+        const double c0 = mono_s();
+        if (!out.close()) write_ok = false;
+        saving += mono_s() - c0;
+        if (out.lost)
+        {
+            /* The copier stopped: what it did save is kept, and the next try goes on from there. */
+            struct stat ps;
+            got = stat(zip_path.c_str(), &ps) == 0 ? std::min<std::uint64_t>(got, std::uint64_t(ps.st_size)) : 0;
+            slog("download %s: the copier stopped saving at %llu bytes", a.id.c_str(), (unsigned long long)got);
+            write_ok = true;
+            status = -1;
+        }
+        const double secs = mono_s() - dl0;
+        slog("download %s: HTTP %d, %llu bytes (expected %llu) in %.0f s, %.1f MB/s; saving took %.1f s, %d requests at once", t.url.c_str(), status,
+             (unsigned long long)got, (unsigned long long)t.size, secs, secs > 0 ? double(got - before) / 1048576.0 / secs : 0.0, saving,
+             pieces ? std::min(2, porpoise::http::Session::at_once()) : 1);
         char st[128];
-        std::snprintf(st, sizeof st, "%.0f MB in %.0f s \xC2\xB7 %.1f MB/s", double(got) / 1048576.0, secs,
-                      secs > 0 ? double(got) / 1048576.0 / secs : 0.0);
+        std::snprintf(st, sizeof st, "%.0f MB in %.0f s \xC2\xB7 %.1f MB/s", double(got - before) / 1048576.0, secs,
+                      secs > 0 ? double(got - before) / 1048576.0 / secs : 0.0);
         set_stat("Last download", st);
     }
     struct ZipFile
     {
         std::string path;
         std::FILE *f = nullptr;
-        ~ZipFile() { if (f) std::fclose(f); std::remove(path.c_str()); } /* the store's own download, not the game */
+        bool keep = false; /* (3.0.1) unfinished: the next try goes on from it */
+        ~ZipFile()
+        {
+            if (f) std::fclose(f);
+            if (keep || path.empty()) return;
+            std::remove(path.c_str()); /* the store's own download, not the game */
+            std::remove((path + ".txt").c_str());
+        }
     } zf{zip_path}, kept_inner{reused_inner ? inner_path : std::string()}; /* (2.0) a kept inner zip goes too */
     if (cancelled || cancel_now())
     {
@@ -2462,7 +2782,11 @@ void run_install(const std::string &id, int answer, const std::string &version, 
     }
     if (!write_ok) return fail_job(tr("Your PS5 ran out of room while downloading."));
     if (status != 200 || got == 0 || (t.size && got != t.size))
-        return fail_job(tr("The download didn't finish. Check your connection and try again."));
+    {
+        zf.keep = !reused && can_keep && got > 0 && got < t.size && status < 400 && (a.source != "github" || g_gh_ranges.load() >= 0);
+        return fail_job(zf.keep ? tr("The download stopped. Try again once you're online, and it goes on from where it was.")
+                                : tr("The download didn't finish. Check your connection and try again."));
+    }
 
     set_job(N_("Checking the download"), got, got);
     const std::string got_hex = reused ? std::string() : sha.hex(); /* (finishes the hash: once) */
@@ -2920,12 +3244,6 @@ std::string field_of(const std::string &text, const char *key)
     return "";
 }
 
-#ifdef MSG_NOSIGNAL
-constexpr int kNoSignal = MSG_NOSIGNAL;
-#else
-constexpr int kNoSignal = 0;
-#endif
-
 bool send_to_loader(const std::string &elf, int &err)
 {
     err = 0;
@@ -2964,20 +3282,11 @@ bool send_to_loader(const std::string &elf, int &err)
     return true;
 }
 
-/* kind "setup": copy a disc image's files into target. kind "unzip": unpack the store's
- * verified download (image) into the game's folder (target). kind "delete": delete the
- * paths in extra (path0=, path1=, ...). *changed (unzip) says whether an old file had
- * been replaced before a failure. */
-Copier run_copier(const std::string &kind, const std::string &image, const std::string &target, bool *changed,
-                  const std::string &extra)
+/* A job handed to a fresh copier: its file written, and the copier sent to the payload loader.
+ * Done: sent, and token is what its status names. */
+Copier send_copier(const char *what, const char *fallback, const std::string &kind, const std::string &image,
+                   const std::string &target, const std::string &extra, std::string &token)
 {
-    const bool unzip = kind == "unzip", del = kind == "delete", tree = kind == "tree" /* (2.2) Move */;
-    const bool bk = kind == "backup", rs = kind == "restore"; /* (2.3.0) save backups */
-    const bool folder = kind == "folder";                      /* (2.6) a folder of the player's own */
-    const char *what = unzip ? "install" : del ? "delete" : tree ? "move" : bk ? "backup" : rs ? "restore" : folder ? "folder setup" : "setup";
-    const char *fallback = unzip ? "installing in the store" : del ? "deleting in the store" : bk ? "backing up in the store"
-                           : rs ? "restoring in the store" : "copying in the store";
-    if (changed) *changed = false;
     const std::string elf_path = std::string(PORPOISE_APP) + "/assets/payloads/recompstore-copier.elf";
     std::string elf;
     if (!read_payload("recompstore-copier.elf", elf))
@@ -3002,6 +3311,11 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
                               (last.find("\nphase=done\n") != std::string::npos || last.find("\nphase=failed\n") != std::string::npos);
         if (!finished && exists(jd + "/running") && stat((jd + "/status.txt").c_str(), &st) == 0 && std::time(nullptr) - st.st_mtime < 10)
         {
+            if (std::strcmp(what, "download") == 0)
+            {
+                slog("download: a copier is still at work; %s", fallback);
+                return Copier::Unavailable;
+            }
             fail_job(tr("A game setup or install is still running from before. Wait for it to finish, then try again."));
             return Copier::Failed;
         }
@@ -3009,8 +3323,9 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
     std::remove((jd + "/running").c_str());
     std::remove((jd + "/cancel").c_str());
     std::remove((jd + "/status.txt").c_str());
-    char token[48];
-    std::snprintf(token, sizeof token, "%lld-%d", (long long)std::time(nullptr), int(mono_s() * 1000) % 100000);
+    char stamp[48];
+    std::snprintf(stamp, sizeof stamp, "%lld-%d", (long long)std::time(nullptr), int(mono_s() * 1000) % 100000);
+    token = stamp;
     const std::string job = std::string("token=") + token + "\nkind=" + kind + "\nimage=" + image + "\ntarget=" + target + "\n" + extra;
     if (!write_file(jd + "/job.txt", job.data(), job.size()))
     {
@@ -3024,6 +3339,26 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
         return Copier::Unavailable;
     }
     slog("%s: sent the copier (%zu KB) to the payload loader on port 9021", what, elf.size() / 1024);
+    return Copier::Done;
+}
+
+/* kind "setup": copy a disc image's files into target. kind "unzip": unpack the store's
+ * verified download (image) into the game's folder (target). kind "delete": delete the
+ * paths in extra (path0=, path1=, ...). *changed (unzip) says whether an old file had
+ * been replaced before a failure. */
+Copier run_copier(const std::string &kind, const std::string &image, const std::string &target, bool *changed,
+                  const std::string &extra)
+{
+    const bool unzip = kind == "unzip", del = kind == "delete", tree = kind == "tree" /* (2.2) Move */;
+    const bool bk = kind == "backup", rs = kind == "restore"; /* (2.3.0) save backups */
+    const bool folder = kind == "folder";                      /* (2.6) a folder of the player's own */
+    const char *what = unzip ? "install" : del ? "delete" : tree ? "move" : bk ? "backup" : rs ? "restore" : folder ? "folder setup" : "setup";
+    const char *fallback = unzip ? "installing in the store" : del ? "deleting in the store" : bk ? "backing up in the store"
+                           : rs ? "restoring in the store" : "copying in the store";
+    if (changed) *changed = false;
+    std::string token;
+    const std::string jd = g.data + "/copyjob";
+    if (const Copier c = send_copier(what, fallback, kind, image, target, extra, token); c != Copier::Done) return c;
     set_job(unzip ? N_("Installing") : del ? N_("Deleting") : N_("Starting the copy"), 0, 0);
 
     const double sent = mono_s();
@@ -3103,6 +3438,76 @@ Copier run_copier(const std::string &kind, const std::string &image, const std::
             return Copier::Failed;
         }
     }
+}
+
+/* (4.0) SaveFile's: a copier that saves what it's sent over a local connection, at bytes into path.
+ * The connection, or -1 when there's no loader or it didn't start. */
+int start_receiver(const std::string &path, std::uint64_t at)
+{
+    static double not_before = 0; /* no loader just now: not asked again at each download */
+    if (mono_s() < not_before) return -1;
+    std::string token;
+    if (send_copier("download", "saving it in the store", "receive", path, path, "offset=" + std::to_string(at) + "\n", token) != Copier::Done)
+    {
+        not_before = mono_s() + 300;
+        return -1;
+    }
+    const std::string jd = g.data + "/copyjob";
+    const double sent = mono_s();
+    while (mono_s() - sent < 8 && !cancel_now())
+    {
+        usleep(50000);
+        std::string st;
+        if (!read_file(jd + "/status.txt", st) || field_of(st, "token") != token) continue;
+        const std::string phase = field_of(st, "phase");
+        if (phase == "failed")
+        {
+            slog("download: the copier can't save it (%s); saving it in the store", field_of(st, "error").c_str());
+            return -1;
+        }
+        const int port = std::atoi(field_of(st, "port").c_str());
+        if (phase != "ready" || port <= 0 || port > 65535) continue;
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0) break;
+        timeval limit{};
+        limit.tv_sec = 30;
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
+#ifdef SO_NOSIGPIPE
+        const int one = 1;
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+        sockaddr_in sa{};
+        sa.sin_family = AF_INET;
+        sa.sin_port = htons(std::uint16_t(port));
+        sa.sin_addr.s_addr = htonl(0x7F000001);
+        const std::string hello = token + "\n";
+        if (connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa) == 0 &&
+            send(fd, hello.data(), hello.size(), kNoSignal) == ssize_t(hello.size()))
+        {
+            slog("download: the copier saves it (ready after %.1f s)", mono_s() - sent);
+            return fd;
+        }
+        slog("download: the copier's connection failed (errno %d); saving it in the store", errno);
+        close(fd);
+        break;
+    }
+    /* A copier that starts late must not write beside the store: tell it to stop. */
+    const char stop[] = "stop\n";
+    write_file(jd + "/cancel", stop, sizeof stop - 1);
+    slog("download: the copier didn't start; saving it in the store");
+    not_before = mono_s() + 300;
+    return -1;
+}
+
+/* All of it sent: true once the copier says it's in the file. */
+bool end_receiver(int sock)
+{
+    shutdown(sock, SHUT_WR);
+    char a[3] = {};
+    const bool ok = recv(sock, a, 2, 0) == 2 && a[0] == 'o' && a[1] == 'k';
+    close(sock);
+    return ok;
 }
 
 /* A Title Update (one package), DLC (every package of the game's in the chosen file's
@@ -4042,7 +4447,7 @@ void run_setup(const std::string &id, const std::string &slot_key, const std::st
             : slot.kind == "folder" ? N_("Reading your folder") : N_("Reading the disc image"), 0, 0);
     if (!found) return fail_job(tr("This game doesn't take that file."));
     if (store_too_old(a))
-        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Updates first.",
+        return fail_job(trf("{name} needs RecompStore {version} or newer. Update the store from Downloads first.",
                             {{"name", a.name}, {"version", a.min_store}}));
     if (fetch)
     {
@@ -4762,13 +5167,22 @@ void run_store_download()
     std::uint64_t got = 0;
     bool write_ok = true;
     set_job(N_("Downloading"), 0, size);
-    const int st = http.get_stream(url, [&](const std::uint8_t *p, std::size_t n) {
+    const auto shown = [&](std::uint64_t n) { set_job(N_("Downloading"), n, size); };
+    const auto take = [&](const std::uint8_t *p, std::size_t n) {
         if (std::fwrite(p, 1, n, out) != n) { write_ok = false; return false; }
         sha.update(p, n);
         got += n;
-        set_job(N_("Downloading"), got, size);
+        shown(got);
         return got < (std::uint64_t(512) << 20);
-    });
+    };
+    int st = http.get_stream(url, take);
+    /* (3.0.1) Dropped part way: on from there, as an install's. */
+    if (write_ok && got > 0 && got < size && size < (std::uint64_t(512) << 20) && (st == -1 || st == 200))
+    {
+        slog("store update: dropped at %llu of %llu bytes; going on from there", (unsigned long long)got, (unsigned long long)size);
+        http.term();
+        st = download_in_parts(url, size, take, got, write_ok, shown, kPatience);
+    }
     std::fclose(out);
     const std::string hash = sha.hex();
     slog("store update: %s: HTTP %d, %llu bytes, SHA-256 %s", url.c_str(), st, (unsigned long long)got, hash.c_str());
@@ -5282,7 +5696,7 @@ bool run_translations()
 
 /* (2.2.3) The quick thread: what mustn't wait for an install. Send logs any time; and while the
  * worker is busy with a job, the patch notes and Versions a page asks for, and a few pictures. Each
- * takes the one HTTP session for a moment; a download hands it over between pieces. */
+ * is a request of its own beside the download's (4.0; before, the download stopped for it). */
 void *quick_main(void *)
 {
     double last_art = 0;
@@ -5308,14 +5722,21 @@ void *quick_main(void *)
             continue;
         bool busy = false, art = false;
         std::set<std::string> repos;
+        std::string first;
         {
             std::lock_guard<std::mutex> l(g.m);
             busy = g.job.phase == Phase::Working;
             if (busy)
             {
                 repos.swap(g.notes_wanted);
-                art = g.art_more;
+                art = g.art_more && !g.art_big_left;
             }
+            first.swap(g.art_first);
+        }
+        if (!first.empty() && !exists(g.data + "/art/" + art_name(first)))
+        {
+            fetch_art_first(first);
+            continue;
         }
         if (!busy) continue; /* the worker does these itself when it's free */
         if (!repos.empty())
@@ -5335,7 +5756,7 @@ void *quick_main(void *)
             }
             continue;
         }
-        if (art && mono_s() - last_art > 4)
+        if (art && mono_s() - last_art > (porpoise::http::Session::at_once() > 1 ? 1 : 15))
         {
             last_art = mono_s();
             porpoise::http::Session http("art-quick", "RecompStore/2.2");
@@ -6990,9 +7411,9 @@ int refresh_smp(std::string &why)
         return 0;
     }
     /* (2.2.1) Not sent from here (see smp_file_ok): the launcher starts it once the store has
-     * closed, for Open and Refresh home screen. */
+     * closed, for Open and Refresh Home Screen. */
     slog("ShadowMountPlus didn't answer on port 10101; the launcher starts it once the store closes");
-    why = tr("ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh home screen.");
+    why = tr("ShadowMountPlus isn't running. The store starts it as it closes: press Open, or Refresh the Home Screen.");
     return 1;
 }
 
@@ -7824,7 +8245,7 @@ bool files_may_change(const std::string &path, std::string &why)
     const std::string r = files_root_of(path), low = lower_text(path);
     if (low == r + "/homebrew") { why = tr("That's a homebrew folder: apps are found there, so it stays."); return false; }
     const std::size_t slash = low.find_last_of('/');
-    if (low.substr(0, slash) == r + "/homebrew") { why = tr("That's an app's folder: move or delete apps in My Apps > On this PS5."); return false; }
+    if (low.substr(0, slash) == r + "/homebrew") { why = tr("That's an app's folder: move or delete apps in Settings > Storage."); return false; }
     if (files_link_on_way(path.substr(0, path.find_last_of('/')))) { why = tr("That's through a link to somewhere else, so it stays."); return false; }
     return true;
 }
@@ -8334,7 +8755,7 @@ bool Engine::take_auto_update(std::string &version)
         !g.pending_install.empty() || !g.pending_setup_app.empty() || g.pending_bench || !g.pending_delete.empty() ||
         !g.pending_manage.empty())
         return false;
-    g.auto_update = false; /* once: if it doesn't work out, Latest Updates still offers it */
+    g.auto_update = false; /* once: if it doesn't work out, Downloads still offers it */
     std::remove((g.data + "/selfupdate/autoupdate").c_str());
     version = g.store_update;
     slog("store: updating itself to %s on its own (it came from an installer's own copy)", version.c_str());
@@ -9002,6 +9423,19 @@ std::string Engine::queue_now() const
 {
     std::lock_guard<std::mutex> l(g.m);
     return g.job.phase != Phase::Idle && g.job.app_id == g.queue_now ? g.queue_now : std::string();
+}
+
+void Engine::want_art(const std::string &url)
+{
+    if (url.empty()) return;
+    /* Asked for at every frame it's on screen: each address once a minute at most. */
+    static std::map<std::string, double> asked; /* (the screens' thread only) */
+    double &at = asked[url];
+    const double now = mono_s();
+    if (at > 0 && now - at < 60) return;
+    at = now;
+    std::lock_guard<std::mutex> l(g.m);
+    g.art_first = url;
 }
 
 bool Engine::cancel_job()
