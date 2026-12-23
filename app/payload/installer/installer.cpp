@@ -672,7 +672,7 @@ int main()
             /* Never over a store that's still open. */
             log_line("the store is still open after 10 s; not updating");
             write_file(kJobDir + "/status.txt", "token=" + token + "\nphase=failed\nerror=The store didn't close.\n");
-            toast("RecompStore didn't close, so it wasn't updated. Try again from Latest Updates.");
+            toast("RecompStore didn't close, so it wasn't updated. Try again from Downloads.");
             sleep(3);
             finish(2);
         }
@@ -843,7 +843,7 @@ int main()
         /* (2.2.3 hotfix) Nothing to install, but it may be missing from the home screen. */
         log_line("nothing installed; making sure the store %s is on the home screen", newer.c_str());
         if (store_on_home())
-            toast("RecompStore is already installed, and it's newer than this installer. Update it from Latest Updates.");
+            toast("RecompStore is already installed, and it's newer than this installer. Update it from Downloads.");
         else
             wait_for_home("");
     }

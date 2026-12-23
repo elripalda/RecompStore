@@ -8463,7 +8463,7 @@ bool Engine::take_auto_update(std::string &version)
         !g.pending_install.empty() || !g.pending_setup_app.empty() || g.pending_bench || !g.pending_delete.empty() ||
         !g.pending_manage.empty())
         return false;
-    g.auto_update = false; /* once: if it doesn't work out, Latest Updates still offers it */
+    g.auto_update = false; /* once: if it doesn't work out, Downloads still offers it */
     std::remove((g.data + "/selfupdate/autoupdate").c_str());
     version = g.store_update;
     slog("store: updating itself to %s on its own (it came from an installer's own copy)", version.c_str());
