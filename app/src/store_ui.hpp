@@ -38,6 +38,18 @@ inline float ease_back(float t)
     const float c = 1.4f;
     return 1 + (c + 1) * std::pow(t - 1, 3.f) + c * std::pow(t - 1, 2.f);
 }
+/* A critically damped spring: from where it is, at the speed it has, to rest at `to` with no overshoot.
+ * It starts gently and lands softly, and turns round smoothly when `to` moves (approach() starts at full
+ * speed, so a long way looks like a jump). quick: about 15 for a page, more for something small. */
+inline void glide(float &x, float &v, float to, float dt, float quick)
+{
+    const float s = quick * dt, fall = 1 / (1 + s + 0.48f * s * s + 0.235f * s * s * s); /* e^-s, near enough */
+    const float off = x - to, step = (v + quick * off) * dt;
+    v = (v - quick * step) * fall;
+    x = to + (off + step) * fall;
+    if (std::fabs(x - to) < 0.3f && std::fabs(v) < 12) { x = to; v = 0; }
+}
+
 inline float approach(float cur, float target, float dt, float rate) { return cur + (target - cur) * std::min(1.f, dt * rate); }
 
 /* object-fit: cover with a focus point and zoom: the part of the picture a box shows. */

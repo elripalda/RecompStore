@@ -273,7 +273,7 @@ void Store::draw_dev_panel(Gfx &gfx, float k)
     }
     y += std::max(head_h, qr + 50) + 34;
     gfx.panel(bx + pad, y - 14, bw - pad * 2, 1, C(kFrost, 0.12f), 1.f, 0);
-    head(gfx, 26, bx + pad, y + 20, C(kFrost), trf("By {author}", {{"author", d->name}}));
+    head(gfx, 26, bx + pad, y + 14, C(kFrost), trf("By {author}", {{"author", d->name}}));
     y += 56;
     const int n = int(apps.size());
     if (!n)
@@ -284,8 +284,8 @@ void Store::draw_dev_panel(Gfx &gfx, float k)
     }
     const int sel = std::clamp(panel_sel_, 0, n - 1);
     const int first = std::clamp(sel - kDvShown + 2, 0, std::max(0, n - kDvShown));
-    dv_scroll_ = prefs_.reduced_motion ? float(first) : approach(dv_scroll_, float(first), dt_, 14.f);
-    const float x0 = bx + pad - dv_scroll_ * (kDvTile + kDvGap);
+    ease_to(dv_scroll_, float(first) * (kDvTile + kDvGap), dt_, 18);
+    const float x0 = bx + pad - dv_scroll_;
     gfx.push_clip(bx + 2, y - 40, bw - 4, row_h + 60);
     for (int i = 0; i < n; ++i)
     {

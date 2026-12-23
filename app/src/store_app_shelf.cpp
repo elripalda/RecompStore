@@ -18,11 +18,17 @@ using Sfx = porpoise::sound::Effect;
 namespace
 {
 /* Cover Flow, after RecompLauncher's: game cases standing in a row, the one in front flat to the
- * screen, the others turned towards it, each on its own reflection. All in design pixels, the
- * camera 1200 in front of the middle of the row. */
+ * screen, the others turned towards it, each on its own reflection. All laid out on 1920x1080, the
+ * camera 1200 in front of the middle of the row, then as large as the page (flow_f()): the cases fill
+ * the screen alike at every interface size. */
 constexpr float kCaseW = 364, kCaseH = 539, kDepth = 36, kCaseRim = 7, kK = 364.f / 392.f;
 constexpr float kMidX = 960, kEyeY = 607.84f, kCaseTop = 182, kEye = 1200, kReflect = 150;
-constexpr float kListRow = 128, kWideRow = 327;
+constexpr float kListRow = 128;
+float flow_f() { return canvas_h / 1080; }
+/* Library's Wide view: four across. */
+float wide_w() { return (page_w() - 3 * 24) / 4; }
+float wide_h() { return wide_w() * 0.56f; }
+float wide_row() { return wide_h() + 95; }
 
 struct At
 {
@@ -38,7 +44,8 @@ Corner corner(const At &a, float x, float y, float z)
 {
     const float c = std::cos(a.turn), s = std::sin(a.turn);
     const float wx = a.x + x * c + z * s, wz = a.z - x * s + z * c, w = (kEye - wz) / kEye;
-    return {kMidX + wx / w, kEyeY + (y - kEyeY) / w, w};
+    const float f = flow_f();
+    return {(kMidX + wx / w) * f, (kEyeY + (y - kEyeY) / w) * f, w};
 }
 void face(const At &a, float x0, float y0, float x1, float y1, float z, Corner out[4])
 {
@@ -95,18 +102,18 @@ void Store::update_shelf(float dt, int moves, bool u, bool d)
     else if (view == 2)
     {
         const bool game = lib_at_ < games;
-        const int first = game ? 0 : games, count = game ? games : n - games, per = game ? 4 : 7;
+        const int first = game ? 0 : games, count = game ? games : n - games, per = game ? 4 : cols();
         int k = lib_at_ - first;
         if (moves) lib_at_ = std::clamp(lib_at_ + moves, 0, n - 1);
         else if (d)
         {
             if (k / per < (count - 1) / per) lib_at_ = first + std::min(count - 1, k + per);
-            else if (game && n > games) lib_at_ = games + std::min(n - games - 1, (k % per) * 7 / 4);
+            else if (game && n > games) lib_at_ = games + std::min(n - games - 1, (k % per) * cols() / 4);
         }
         else if (u)
         {
             if (k >= per) lib_at_ = first + k - per;
-            else if (!game) lib_at_ = std::min(games - 1, (games - 1) / 4 * 4 + (k % per) * 4 / 7);
+            else if (!game) lib_at_ = std::min(games - 1, (games - 1) / 4 * 4 + (k % per) * 4 / cols());
         }
     }
     else
@@ -115,17 +122,15 @@ void Store::update_shelf(float dt, int moves, bool u, bool d)
     const App *a = lib_at_ < games ? m.games[std::size_t(lib_at_)] : m.apps[std::size_t(lib_at_ - games)];
     lib_key_ = a->id;
     focus_id_ = a->id;
-    if (pressed(pad::BtnCross)) press_app(a->id);
-    else if (pressed(pad::BtnTriangle)) open(a->id);
-    else if (pressed(pad::BtnSquare)) open_options(a->id);
+    tile_buttons(*a);
 
     /* Where the page goes. */
     if (view == 3)
     {
-        const float grid = kFootY + 74 + 49.7f; /* the icons under the row of cases */
+        const float grid = foot_y() + 74 + 49.7f; /* the icons under the row of cases */
         const GridAt g = grid_at(std::max(0, lib_at_ - games), 0);
-        const float most = std::max(0.f, grid + grid_height(0, n - games) + 34 - kFootY);
-        lib_to_ = lib_at_ < games ? 0.f : std::clamp(grid + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + kFootY) / 2, 0.f, most);
+        const float most = std::max(0.f, grid + grid_height(0, n - games) + 34 - foot_y());
+        lib_to_ = lib_at_ < games ? 0.f : std::clamp(grid + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + foot_y()) / 2, 0.f, most);
         /* The row's spring: quick, with a little give. */
         const float want = float(lib_at_ < games ? lib_at_ : std::clamp(lib_game_, 0, games - 1));
         if (prefs_.reduced_motion || flow_new_) { flow_x_ = want; flow_v_ = 0; flow_new_ = false; }
@@ -142,7 +147,7 @@ void Store::update_shelf(float dt, int moves, bool u, bool d)
     else if (view == 1)
     {
         const float total = 154 + float(n) * kListRow + 24;
-        lib_to_ = std::clamp(154 + float(lib_at_) * kListRow + 58 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, total - kFootY));
+        lib_to_ = std::clamp(154 + float(lib_at_) * kListRow + 58 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, total - foot_y()));
     }
     else
     {
@@ -150,21 +155,20 @@ void Store::update_shelf(float dt, int moves, bool u, bool d)
         float y0, h, end;
         if (view == 2)
         {
-            const float second = games ? float((games + 3) / 4) * kWideRow + 26 + 49.7f : 0;
+            const float second = games ? float((games + 3) / 4) * wide_row() + 26 + 49.7f : 0;
             const bool game = lib_at_ < games;
-            y0 = game ? float(lib_at_ / 4) * kWideRow : second + float((lib_at_ - games) / 7) * 324;
-            h = (game ? 232 : 221) + kUnderTile;
-            end = m.apps.empty() ? float((games - 1) / 4) * kWideRow + 232 + kUnderTile : second + float((n - games - 1) / 7) * 324 + 221 + kUnderTile;
+            y0 = game ? float(lib_at_ / 4) * wide_row() : second + grid_at(lib_at_ - games, 0).y;
+            h = (game ? wide_h() : col_w()) + kUnderTile;
+            end = m.apps.empty() ? float((games - 1) / 4) * wide_row() + wide_h() + kUnderTile : second + grid_height(0, n - games);
         }
         else
         {
             const GridAt g = grid_at(lib_at_, games);
             y0 = g.y, h = g.h + kUnderTile, end = grid_height(games, n);
         }
-        lib_to_ = y0 < 1 ? 0.f : std::clamp(top + y0 + h / 2 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, top + end + 34 - kFootY));
+        lib_to_ = y0 < 1 ? 0.f : std::clamp(top + y0 + h / 2 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, top + end + 34 - foot_y()));
     }
-    lib_y_ = prefs_.reduced_motion ? lib_to_ : approach(lib_y_, lib_to_, dt, 11.f);
-    if (std::fabs(lib_y_ - lib_to_) < 0.4f) lib_y_ = lib_to_;
+    ease_to(lib_y_, lib_to_, dt);
 }
 
 void Store::draw_shelf(Gfx &gfx)
@@ -178,11 +182,11 @@ void Store::draw_shelf(Gfx &gfx)
         return;
     }
     const int view = games ? prefs_.lib_view : 0;
-    gfx.push_clip(0, kTopEnd - (view == 3 ? 40.f : 8.f), W, kFootY - kTopEnd + (view == 3 ? 40.f : 8.f), view == 3 ? 0.f : kTopFade);
+    gfx.push_clip(0, kTopEnd - (view == 3 ? 40.f : 8.f), W, foot_y() - kTopEnd + (view == 3 ? 40.f : 8.f), view == 3 ? 0.f : kTopFade);
     const int sel = page_open_ ? -1 : lib_at_;
     if (view == 3)
     {
-        if (lib_y_ < kFootY)
+        if (lib_y_ < foot_y())
         {
             gfx.set_layer(under_dx_, -lib_y_, under_a_);
             draw_flow(gfx, m.games);
@@ -190,9 +194,9 @@ void Store::draw_shelf(Gfx &gfx)
         }
         if (!m.apps.empty())
         {
-            const float top = kFootY + 74 - lib_y_;
-            if (lib_y_ < 20) ico(gfx, Ico::ChevronDown, W / 2, 966, 26, C(kFrost, 0.6f * (1 - lib_y_ / 20)));
-            if (top < kFootY)
+            const float top = foot_y() + 74 - lib_y_;
+            if (lib_y_ < 20) ico(gfx, Ico::ChevronDown, W / 2, foot_y() - 22, 26, C(kFrost, 0.6f * (1 - lib_y_ / 20)));
+            if (top < foot_y())
             {
                 head(gfx, 27, kX, top + 14.9f, C(kFrost), tr("Emulators and Apps"));
                 draw_grid(gfx, m.apps, 0, top + 49.7f, sel >= games ? sel - games : -1, "l", false, "");
@@ -205,23 +209,23 @@ void Store::draw_shelf(Gfx &gfx)
             {
                 if ((i == sel) != (pass == 1)) continue;
                 const float y = 154 + float(i) * kListRow - lib_y_;
-                if (y > kFootY || y + 116 < kTopEnd - 40) continue;
+                if (y > foot_y() || y + 116 < kTopEnd - 40) continue;
                 const App &a = *(i < games ? m.games[std::size_t(i)] : m.apps[std::size_t(i - games)]);
                 const float k = focus_k("ll" + std::to_string(i), i == sel);
-                draw_app_line(gfx, a, kX, y, kPageW, k, hero_kicker(a) == tr("Installed") ? version_line(a) : hero_kicker(a) + " \xC2\xB7 " + version_line(a), kind_line(a));
+                draw_app_line(gfx, a, kX, y, page_w(), k, hero_kicker(a) == tr("Installed") ? version_line(a) : hero_kicker(a) + " \xC2\xB7 " + version_line(a), kind_line(a));
             }
     else if (view == 2)
     {
-        const float top = 154 - lib_y_, second = games ? float((games + 3) / 4) * kWideRow + 26 + 49.7f : 0;
+        const float top = 154 - lib_y_, second = games ? float((games + 3) / 4) * wide_row() + 26 + 49.7f : 0;
         for (int pass = 0; pass < 2; ++pass)
             for (int i = 0; i < games; ++i)
             {
                 if ((i == sel) != (pass == 1)) continue;
-                const float x = kX + float(i % 4) * 438, y = top + float(i / 4) * kWideRow;
-                if (y > kFootY || y + 300 < kTopEnd - 40) continue;
+                const float x = kX + float(i % 4) * (wide_w() + 24), y = top + float(i / 4) * wide_row();
+                if (y > foot_y() || y + wide_row() < kTopEnd - 40) continue;
                 const float k = focus_k("lw" + std::to_string(i), i == sel);
-                draw_wide40(gfx, *m.games[std::size_t(i)], x, y, 414, 232, k);
-                draw_card_text(gfx, *m.games[std::size_t(i)], x, y + 232, 414, k);
+                draw_wide40(gfx, *m.games[std::size_t(i)], x, y, wide_w(), wide_h(), k);
+                draw_card_text(gfx, *m.games[std::size_t(i)], x, y + wide_h(), wide_w(), k);
             }
         if (!m.apps.empty())
         {
@@ -391,7 +395,7 @@ void Store::draw_flow(Gfx &gfx, const std::vector<const App *> &list)
 {
     const int n = int(list.size());
     if (!n) return;
-    const float W = gfx.design_w();
+    const float W = gfx.design_w(), f = flow_f();
     /* The furthest first, so each one stands in front of the next one out. */
     std::vector<int> order;
     for (int i = std::max(0, int(std::floor(flow_x_)) - 7); i <= std::min(n - 1, int(std::ceil(flow_x_)) + 7); ++i) order.push_back(i);
@@ -404,14 +408,14 @@ void Store::draw_flow(Gfx &gfx, const std::vector<const App *> &list)
     /* The light round the one in front, once the row has landed. */
     if (flow_glow_ > 0.01f && !page_open_)
     {
-        const float x = kMidX - kCaseW / 2;
-        gfx.panel(x, kCaseTop, kCaseW, kCaseH, {0, 0, 0, 0}, 1.f, 12, tone(0.95f * flow_glow_), 0, 9);
-        gfx.panel(x, kCaseTop, kCaseW, kCaseH, {0, 0, 0, 0}, 1.f, 12, tone(0.75f * flow_glow_), 0, 26);
+        const float x = (kMidX - kCaseW / 2) * f;
+        gfx.panel(x, kCaseTop * f, kCaseW * f, kCaseH * f, {0, 0, 0, 0}, 1.f, 12 * f, tone(0.95f * flow_glow_), 0, 9 * f);
+        gfx.panel(x, kCaseTop * f, kCaseW * f, kCaseH * f, {0, 0, 0, 0}, 1.f, 12 * f, tone(0.75f * flow_glow_), 0, 26 * f);
     }
     const App &a = *list[std::size_t(std::clamp(int(std::lround(flow_x_)), 0, n - 1))];
     float px = 48;
-    while (px > 30 && head_w(gfx, px, a.name) > 1500) px -= 2;
-    head(gfx, px, W / 2, 863.6f, C(kFrost), fit(gfx, Font::ExtraBold, px * kHeadK, 1560, a.name), Align::Center);
+    while (px > 30 && head_w(gfx, px, a.name) > W - 420) px -= 2;
+    head(gfx, px, W / 2, 863.6f * f, C(kFrost), fit(gfx, Font::ExtraBold, px * kHeadK, W - 360, a.name), Align::Center);
     /* Under it: whether it's ready, and its console. */
     bool up = false;
     state_of(a, &up);
@@ -423,14 +427,14 @@ void Store::draw_flow(Gfx &gfx, const std::vector<const App *> &list)
     const std::string cn = c ? std::string(tr(c->name)) : std::string();
     const float w1 = 36 + body_w(gfx, 400, 25, word), w2 = cn.empty() ? 0.f : 36 + 38 + body_w(gfx, 400, 25, cn);
     float x = W / 2 - (w1 + w2) / 2;
-    ico(gfx, wi, x + 13, 922.7f, 26, tone());
+    ico(gfx, wi, x + 13, 922.7f * f, 26, tone());
     x += 36;
-    x += body(gfx, 400, 25, x, 922.7f, C(kSoft), word);
+    x += body(gfx, 400, 25, x, 922.7f * f, C(kSoft), word);
     if (!cn.empty())
     {
         x += 36;
-        ico(gfx, Ico::Games, x + 14, 922.7f, 28, tone());
-        body(gfx, 400, 25, x + 38, 922.7f, C(kSoft), cn);
+        ico(gfx, Ico::Games, x + 14, 922.7f * f, 28, tone());
+        body(gfx, 400, 25, x + 38, 922.7f * f, C(kSoft), cn);
     }
 }
 

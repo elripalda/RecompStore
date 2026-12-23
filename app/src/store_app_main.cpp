@@ -657,9 +657,9 @@ std::vector<Store::Hint> Store::popup_hints() const
 /* What the buttons do on an app's tile. */
 void Store::app_hints(std::vector<Hint> &h, const App &a) const
 {
-    h.push_back({0, Ico::BtnCross, a.soon ? std::string(trc("button", "Open")) : primary_word(a)});
+    h.push_back({0, Ico::BtnCross, tall(a) ? tr("Game Page") : tr("App Page")});
     if (!a.soon) h.push_back({1, Ico::BtnSquare, tr("Options")});
-    if (!a.soon) h.push_back({3, Ico::BtnTriangle, tall(a) ? tr("Game Page") : tr("App Page")});
+    if (can_start(a)) h.push_back({3, Ico::BtnTriangle, primary_word(a)});
 }
 
 std::vector<Store::Hint> Store::section_hints()
@@ -693,12 +693,17 @@ std::vector<Store::Hint> Store::section_hints()
     {
         const Shelf *s = home_row_ >= 0 && home_row_ < int(shelves_.size()) ? &shelves_[std::size_t(home_row_)] : nullptr;
         const App *t = home_app();
-        if (s && t && s->coll.empty()) app_hints(h, *t);
-        else if (s)
+        if (s && t)
         {
-            cross(trc("button", "Open"));
-            if (t && !t->soon) h.push_back({1, Ico::BtnSquare, tr("Options")});
+            app_hints(h, *t);
+            if (!s->coll.empty())
+            {
+                /* A collection's row: Triangle shows the whole of it. */
+                h.erase(std::remove_if(h.begin(), h.end(), [](const Hint &x) { return x.icon == Ico::BtnTriangle; }), h.end());
+                h.push_back({3, Ico::BtnTriangle, tr("Collection")});
+            }
         }
+        else if (s) cross(trc("button", "Open"));
         h.push_back(search);
     }
     else if (tab_ == AllApps)
@@ -759,6 +764,12 @@ std::vector<Store::Hint> Store::section_hints()
                 if (r.kind == SetRow::Choice || r.kind == SetRow::Level) h.push_back({0, Ico::BtnPad, tr("Change")});
                 else cross(r.kind == SetRow::Go ? trc("button", "Open") : r.kind == SetRow::Switch ? (r.value ? tr("Turn Off") : tr("Turn On")) : tr("Choose"));
                 if (r.kind == SetRow::Level) cross(r.value ? tr("Turn Off") : tr("Turn On"));
+                if (r.id == SetHomeRow)
+                {
+                    h.clear();
+                    cross(home_moving_ ? tr("Done") : r.value ? tr("Hide") : tr("Show"));
+                    h.push_back({1, home_moving_ ? Ico::BtnPad : Ico::BtnSquare, tr("Move")});
+                }
             }
         }
         else if (sub_ == SetFiles) cross(drv_col_ ? tr("Options") : trc("button", "Open"));
@@ -796,6 +807,11 @@ void Store::draw_section(Gfx &gfx)
 void Store::draw(Gfx &gfx)
 {
     ++frame_no_;
+    /* How large everything is: on a larger page, the same things are smaller. */
+    static const float wide[3] = {2400, 2133.3333f, 1920};
+    canvas_w = wide[std::clamp(prefs_.ui_size, 0, 2)];
+    canvas_h = canvas_w * 0.5625f;
+    gfx.set_design(canvas_w);
     /* The fonts the language needs: Japanese, Chinese, Korean or Arabic letters, and Onest for Russian
      * and Vietnamese. Made on a worker when the language changes, swapped in when ready. */
     static const std::string names = language_names();
@@ -884,8 +900,8 @@ void Store::launch_fly(const App &a)
     else
     {
         f.s = 160;
-        f.x = 960 - f.s / 2;
-        f.y = 540 - f.s / 2;
+        f.x = canvas_w / 2 - f.s / 2;
+        f.y = canvas_h / 2 - f.s / 2;
     }
     /* Several at once (Update All): one after another, a moment apart. */
     int waiting = 0;

@@ -71,7 +71,7 @@ static int sceSystemServiceGetAppIdOfRunningBigApp() { return std::getenv("STORE
 static int sceUserServiceInitialize(void *) { return 0; }
 static int sceUserServiceGetForegroundUser(std::uint32_t *u) { *u = 0x10000001; return 0; }
 static int sceSystemServiceLaunchApp(const char *id, char **, void *) { std::printf("[launch %s]\n", id); return 0x60000200; }
-static int sceNotificationSend(int, bool, const char *json) { std::printf("[toast json] %.120s\n", json); return std::getenv("NO_RICH_TOAST") ? -1 : 0; }
+static int sceNotificationSend(int, bool, const char *json) { std::printf("[toast json] %s\n", json); return std::getenv("NO_RICH_TOAST") ? -1 : 0; }
 static int sceKernelSendNotificationRequest(int, void *req, std::size_t, int)
 {
     std::printf("[toast] %s\n", static_cast<const char *>(req) + 45);
@@ -171,56 +171,10 @@ std::string field(const std::string &text, const char *key)
     return "";
 }
 
-/* A PS5 toast (the kernel's own: no extra library, nothing to unload). */
-struct KernelToast
-{
-    std::int32_t type, req_id, priority, msg_id, target_id, user_id, unk1, unk2, app_id, error_num, unk3;
-    std::uint8_t use_icon_image_uri;
-    char message[1024];
-    char icon_uri[1024];
-    char unk[1024];
-    std::uint8_t pad[3];
-} __attribute__((packed));
-static_assert(sizeof(KernelToast) == 0xc30, "the kernel toast is 0xc30 bytes");
+#include "../toast.h"
 
-std::string json_quote(const std::string &s)
-{
-    std::string o = "\"";
-    for (unsigned char c : s)
-    {
-        if (c == '"' || c == '\\') { o += '\\'; o += char(c); }
-        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-        else o += char(c);
-    }
-    return o + "\"";
-}
-
-void toast(const std::string &text)
-{
-    /* A system toast, the way Porpoise's notification relay posts one (logged, so it shows). */
-    static unsigned count = 0;
-    char id[32];
-    std::snprintf(id, sizeof id, "%u", 100000000u + (unsigned(std::time(nullptr)) % 800000u) * 1000u + (count++ % 1000u));
-    char created[40];
-    const std::time_t now = std::time(nullptr);
-    std::tm tm{};
-    gmtime_r(&now, &tm);
-    std::strftime(created, sizeof created, "%Y-%m-%dT%H:%M:%S.000Z", &tm);
-    const std::string j = "{\"rawData\":{\"viewTemplateType\":\"InteractiveToastTemplateB\",\"channelType\":\"Downloads\","
-                          "\"useCaseId\":\"IDC\",\"toastOverwriteType\":\"No\",\"isImmediate\":true,\"priority\":100,"
-                          "\"viewData\":{\"message\":{\"body\":" + json_quote(text) + "}}},\"createdDateTime\":" +
-                          json_quote(created) + ",\"localNotificationId\":" + json_quote(id) + "}";
-    if (sceNotificationSend(0xFE, true, j.c_str()) == 0)
-    {
-        log_line("toast: %s", text.c_str());
-        return;
-    }
-    KernelToast req;
-    std::memset(&req, 0, sizeof req);
-    std::snprintf(req.message, sizeof req.message, "%s", text.c_str());
-    sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
-    log_line("toast: %s", text.c_str());
-}
+/* A PS5 pop-up: a short title, and a line under it. */
+void toast(const std::string &title, const std::string &line) { rs_toast(title.c_str(), line.c_str(), 100000000u); }
 
 /* (2.7.1) The homebrew folders the store can be in: the console's, the extended storage
  * drives' and the USB drives'. */
@@ -351,22 +305,20 @@ bool store_on_home()
  * really is on the home screen, up to three minutes, saying why when it isn't. */
 void wait_for_home(const std::string &version)
 {
-    const std::string v = version.empty() ? "" : version; /* "RecompStore 2.2.3 is installed", or no number */
+    const std::string who = version.empty() ? std::string("It") : "Version " + version;
     bool deferred = false;
     if (!smp_rescan(true, &deferred))
     {
-        toast("RecompStore " + (v.empty() ? "" : v + " ") + "is installed. Start ShadowMountPlus to add it to your home screen.");
+        toast("RecompStore Installed", "Start ShadowMountPlus to add it to your home screen.");
         return;
     }
     if (store_on_home())
     {
         log_line("the store is on the home screen");
-        toast("RecompStore " + (v.empty() ? "" : v + " ") + "is installed and on your home screen.");
+        toast("RecompStore Installed", who + (version.empty() ? "'s on your home screen." : " is on your home screen."));
         return;
     }
-    const std::string who = "RecompStore " + (v.empty() ? "" : v + " ");
-    toast(deferred ? who + "is installed. Close the app that's still open (Options > Close Application) and it appears on your home screen."
-                   : who + "is installed. Adding it to your home screen...");
+    toast("RecompStore Installed", deferred ? "Close the app that's still open to add it to your home screen." : "Adding it to your home screen\xE2\x80\xA6");
     bool told_open = deferred;
     for (int t = 0; t < 180; t += 3)
     {
@@ -374,7 +326,7 @@ void wait_for_home(const std::string &version)
         if (store_on_home())
         {
             log_line("the store is on the home screen after %d s", t + 3);
-            toast("RecompStore is on your home screen.");
+            toast("RecompStore Is Ready", "It's on your home screen.");
             return;
         }
         if ((t + 3) % 15 == 0)
@@ -384,12 +336,12 @@ void wait_for_home(const std::string &version)
             if (d && !told_open)
             {
                 told_open = true;
-                toast("Close the app that's still open (Options > Close Application). RecompStore appears on your home screen right after.");
+                toast("Close the Open App", "RecompStore appears on your home screen right after.");
             }
         }
     }
     log_line("the store still isn't on the home screen after 3 minutes");
-    toast("RecompStore is installed but didn't reach your home screen. Restart the PS5, load ShadowMountPlus, and it shows up.");
+    toast("RecompStore Installed", "To see it on your home screen, restart the PS5 and load ShadowMountPlus.");
 }
 
 int open_store()
@@ -672,13 +624,16 @@ int main()
             /* Never over a store that's still open. */
             log_line("the store is still open after 10 s; not updating");
             write_file(kJobDir + "/status.txt", "token=" + token + "\nphase=failed\nerror=The store didn't close.\n");
-            toast("RecompStore didn't close, so it wasn't updated. Try again from Downloads.");
+            toast("Update Didn't Start", "RecompStore was still open. Try again from Downloads.");
             sleep(3);
             finish(2);
         }
         usleep(300 * 1000);
     }
-    toast(updating ? "RecompStore: updating\xE2\x80\xA6" : "RecompStore: installing\xE2\x80\xA6");
+    if (updating)
+        toast("Updating RecompStore", "It opens again when it's done.");
+    else
+        toast("Installing RecompStore", "It appears on your home screen when it's done.");
 
     std::string why, installed, newer;
     bool ok = false, own_copy = false;
@@ -833,7 +788,7 @@ int main()
         if (updating)
         {
             smp_rescan(false);
-            toast("RecompStore updated to " + v + ".");
+            toast("RecompStore Updated", "You have version " + v + ".");
         }
         else
             wait_for_home(v);
@@ -843,14 +798,14 @@ int main()
         /* (2.2.3 hotfix) Nothing to install, but it may be missing from the home screen. */
         log_line("nothing installed; making sure the store %s is on the home screen", newer.c_str());
         if (store_on_home())
-            toast("RecompStore is already installed, and it's newer than this installer. Update it from Downloads.");
+            toast("Already Installed", "Your RecompStore is newer than this installer. Update it from Downloads.");
         else
             wait_for_home("");
     }
     else
     {
         log_line("failed: %s", why.c_str());
-        toast("RecompStore couldn't be " + std::string(updating ? "updated" : "installed") + ". " + why);
+        toast(updating ? "Update Failed" : "Install Failed", why);
     }
     if (updating)
     {

@@ -41,7 +41,7 @@ sig-obj/%.o: ../../src/monocypher/%.c $(wildcard ../../src/monocypher/*.h)
 embed.o: embed.S $(EMBED_ZIP)
 	$(CC) -c -DRS_EMBED_PATH='"$(abspath $(EMBED_ZIP))"' -o $@ embed.S
 
-$(ELF): $(SRC) $(EXTRA) $(LZMA_O) $(SIG_O) ../../src/store_zip.hpp ../../src/store_json.hpp ../../src/store_sha256.hpp ../../src/porpoise_http.hpp ../../src/rs_sig.h
+$(ELF): $(SRC) ../toast.h ../toast_icon.inc $(EXTRA) $(LZMA_O) $(SIG_O) ../../src/store_zip.hpp ../../src/store_json.hpp ../../src/store_sha256.hpp ../../src/porpoise_http.hpp ../../src/rs_sig.h
 	$(CXX) $(CXXFLAGS) -o $@ $(SRC) $(EXTRA) $(LZMA_O) $(SIG_O) $(LIBS)
 	$(PS5_PAYLOAD_SDK)/bin/llvm-strip --strip-debug $@ 2>/dev/null || true
 

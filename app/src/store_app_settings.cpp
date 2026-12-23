@@ -20,9 +20,11 @@ using Sfx = porpoise::sound::Effect;
 
 namespace
 {
-constexpr float kRowW = 1032, kRowH = 88, kPitch = 98, kHeadH = 48; /* a group's heading, over its first row */
+constexpr float kRowH = 88, kPitch = 98, kHeadH = 48; /* a group's heading, over its first row */
 constexpr float kFirst = 258;                                      /* where the list starts: its first heading */
-constexpr float kPanelX = 1184, kPanelW = 640, kPanelY = 274;
+constexpr float kPanelW = 640, kPanelY = 274, kPanelGap = 56; /* what the focused row does, beside the list */
+float row_w() { return page_w() - kPanelW - kPanelGap; }
+float panel_x() { return kX + page_w() - kPanelW; }
 
 /* The backdrops and the Library's views, in the order they're offered: the number each is kept as. */
 constexpr int kBackdrops[4] = {1, 2, 3, 0};
@@ -41,7 +43,7 @@ std::string bare(const std::string &v) { return v.substr(std::min(v.size(), std:
 
 std::vector<Store::SetRow> Store::set_rows(int page) const
 {
-    return page == SetLook ? set_look() : page == SetSmp ? set_smp() : page == SetSources ? set_sources() : page == SetRedeem ? set_codes()
+    return page == SetLook ? set_look() : page == SetHome ? set_home() : page == SetSmp ? set_smp() : page == SetSources ? set_sources() : page == SetRedeem ? set_codes()
            : page == SetSaves ? set_saves() : set_main();
 }
 
@@ -89,7 +91,7 @@ std::vector<Store::SetRow> Store::set_main() const
     }
 
     group = tr("Display");
-    add(SetLook, SetRow::Go, tr("Customization"), tr("How the store looks"), tr("The backdrop, the colors, the first section you see, and how your Library is laid out."));
+    add(SetLook, SetRow::Go, tr("Customization"), tr("How the store looks"), tr("Home's rows, how big everything is, the backdrop, the colors, and how your Library is laid out."));
     {
         const std::string now = prefs_.language == 0 ? std::string(tr("Same as your PS5")) + " (" + language_choice(int(language()) + 1) + ")" : language_choice(prefs_.language);
         add(SetLanguage, SetRow::Button, tr("Language"), now, tr("The store's text, and what developers write about their games when a translation is ready.")).button = trc("button", "Change");
@@ -192,10 +194,21 @@ std::vector<Store::SetRow> Store::set_look() const
            prefs_.accent == 0 ? tr("Taken from the cover of the game you're on.") : tr("The same color everywhere."));
     choice(SetTheme, "", tr("Theme"), tr("Dark, or black for OLED screens"), {tr("Dark"), "OLED"}, prefs_.oled, prefs_.oled ? tr("True black behind everything, so an OLED screen's pixels turn off.") : tr("A deep navy blue."));
 
+    const char *const sized[3] = {tr("The most on the screen. For a monitor, or when you sit close."), tr("Right for most TVs."), tr("Everything bigger, to read from across the room.")};
+    const int z = std::clamp(prefs_.ui_size, 0, 2);
+    choice(SetSize, "", tr("Interface Size"), tr("How big everything is"), {tr("Small"), tr("Medium"), tr("Large")}, z, sized[z]);
+
     const int s = place_in(kStarts, 3, prefs_.start_tab), v = place_in(kLibViews, 4, prefs_.lib_view);
     choice(SetStart, tr("Home and Library"), tr("Opens On"), tr("The first section you see"), {tr("Home"), tr("Catalog"), tr("Library")}, s, tr("Where the store starts."));
-    choice(SetHomeShows, "", tr("Home Shows"), tr("Pin games from their Options"), {tr("Your Games"), tr("Pinned Games")}, prefs_.home_pins,
-           prefs_.home_pins ? tr("Only the games you pinned, in the order you pinned them.") : tr("Your games, the newest first, with the pinned ones in front."));
+    {
+        SetRow r;
+        r.id = SetHome;
+        r.kind = SetRow::Go;
+        r.title = tr("Home Rows");
+        r.sub = tr("What Home shows, and in what order");
+        r.about = tr("Turn rows on and off, and put them in the order you like: the latest games, what's trending, the most liked, your own games and more.");
+        out.push_back(std::move(r));
+    }
     const char *const laid[4] = {tr("Tall covers, seven across."), tr("Each game's own wide art."), tr("One game to a line, with its version."), tr("A row of game cases you flick through.")};
     choice(SetLibView, "", tr("Library View"), tr("How your games are laid out"), {tr("Covers"), tr("Wide"), tr("List"), tr("Cover Flow")}, v, laid[v]);
     choice(SetLibOrder, "", tr("Library Order"), tr("Pinned games always come first"), {tr("Name"), tr("Newest"), tr("Updates")}, std::clamp(prefs_.lib_order, 0, 2),
@@ -204,6 +217,35 @@ std::vector<Store::SetRow> Store::set_look() const
 
     flip(SetMotion, tr("Extras"), tr("Reduce Motion"), tr("Less movement on every screen"), prefs_.reduced_motion, tr("Pages and lists change at once, and the backdrop holds still."));
     flip(SetAdvanced, "", tr("Advanced Details"), tr("Title IDs and folders on each game's page"), prefs_.advanced, tr("Shows where each app is on this PS5 and the ID the system knows it by."));
+    return out;
+}
+
+/* Home Rows: a switch for each, in their order. */
+std::vector<Store::SetRow> Store::set_home() const
+{
+    std::vector<SetRow> out;
+    for (const HomeRow &h : home_rows())
+    {
+        bool picks = h.key != "picks"; /* (only when there are any) */
+        for (const Section &sec : catalog_.sections)
+            picks = picks || sec.type == "developer" || sec.type == "collection" || ((sec.type == "games" || sec.type == "spotlight") && !sec.all && sec.category.empty() && !sec.ids.empty());
+        if (!picks) continue;
+        SetRow r;
+        r.id = SetHomeRow;
+        r.arg = h.key;
+        r.kind = SetRow::Switch;
+        r.title = h.title;
+        r.value = h.on;
+        r.about = home_moving_ ? tr("Up and Down move it. Press X when it's where you want it.") : tr("Press X to show or hide this row on Home. Press Square to move it.");
+        out.push_back(std::move(r));
+    }
+    SetRow r;
+    r.id = SetHomeReset;
+    r.kind = SetRow::Button;
+    r.title = tr("Back to How It Was");
+    r.button = trc("button", "Reset");
+    r.about = tr("Puts Home's rows back the way they came.");
+    out.push_back(std::move(r));
     return out;
 }
 
@@ -346,6 +388,7 @@ void Store::open_sub(int id)
     sub_was_ = sub_;
     sub_ = id;
     sub_t_ = 0;
+    home_moving_ = 0;
     settings_note_.clear();
     if (id != SetNone)
     {
@@ -400,7 +443,7 @@ void Store::set_change(const SetRow &r, int step)
     case SetAccent: prefs_.accent = v; break;
     case SetTheme: prefs_.oled = v == 1; break;
     case SetStart: prefs_.start_tab = kStarts[v]; break;
-    case SetHomeShows: prefs_.home_pins = v == 1; home_rev_ = ~0u; break;
+    case SetSize: prefs_.ui_size = v; home_rev_ = ~0u; break;
     case SetLibView: prefs_.lib_view = kLibViews[v]; break;
     case SetLibOrder: prefs_.lib_order = v; break;
     case SetCase: prefs_.case_color = v; break;
@@ -422,7 +465,7 @@ void Store::set_press(const SetRow &r)
     switch (r.id)
     {
     case SetCheck: open_panel(PanelSetup); return;
-    case SetStorage: case SetFiles: case SetSaves: case SetSmp: case SetLook: case SetLink: case SetSources: case SetRedeem: case SetHow: case SetAbout:
+    case SetStorage: case SetFiles: case SetSaves: case SetSmp: case SetLook: case SetHome: case SetLink: case SetSources: case SetRedeem: case SetHow: case SetAbout:
         open_sub(r.id);
         return;
     case SetLanguage: open_language(); return;
@@ -432,6 +475,19 @@ void Store::set_press(const SetRow &r)
         if (sounds_on_) play(int(Sfx::Select));
         return;
     case SetBootSound: flip(prefs_.boot_sound); return;
+    case SetHomeRow:
+    {
+        auto rows = home_rows();
+        for (HomeRow &h : rows)
+            if (h.key == r.arg) h.on = !h.on;
+        keep_home_rows(rows);
+        play(int(Sfx::Select));
+        return;
+    }
+    case SetHomeReset:
+        keep_home_rows({});
+        play(int(Sfx::Select));
+        return;
     case SetMotion: flip(prefs_.reduced_motion); return;
     case SetAdvanced: flip(prefs_.advanced); return;
     case SetAuto:
@@ -526,7 +582,11 @@ void Store::update_settings40(float dt, bool l, bool r, bool u, bool d)
             play(int(Sfx::Back));
             return;
         }
-        open_sub(SetNone);
+        if (home_moving_) { home_moving_ = 0; play(int(Sfx::Back)); return; }
+        const bool home = sub_ == SetHome && sub_home_;
+        open_sub(sub_ == SetHome && !sub_home_ ? SetLook : SetNone);
+        sub_home_ = false;
+        if (home) go_tab(Discover, -1); /* it was opened there */
         return;
     }
     if (sub_ == SetStorage) { update_storage40(dt, u, d); return; }
@@ -547,6 +607,31 @@ void Store::update_settings40(float dt, bool l, bool r, bool u, bool d)
     const int n = int(rows.size());
     if (n == 0) return;
     const int at = std::clamp(s.at + (d ? 1 : 0) - (u ? 1 : 0), 0, n - 1);
+    if (sub_ == SetHome)
+    {
+        /* Square picks a row up; Up and Down carry it; Square or Cross puts it down. */
+        const bool row = rows[std::size_t(s.at)].id == SetHomeRow;
+        if (pressed(pad::BtnSquare) && row)
+        {
+            home_moving_ = !home_moving_;
+            play(int(home_moving_ ? Sfx::Open : Sfx::Select));
+            return;
+        }
+        if (home_moving_)
+        {
+            if (pressed(pad::BtnCross)) { home_moving_ = 0; play(int(Sfx::Select)); return; }
+            if (at != s.at && rows[std::size_t(at)].id == SetHomeRow)
+            {
+                auto order = home_rows();
+                auto place = [&](const std::string &key) { return std::find_if(order.begin(), order.end(), [&](const HomeRow &h) { return h.key == key; }); };
+                std::iter_swap(place(rows[std::size_t(s.at)].arg), place(rows[std::size_t(at)].arg));
+                keep_home_rows(order);
+                s.at = at;
+                play(int(Sfx::Move));
+            }
+            return;
+        }
+    }
     if (at != s.at)
     {
         s.at = at;
@@ -567,6 +652,7 @@ void Store::sub_title(std::string &title, std::string &line) const
     switch (sub_)
     {
     case SetLook: title = tr("Customization"); line = tr("How the store looks"); break;
+    case SetHome: title = tr("Home Rows"); line = tr("What Home shows, and in what order."); break;
     case SetSmp: title = "ShadowMountPlus"; line = tr("Puts installed games on your home screen."); break;
     case SetSources: title = tr("Sources"); line = tr("Apps from a GitHub repo, or from a list of repos someone made."); break;
     case SetRedeem: title = tr("Redeem a Code"); line = tr("Got a code to test a game before it's out? Enter it here."); break;
@@ -600,9 +686,9 @@ void Store::draw_switch40(Gfx &gfx, float right, float cy, bool on)
 
 void Store::draw_set_row(Gfx &gfx, const SetRow &r, float y, float k)
 {
-    draw_line(gfx, kX, y, kRowW, kRowH, k);
-    const float x = kX + 6 * k, right = x + kRowW - 27, mid = y + kRowH / 2;
-    float room = kRowW - 54;
+    draw_line(gfx, kX, y, row_w(), kRowH, k);
+    const float x = kX + 6 * k, right = x + row_w() - 27, mid = y + kRowH / 2;
+    float room = row_w() - 54;
     /* What's at its right end. */
     if (r.kind == SetRow::Go)
     {
@@ -659,6 +745,14 @@ void Store::draw_set_row(Gfx &gfx, const SetRow &r, float y, float k)
         room -= w + 22;
     }
     float tx = x + 27;
+    if (r.id == SetHomeRow && home_moving_ && k > 0.01f)
+    {
+        /* Picked up: arrows beside its name. */
+        ico(gfx, Ico::ChevronUp, tx + 13, mid - 13, 24, tone(k));
+        ico(gfx, Ico::ChevronDown, tx + 13, mid + 13, 24, tone(k));
+        tx += 44 * k;
+        room -= 44;
+    }
     if (r.id == SaveApp || r.id == CodeApp)
         if (const App *a = find(r.arg))
         {
@@ -667,8 +761,8 @@ void Store::draw_set_row(Gfx &gfx, const SetRow &r, float y, float k)
             tx += 52 + 20;
             room -= 72;
         }
-    body(gfx, 500, 22, tx, y + 31.5f, C(kFrost), fit(gfx, body_font(500), 22 * kBodyK, room, r.title));
-    body(gfx, 400, 18, tx, y + 58.9f, r.warn ? C(0xFFC2A8) : C(kMuted), fit(gfx, body_font(400), 18 * kBodyK, room, r.sub));
+    body(gfx, 500, 22, tx, r.sub.empty() ? mid : y + 31.5f, C(kFrost), fit(gfx, body_font(500), 22 * kBodyK, room, r.title));
+    if (!r.sub.empty()) body(gfx, 400, 18, tx, y + 58.9f, r.warn ? C(0xFFC2A8) : C(kMuted), fit(gfx, body_font(400), 18 * kBodyK, room, r.sub));
 }
 
 void Store::draw_set_list(Gfx &gfx, int page, float slide)
@@ -692,10 +786,9 @@ void Store::draw_set_list(Gfx &gfx, int page, float slide)
         y += kPitch;
     }
     const float end = y - (kPitch - kRowH) + 34;
-    if (n) s.to = std::clamp(ys[std::size_t(s.at)] + kRowH / 2 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, end - kFootY));
-    s.y = prefs_.reduced_motion ? s.to : approach(s.y, s.to, dt_, 12.f);
-    if (std::fabs(s.y - s.to) < 0.4f) s.y = s.to;
-    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), kFootY - kTopEnd + 8, kTopFade);
+    if (n) s.to = std::clamp(ys[std::size_t(s.at)] + kRowH / 2 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, end - foot_y()));
+    ease_to(s.y, s.to, dt_, 17);
+    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), foot_y() - kTopEnd + 8, kTopFade);
     draw_title(gfx, title, line, slide - s.y);
     if (n == 0)
     {
@@ -709,9 +802,17 @@ void Store::draw_set_list(Gfx &gfx, int page, float slide)
         {
             if ((i == s.at) != (pass == 1)) continue;
             const SetRow &r = rows[std::size_t(i)];
-            const float ry = ys[std::size_t(i)] - s.y + slide;
-            if (!r.group.empty() && ry > kTopEnd - 40 && ry < kFootY + 60) draw_group(gfx, r.group, kX + 8, ry - 21);
-            if (ry > kFootY + 30 || ry + kRowH < kTopEnd - 40) continue;
+            float ry = ys[std::size_t(i)] - s.y + slide;
+            if (r.id == SetHomeRow)
+            {
+                /* A row that changed places glides to its new one. */
+                auto at = k_.find("hr/" + r.arg);
+                if (at == k_.end()) at = k_.emplace("hr/" + r.arg, ys[std::size_t(i)]).first;
+                ease_to(at->second, ys[std::size_t(i)], dt_, 20);
+                ry += at->second - ys[std::size_t(i)];
+            }
+            if (!r.group.empty() && ry > kTopEnd - 40 && ry < foot_y() + 60) draw_group(gfx, r.group, kX + 8, ry - 21);
+            if (ry > foot_y() + 30 || ry + kRowH < kTopEnd - 40) continue;
             draw_set_row(gfx, r, ry, focus_k("set" + std::to_string(page) + "/" + std::to_string(r.id) + r.arg, i == s.at && here));
         }
     draw_set_panel(gfx, rows[std::size_t(s.at)], page);
@@ -721,7 +822,7 @@ void Store::draw_set_list(Gfx &gfx, int page, float slide)
 /* Beside the list: the focused row's name, its value large when it has several, and what it does. */
 void Store::draw_set_panel(Gfx &gfx, const SetRow &r, int page)
 {
-    const float x = kPanelX, w = kPanelW, in = 49, iw = w - in * 2;
+    const float x = panel_x(), w = kPanelW, in = 49, iw = w - in * 2;
     const auto name = wrap(gfx, Font::ExtraBold, 42 * kHeadK, iw, r.title, 2);
     std::vector<std::string> text;
     {
@@ -739,7 +840,7 @@ void Store::draw_set_panel(Gfx &gfx, const SetRow &r, int page)
     const bool values = r.kind == SetRow::Choice && !r.choices.empty();
     float y = kPanelY;
     const float th = 88 + 46.2f * float(name.size()) + 20 + (values ? 130 : 0) + 33 * float(text.size()) + (more.empty() ? 0 : 22 + 30 * float(more.size())) + 49;
-    const float h = std::min(std::max(420.f, th), kFootY - 24 - y);
+    const float h = std::min(std::max(420.f, th), foot_y() - 24 - y);
     gfx.panel(x, y, w, h, prefs_.oled ? C(0x0B0F18, 0.94f) : C(0x14283C, 0.92f), 0.72f, 28, C(kFrost, 0.1f), 1.f);
     body(gfx, 700, 18, x + in, y + 59, C(kCyan), page == SetSaves ? tr("Saves") : page == SetRedeem && r.id == CodeApp ? tr("Game") : tr("Setting"), Align::Left, 2.5f);
     y += 88 + 23.1f;
@@ -777,14 +878,14 @@ void Store::draw_link40(Gfx &gfx)
     std::string title, line;
     sub_title(title, line);
     /* The devices make the page longer than the screen: it moves up to show the focused one. */
-    const float first = 712, to = std::clamp(first + float(std::max(0, link_row_)) * kPitch - 760, 0.f, std::max(0.f, first + 48 + float(li.devices.size()) * kPitch + 24 - kFootY));
-    sto_y_ = prefs_.reduced_motion ? to : approach(sto_y_, link_row_ > 0 ? to : 0.f, dt_, 12.f);
+    const float first = 712, to = std::clamp(first + float(std::max(0, link_row_)) * kPitch - 760, 0.f, std::max(0.f, first + 48 + float(li.devices.size()) * kPitch + 24 - foot_y()));
+    ease_to(sto_y_, link_row_ > 0 ? to : 0.f, dt_, 17);
     const float dy = -sto_y_;
-    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), kFootY - kTopEnd + 8, kTopFade);
+    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), foot_y() - kTopEnd + 8, kTopFade);
     draw_title(gfx, title, line, dy);
     const float x = kX, y = 288 + dy, qs = 336;
     const bool have = li.code_state == 2 && !li.url.empty();
-    gfx.panel(x, y, kPageW, qs + 52, prefs_.oled ? C(0x0B0F18, 0.94f) : C(0x14283C, 0.92f), 0.72f, 28, C(kFrost, 0.1f), 1.f);
+    gfx.panel(x, y, page_w(), qs + 52, prefs_.oled ? C(0x0B0F18, 0.94f) : C(0x14283C, 0.92f), 0.72f, 28, C(kFrost, 0.1f), 1.f);
     if (have) draw_qr(gfx, li.url, x + 26, y + 26, qs);
     else
     {
@@ -797,7 +898,7 @@ void Store::draw_link40(Gfx &gfx)
         }
         else draw_spinner(gfx, x + 26 + qs / 2, y + 26 + qs / 2, 22);
     }
-    const float tx = x + 26 + qs + 52, tw = kPageW - (26 + qs + 52) - 49;
+    const float tx = x + 26 + qs + 52, tw = page_w() - (26 + qs + 52) - 49;
     body(gfx, 700, 18, tx, y + 58, C(kCyan), tr("Your Code"), Align::Left, 2.5f);
     const std::string code = li.code.size() == 6 ? li.code.substr(0, 3) + " " + li.code.substr(3) : li.code;
     gfx.text_mid(Font::ExtraBold, 78, tx, y + 122, C(kFrost, have ? 1.f : 0.25f), Align::Left, have ? code : std::string("--- ---"), 4);
@@ -817,7 +918,7 @@ void Store::draw_link40(Gfx &gfx)
     {
         const LinkDevice &d = li.devices[i];
         const float ry = first + 38 + float(i) * kPitch + dy;
-        if (ry > kFootY + 30) break;
+        if (ry > foot_y() + 30) break;
         const bool on = link_row_ == int(i) + 1;
         SetRow r;
         r.kind = SetRow::Button;
@@ -846,7 +947,7 @@ void Store::draw_how(Gfx &gfx)
                                   tr("Make an image of your own copy, usually an .iso file. Each game's page says exactly which one it needs."),
                                   tr("On a USB drive, over FTP, or straight from your phone in Settings. Anywhere on the PS5 is fine."),
                                   tr("On the game's page, choose the file. RecompStore takes out what the game needs. You do it once: updates keep your files and saves.")};
-    const float w = 414, gap = 24, y = 290, h = 460;
+    const float gap = 24, w = (page_w() - 3 * gap) / 4, y = 290, h = 460;
     for (int i = 0; i < 4; ++i)
     {
         const float x = kX + float(i) * (w + gap);
@@ -869,7 +970,7 @@ void Store::draw_about_store(Gfx &gfx)
     sub_title(title, line);
     draw_title(gfx, title, line);
     /* What it is and isn't, at the left; this PS5 and where to get help, at the right. */
-    const float x = kX, y = 288, w = 1032, in = 40, iw = w - in * 2;
+    const float x = kX, y = 288, w = row_w(), in = 40, iw = w - in * 2;
     const auto a = wrap(gfx, body_font(400), 21 * kBodyK, iw,
                         tr("RecompStore doesn't host any game files or copyrighted game content, and neither do the GitHub repositories it links to. They hold only the ports and their tools. Every game needs your own legally "
                            "obtained copy, which you set up yourself. Title Updates the store downloads for you come from XboxUnity's community archive; RecompStore doesn't host them either."), 7);
@@ -895,7 +996,7 @@ void Store::draw_about_store(Gfx &gfx)
     if (!catalog_.discord.empty()) facts.push_back({tr("Get Help"), catalog_.discord.rfind("https://", 0) == 0 ? catalog_.discord.substr(8) : catalog_.discord});
     if (!catalog_.kofi.empty()) facts.push_back({tr("Support It"), catalog_.kofi.rfind("https://", 0) == 0 ? catalog_.kofi.substr(8) : catalog_.kofi});
     facts.push_back({tr("Source Code"), "github.com/elripalda/RecompStore"});
-    const float px = kPanelX, pw = kPanelW, ph = 40 + 78 * float(facts.size()) + 16;
+    const float px = panel_x(), pw = kPanelW, ph = 40 + 78 * float(facts.size()) + 16;
     gfx.panel(px, y, pw, ph, C(kFrost, 0.06f), 1.f, 28, C(kFrost, 0.12f), 1.f);
     for (std::size_t i = 0; i < facts.size(); ++i)
     {

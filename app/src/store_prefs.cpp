@@ -76,12 +76,13 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     StorePrefs p;
     const int st = int(j["startTab"].integer(0));
     p.start_tab = st == 1 || st == 8 ? st : st >= 4 && st <= 7 ? 8 : 0; /* Library, Catalog (4.0: it has the old parts' tabs in it); else Home */
-    p.lib_view = std::clamp(int(j["libraryLook"].integer(3)), 0, 3);
+    p.lib_view = std::clamp(int(j["libraryAs"].integer(0)), 0, 3);
     p.lib_order = std::clamp(int(j["libraryOrder"].integer(0)), 0, 2);
     p.backdrop = std::clamp(int(j["backdrop"].integer(0)), 0, 3);
     p.accent = std::clamp(int(j["accent"].integer(0)), 0, 4); /* (4.0) */
     p.oled = j["oled"].boolean(false);
-    p.home_pins = j["homePins"].boolean(false);
+    p.ui_size = std::clamp(int(j["interfaceSize"].integer(1)), 0, 2);
+    read_list(j["homeRows"], p.home_rows, 40, 40);
     p.case_color = std::clamp(int(j["caseColor"].integer(0)), 0, 1);
     p.clock = std::clamp(int(j["clock"].integer(0)), 0, 2);
     p.reduced_motion = j["reducedMotion"].boolean(false);
@@ -120,12 +121,12 @@ bool save_prefs_file(const std::string &path, const StorePrefs &p)
     auto yes = [](bool b) { return b ? "true" : "false"; };
     std::string t = "{";
     t += "\"startTab\":" + std::to_string(p.start_tab);
-    t += ",\"libraryLook\":" + std::to_string(p.lib_view);
+    t += ",\"libraryAs\":" + std::to_string(p.lib_view);
     t += ",\"libraryOrder\":" + std::to_string(p.lib_order);
     t += ",\"backdrop\":" + std::to_string(p.backdrop);
     t += ",\"accent\":" + std::to_string(p.accent); /* (4.0) */
     t += std::string(",\"oled\":") + yes(p.oled);
-    t += std::string(",\"homePins\":") + yes(p.home_pins);
+    t += ",\"interfaceSize\":" + std::to_string(p.ui_size) + ",\"homeRows\":" + json_list(p.home_rows);
     t += ",\"caseColor\":" + std::to_string(p.case_color);
     t += ",\"clock\":" + std::to_string(p.clock);
     t += std::string(",\"reducedMotion\":") + yes(p.reduced_motion);

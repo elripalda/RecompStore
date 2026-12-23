@@ -1,6 +1,6 @@
-/* RecompStore 4.0 - Home: the player's games and emulators (or the popular ones, before there are
- * any) under the focused one's art, then Browse, what's trending, the admin's own rows, what's
- * coming, and the player's sources.
+/* RecompStore 4.0 - Home: what there is to get. The focused one's art and name, the categories, then
+ * the newest games and apps on the first screen; what's trending, the popular ones and what's coming
+ * under them. Which rows, and in what order, is the player's (Customization > Home Rows).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "store_app.hpp"
@@ -19,38 +19,103 @@ using Sfx = porpoise::sound::Effect;
 namespace
 {
 constexpr std::size_t kRowMost = 24;   /* a row's tiles: past that, the Catalog */
-constexpr float kRow0 = 440, kRow1 = 752, kRow2 = 1014; /* the titles of the first screen's two rows, and of what's under it */
-constexpr float kTitleGap = 51.7f, kUnder = 65, kBetween = 48; /* title to tiles; the words under a tile; row to row */
+constexpr std::size_t kRankMost = 10;  /* Trending's: a top ten */
+constexpr float kTitleGap = 57, kFirstGap = 55, kUnder = 65, kBetween = 48; /* title to tiles (and on the first screen); the words under a tile; row to row */
+
+/* The rows Home can have, in the order they come in. */
+struct RowKind { const char *key, *title; bool on; };
+constexpr RowKind kRows[] = {
+    {"new", N_("Latest Games"), true},
+    {"newapps", N_("Latest Emulators and Apps"), true},
+    {"trending", N_("Trending This Week"), true},
+    {"popemus", N_("Popular Emulators"), true},
+    {"picks", N_("Picked by RecompStore"), true},
+    {"pins", N_("Pinned"), true},
+    {"sources", N_("From Your Sources"), true},
+    {"popgames", N_("Popular Games"), false},
+    {"popapps", N_("Popular Apps and Tools"), false},
+    {"updated", N_("Recently Updated"), false},
+    {"liked", N_("Most Liked"), false},
+    {"mine", N_("Your Games"), false},
+    {"mineapps", N_("Your Emulators and Apps"), false},
+    {"soon", N_("Coming Soon"), true},
+};
 
 bool has(const std::vector<const App *> &v, const App *a) { return std::find(v.begin(), v.end(), a) != v.end(); }
+
+/* The first screen: what's at the top, by how tall the page is (1080 to 1350). */
+struct Top { float logo_h, meta_y, parts_y, row_y; };
+Top top_of_home()
+{
+    const float e = canvas_h - 1080;
+    Top t;
+    t.logo_h = 112 + 0.2f * e;
+    t.meta_y = 178 + t.logo_h + 29;
+    t.parts_y = t.meta_y + 33;
+    t.row_y = t.parts_y + 72 + 24 + 0.03f * e;
+    return t;
+}
 } // namespace
+
+std::vector<Store::HomeRow> Store::home_rows() const
+{
+    std::vector<HomeRow> out;
+    /* As the player left them ("-" before a hidden one), then the ones a newer store brought, each after
+     * the one it comes after by default. */
+    for (const std::string &p : prefs_.home_rows)
+        for (const RowKind &k : kRows)
+            if (p == k.key || p == std::string("-") + k.key)
+                if (std::find_if(out.begin(), out.end(), [&](const HomeRow &r) { return r.key == k.key; }) == out.end())
+                    out.push_back({k.key, tr(k.title), p[0] != '-'});
+    std::string before;
+    for (const RowKind &k : kRows)
+    {
+        const auto same = [&](const std::string &key) { return std::find_if(out.begin(), out.end(), [&](const HomeRow &r) { return r.key == key; }); };
+        if (same(k.key) == out.end())
+            out.insert(before.empty() ? out.begin() : same(before) + 1, {k.key, tr(k.title), k.on});
+        before = k.key;
+    }
+    return out;
+}
+
+void Store::keep_home_rows(const std::vector<HomeRow> &rows)
+{
+    prefs_.home_rows.clear();
+    for (const HomeRow &r : rows) prefs_.home_rows.push_back((r.on ? "" : "-") + r.key);
+    save_prefs();
+    home_rev_ = ~0u;
+}
 
 std::vector<const App *> Store::popular(const std::string &category, std::size_t most) const
 {
     std::vector<const App *> v;
     for (const App &a : catalog_.apps)
-        if (!a.beta && !a.custom && a.category == category && !a.payload) v.push_back(&a);
+        if (!a.beta && !a.custom && a.category == category) v.push_back(&a);
     sort_by("installs", v);
     if (v.size() > most) v.resize(most);
+    return v;
+}
+
+/* The charts' newest ("new") or last updated ("updated"): games, or everything else. */
+std::vector<const App *> Store::latest(const std::string &chart, bool games) const
+{
+    std::vector<const App *> v;
+    for (const App &a : catalog_.apps)
+        if (!a.beta && !a.custom && !a.soon && tall(a) == games) v.push_back(&a);
+    sort_by(chart, v);
+    if (v.size() > kRowMost) v.resize(kRowMost);
     return v;
 }
 
 std::vector<const App *> Store::yours(bool games) const
 {
     std::vector<const App *> v;
-    if (games && prefs_.home_pins)
-    {
-        for (const std::string &id : prefs_.pins)
-            if (const App *a = find(id); a && !a->soon) v.push_back(a);
-        return v;
-    }
     for (const App &a : catalog_.apps)
         if (tall(a) == games && !inst_v(a.id).empty()) v.push_back(&a);
-    /* Pinned first, in the player's order, then the ones installed last. */
-    auto rank = [&](const App *a) { return std::find(prefs_.pins.begin(), prefs_.pins.end(), a->id) - prefs_.pins.begin(); };
-    std::map<const App *, std::pair<long, long long>> key;
-    for (const App *a : v) key[a] = {long(rank(a)), -inst_time(a->id)};
-    std::stable_sort(v.begin(), v.end(), [&](const App *x, const App *y) { return key[x] < key[y]; });
+    /* The ones installed last come first. */
+    std::map<const App *, long long> when;
+    for (const App *a : v) when[a] = inst_time(a->id);
+    std::stable_sort(v.begin(), v.end(), [&](const App *x, const App *y) { return when[x] > when[y]; });
     return v;
 }
 
@@ -61,11 +126,10 @@ void Store::build_home()
     home_rev_ = revision_;
     home_at_ = time_;
     std::vector<Shelf> out;
-    auto add = [&](Shelf::Kind kind, const std::string &key, const std::string &title, std::vector<const App *> apps, bool tall_row = false) -> Shelf * {
+    auto add = [&](const std::string &key, const std::string &title, std::vector<const App *> apps, bool tall_row = false) -> Shelf * {
         if (apps.empty()) return nullptr;
         if (apps.size() > kRowMost) apps.resize(kRowMost);
         Shelf s;
-        s.kind = kind;
         s.key = key;
         s.title = title;
         s.apps = std::move(apps);
@@ -73,143 +137,176 @@ void Store::build_home()
         out.push_back(std::move(s));
         return &out.back();
     };
-    /* A row of the admin's: its games as covers, the rest as icons under them in a row of their own. */
-    auto mixed = [&](const std::string &key, const std::string &title, const std::vector<const App *> &apps, const std::string &coll, const std::string &dev) {
+    /* Games and the rest together: the games as covers, the others as icons under them, a row each. */
+    auto mixed = [&](const std::string &key, const std::string &title, const std::vector<const App *> &apps, const std::string &coll = "", const std::string &dev = "") {
         std::vector<const App *> games, others;
         for (const App *a : apps) (tall(*a) ? games : others).push_back(a);
         for (int i = 0; i < 2; ++i)
         {
             const auto &v = i == 0 ? games : others;
             const std::string t = i == 1 && !games.empty() ? trf("{title}: Emulators and Apps", {{"title", title}}) : title;
-            if (Shelf *s = add(Shelf::Tiles, key + (i ? "/apps" : ""), t, v, i == 0))
+            if (Shelf *s = add(key + (i ? "/apps" : ""), t, v, i == 0))
             {
                 s->coll = coll;
                 s->dev = dev;
             }
         }
     };
-    const auto mine_games = yours(true), mine_apps = yours(false);
-    const auto pop_games = popular("games", kRowMost), pop_emus = popular("emulators", kRowMost);
-    if (!mine_games.empty()) add(Shelf::Covers, "mine", prefs_.home_pins ? tr("Pinned") : tr("Your Games"), mine_games, true);
-    else add(Shelf::Covers, "popular", tr("Popular Games"), pop_games, true);
-    if (!mine_apps.empty()) add(Shelf::Icons, "mineapps", tr("Your Emulators and Apps"), mine_apps);
-    else add(Shelf::Icons, "popemus", tr("Popular Emulators"), pop_emus);
+    /* The rows set up in the admin: collections, developers, games picked by hand. */
+    auto picks = [&] {
+        for (std::size_t si = 0; si < catalog_.sections.size(); ++si)
+        {
+            const Section &sec = catalog_.sections[si];
+            const std::string key = "sec" + std::to_string(si);
+            std::vector<const App *> v;
+            auto take = [&](const std::vector<std::string> &ids) {
+                for (const std::string &id : ids)
+                    if (const App *a = find(id); a && !a->beta && !a->soon && !a->custom && !has(v, a)) v.push_back(a);
+            };
+            if (sec.type == "developer")
+            {
+                const Developer *dv = dev_by_slug(sec.dev);
+                if (!dv) continue;
+                take(sec.ids);
+                mixed(key, sec.title.empty() ? dv->name : sec.title, v, "", sec.dev);
+            }
+            else if (sec.type == "collection")
+            {
+                const Collection *c = collection(sec.collection);
+                if (!c) continue;
+                take(c->ids);
+                mixed(key, sec.title.empty() ? c->title : sec.title, v, sec.collection);
+            }
+            else if ((sec.type == "games" || sec.type == "spotlight") && !sec.all && sec.category.empty())
+            {
+                take(sec.ids);
+                mixed(key, sec.title, v);
+            }
+        }
+    };
+
     if (!catalog_.apps.empty())
     {
-        Shelf b;
-        b.kind = Shelf::Browse;
-        b.key = "browse";
-        b.title = tr("Browse");
-        out.push_back(b);
-    }
-    {
-        std::vector<const App *> t;
-        for (const std::string &id : charts_.trending)
-            if (const App *a = find(id); a && !a->beta && !a->soon && tall(*a) && !has(t, a)) t.push_back(a);
-        if (t.size() >= 4) add(Shelf::Tiles, "trending", tr("Trending This Week"), t, true);
-    }
-    if (!mine_games.empty()) add(Shelf::Tiles, "popular2", tr("Popular Games"), pop_games, true);
-    if (!mine_apps.empty()) add(Shelf::Tiles, "popemus2", tr("Popular Emulators"), pop_emus);
-    /* The rows set up in the admin, but for the ones Home has already. */
-    for (std::size_t si = 0; si < catalog_.sections.size(); ++si)
-    {
-        const Section &sec = catalog_.sections[si];
-        const std::string key = "sec" + std::to_string(si);
-        std::vector<const App *> v;
-        auto take = [&](const std::string &id) {
-            if (const App *a = find(id); a && !a->beta && !a->soon && !a->custom && !has(v, a) && (sec.category.empty() || a->category == sec.category)) v.push_back(a);
-        };
-        if (sec.type == "new" || sec.type == "updated" || (sec.type == "top" && !sec.category.empty()))
+        Shelf p;
+        p.kind = Shelf::Parts;
+        p.key = "parts";
+        out.push_back(std::move(p));
+        for (const HomeRow &r : home_rows())
         {
-            if (const auto *chart = charts_.list(sec.type))
-                for (const std::string &id : *chart) take(id);
-            mixed(key, sec.title, v, "", "");
+            if (!r.on) continue;
+            if (r.key == "new") add(r.key, r.title, latest("new", true), true);
+            else if (r.key == "newapps") add(r.key, r.title, latest("new", false));
+            else if (r.key == "trending")
+            {
+                std::vector<const App *> t;
+                for (const std::string &id : charts_.trending)
+                    if (const App *a = find(id); a && !a->beta && !a->soon && tall(*a) && !has(t, a) && t.size() < kRankMost) t.push_back(a);
+                if (t.size() >= 4)
+                    if (Shelf *s = add(r.key, r.title, t, true)) s->ranked = true;
+            }
+            else if (r.key == "popemus") add(r.key, r.title, popular("emulators", kRowMost));
+            else if (r.key == "picks") picks();
+            else if (r.key == "pins")
+            {
+                std::vector<const App *> v;
+                for (const std::string &id : prefs_.pins)
+                    if (const App *a = find(id); a && !a->soon) v.push_back(a);
+                mixed(r.key, r.title, v);
+            }
+            else if (r.key == "sources")
+            {
+                std::vector<const App *> v;
+                for (const App &a : catalog_.apps)
+                    if (a.custom) v.push_back(&a);
+                mixed(r.key, r.title, v);
+            }
+            else if (r.key == "popgames") add(r.key, r.title, popular("games", kRowMost), true);
+            else if (r.key == "popapps")
+            {
+                /* One of each after the other. */
+                const auto a = popular("apps", kRowMost / 2), t = popular("tools", kRowMost / 2);
+                std::vector<const App *> v;
+                for (std::size_t i = 0; i < std::max(a.size(), t.size()); ++i)
+                {
+                    if (i < a.size()) v.push_back(a[i]);
+                    if (i < t.size()) v.push_back(t[i]);
+                }
+                add(r.key, r.title, v);
+            }
+            else if (r.key == "updated" || r.key == "liked")
+            {
+                std::vector<const App *> v;
+                if (r.key == "updated")
+                    for (const std::string &id : charts_.updated) { if (const App *a = find(id); a && !a->beta && !a->soon && !has(v, a)) v.push_back(a); }
+                else
+                    for (const auto &kv : charts_.likes) { if (const App *a = find(kv.first); a && !a->beta && !a->soon && !has(v, a) && v.size() < kRowMost * 2) v.push_back(a); }
+                mixed(r.key, r.title, v);
+            }
+            else if (r.key == "mine" || r.key == "mineapps") add(r.key, r.title, yours(r.key == "mine"), r.key == "mine");
+            else if (r.key == "soon")
+            {
+                Shelf s;
+                s.kind = Shelf::Soon;
+                s.key = r.key;
+                s.title = r.title;
+                for (const App &a : catalog_.soon) s.apps.push_back(&a);
+                s.tall = true;
+                s.request = true;
+                out.push_back(std::move(s));
+            }
         }
-        else if (sec.type == "liked")
-        {
-            for (const auto &kv : charts_.likes) take(kv.first);
-            mixed(key, sec.title, v, "", "");
-        }
-        else if (sec.type == "developer")
-        {
-            const Developer *dv = dev_by_slug(sec.dev);
-            if (!dv) continue;
-            for (const std::string &id : sec.ids) take(id);
-            mixed(key, sec.title.empty() ? dv->name : sec.title, v, "", sec.dev);
-        }
-        else if (sec.type == "collection")
-        {
-            const Collection *c = collection(sec.collection);
-            if (!c) continue;
-            for (const std::string &id : c->ids) take(id);
-            mixed(key, sec.title.empty() ? c->title : sec.title, v, sec.collection, "");
-        }
-        else if ((sec.type == "games" || sec.type == "spotlight") && !sec.all && !sec.ids.empty())
-        {
-            for (const std::string &id : sec.ids) take(id);
-            mixed(key, sec.title, v, "", "");
-        }
+        Shelf c;
+        c.kind = Shelf::Custom;
+        c.key = "custom";
+        out.push_back(std::move(c));
     }
-    bool own_tools = false; /* the admin's rows have the apps or the tools already */
-    for (const Section &sec : catalog_.sections) own_tools = own_tools || (sec.type == "games" && (sec.category == "apps" || sec.category == "tools"));
-    if (!own_tools)
+    /* Where each one is, and how big: the categories and the first two rows make the first screen, with
+     * tiles as large as fit there (their names are in the words at the top); the rest go under it. */
+    const Top top = top_of_home();
+    const float e = canvas_h - 1080;
+    float y = top.row_y;
+    int row = 0;
+    for (Shelf &s : out)
     {
-        /* The most installed apps and tools, one after the other. */
-        const auto a = popular("apps", kRowMost / 2), t = popular("tools", kRowMost / 2);
-        std::vector<const App *> v;
-        for (std::size_t i = 0; i < std::max(a.size(), t.size()); ++i)
+        if (s.kind == Shelf::Parts)
         {
-            if (i < a.size()) v.push_back(a[i]);
-            if (i < t.size()) v.push_back(t[i]);
+            s.tw = (page_w() - 3 * 20) / 4, s.th = 72, s.step = s.tw + 20;
+            s.y = top.parts_y;
+            s.h = s.th;
+            continue;
         }
-        add(Shelf::Tiles, "tools", tr("Apps and Tools"), v);
-    }
-    {
-        Shelf s;
-        s.kind = Shelf::Soon;
-        s.key = "soon";
-        s.title = tr("Coming Soon");
-        for (const App &a : catalog_.soon) s.apps.push_back(&a);
-        s.tall = true;
-        s.request = true;
-        if (!catalog_.apps.empty()) out.push_back(std::move(s));
-    }
-    {
-        std::vector<const App *> v;
-        for (const App &a : catalog_.apps)
-            if (a.custom) v.push_back(&a);
-        mixed("sources", tr("From Your Sources"), v, "", "");
-    }
-    /* Where each one is, on the page. */
-    float y = kRow2;
-    for (std::size_t i = 0; i < out.size(); ++i)
-    {
-        Shelf &s = out[i];
-        if (s.kind == Shelf::Covers) { s.y = kRow0; s.h = 52 + s.tile_h(); }
-        else if (s.kind == Shelf::Icons) { s.y = kRow1; s.h = 52 + s.tile_h(); }
-        else
+        if (s.kind == Shelf::Custom)
         {
+            s.tw = 440, s.th = 84, s.step = s.tw;
             s.y = y;
-            s.h = kTitleGap + s.tile_h() + (s.kind == Shelf::Browse ? 0 : kUnder);
-            y += s.h + (s.kind == Shelf::Browse ? 50.6f : kBetween);
+            s.h = s.th;
+            continue;
         }
+        s.first = row++ < 2;
+        s.tw = !s.first ? 212.f : s.tall ? std::min(212.f, 154 + 0.28f * e) : std::min(212.f, 140 + 0.27f * e);
+        s.th = s.tall ? s.tw * 1.5f : s.tw;
+        s.lead = s.ranked ? s.tw * 0.54f : 0.f;
+        s.step = s.lead + s.tw + (s.first ? 22 : 26);
+        s.y = y;
+        s.h = (s.first ? kFirstGap : kTitleGap) + s.th + (s.first ? 0 : kUnder);
+        y += s.h + (s.first ? 28 : kBetween);
+        /* The first row that isn't on the first screen starts under it: nothing's cut in half there. */
+        if (row == 2) y = std::max(y + 20, foot_y() + 26);
     }
     shelves_ = std::move(out);
-    /* The row focused stays the row focused, wherever it went. */
+    /* The row focused stays the row focused, wherever it went; at first, the one under the categories. */
     int at = -1;
     for (int i = 0; i < int(shelves_.size()); ++i)
         if (shelves_[std::size_t(i)].key == home_key_) at = i;
-    if (at < 0 && home_key_ == "popular")
-        for (int i = 0; i < int(shelves_.size()); ++i)
-            if (shelves_[std::size_t(i)].kind == Shelf::Covers) at = i;
-    home_row_ = at >= 0 ? at : std::clamp(home_row_, 0, std::max(0, int(shelves_.size()) - 1));
+    if (at < 0 && home_key_.empty()) at = 1;
+    home_row_ = std::clamp(at >= 0 ? at : home_row_, 0, std::max(0, int(shelves_.size()) - 1));
 }
 
 const App *Store::home_app() const
 {
     if (shelves_.empty()) return nullptr;
     const Shelf &s = shelves_[std::size_t(std::clamp(home_row_, 0, int(shelves_.size()) - 1))];
-    if (s.kind == Shelf::Browse || s.apps.empty()) return nullptr;
+    if (s.apps.empty()) return nullptr;
     auto it = home_col_.find(s.key);
     const int c = it == home_col_.end() ? 0 : it->second;
     return c >= 0 && c < int(s.apps.size()) ? s.apps[std::size_t(c)] : nullptr;
@@ -219,8 +316,8 @@ const App *Store::home_app() const
  * on both sides. */
 float Store::shelf_to(const Shelf &s, int col) const
 {
-    const float all = float(s.count()) * s.step() - (s.step() - s.tile_w());
-    return std::clamp(float(col) * s.step() + s.tile_w() / 2 - kPageW / 2, 0.f, std::max(0.f, all - kPageW));
+    const float all = float(s.count()) * s.step - (s.step - s.lead - s.tw);
+    return std::clamp(s.mid(col) - page_w() / 2, 0.f, std::max(0.f, all - page_w()));
 }
 
 void Store::update_home(float dt, int moves, bool u, bool d)
@@ -242,14 +339,14 @@ void Store::update_home(float dt, int moves, bool u, bool d)
         if (to != home_row_)
         {
             /* Onto the tile nearest the one focused, as the rows stand now. */
-            const float fx = kX + float(col) * s.step() + s.tile_w() / 2 - k_["hx/" + s.key];
+            const float fx = s.mid(col) - k_["hx/" + s.key];
             const Shelf &t = shelves_[std::size_t(to)];
             const float off = k_["hx/" + t.key];
             int best = 0;
             float best_d = 1e9f;
             for (int i = 0; i < t.count(); ++i)
             {
-                const float dx = std::fabs(kX + float(i) * t.step() + t.tile_w() / 2 - off - fx);
+                const float dx = std::fabs(t.mid(i) - off - fx);
                 if (dx < best_d) { best_d = dx; best = i; }
             }
             home_col_[t.key] = best;
@@ -260,40 +357,32 @@ void Store::update_home(float dt, int moves, bool u, bool d)
     const Shelf &s = shelves_[std::size_t(home_row_)];
     home_key_ = s.key;
     const int col = home_col_[s.key];
-    /* The first two rows are the first screen; under them the focused row goes to the middle. */
+    /* What fits on the first screen is focused there; under it the focused row goes to the middle. */
     const Shelf &last = shelves_.back();
-    const float most = std::max(0.f, last.y + last.h + 40 - kFootY);
-    home_to_ = s.kind == Shelf::Covers || s.kind == Shelf::Icons ? 0.f : std::clamp(s.y + s.h / 2 - (kTopEnd + kFootY) / 2, 0.f, most);
-    home_y_ = prefs_.reduced_motion ? home_to_ : approach(home_y_, home_to_, dt, 11.f);
-    if (std::fabs(home_y_ - home_to_) < 0.4f) home_y_ = home_to_;
+    const float most = std::max(0.f, last.y + last.h + 40 - foot_y());
+    home_to_ = s.y + s.h + 12 <= foot_y() ? 0.f : std::clamp(s.y + s.h / 2 - (kTopEnd + foot_y()) / 2, 0.f, most);
+    ease_to(home_y_, home_to_, dt);
     for (const Shelf &r : shelves_)
     {
-        float &x = k_["hx/" + r.key];
         auto it = home_col_.find(r.key);
-        const float to = shelf_to(r, it == home_col_.end() ? 0 : it->second);
-        x = prefs_.reduced_motion ? to : approach(x, to, dt, 12.f);
-        if (std::fabs(x - to) < 0.4f) x = to;
+        ease_to(k_["hx/" + r.key], shelf_to(r, it == home_col_.end() ? 0 : it->second), dt, 18);
     }
     const App *a = home_app();
     if (a) focus_id_ = a->id;
-    const bool request = s.request && col == int(s.apps.size());
-    if (pressed(pad::BtnCross))
+    if (a && !s.coll.empty() && pressed(pad::BtnTriangle)) open_collection(s.coll);
+    else if (a) tile_buttons(*a);
+    else if (pressed(pad::BtnCross))
     {
-        if (s.kind == Shelf::Browse) show_part(col == 0 ? PartGames : col == 1 ? PartEmulators : col == 2 ? PartApps : PartTools);
-        else if (request) open_side(SideRequest);
-        else if (!s.coll.empty()) open_collection(s.coll);
-        else if (a) press_app(a->id);
+        if (s.kind == Shelf::Parts) show_part(col == 0 ? PartGames : col == 1 ? PartEmulators : col == 2 ? PartApps : PartTools);
+        else if (s.kind == Shelf::Custom)
+        {
+            go_tab(Settings, 1);
+            open_sub(SetHome);
+            sub_home_ = true;
+        }
+        else open_side(SideRequest);
     }
-    else if (pressed(pad::BtnTriangle))
-    {
-        if (a) open(a->id);
-        else play(int(Sfx::Error));
-    }
-    else if (pressed(pad::BtnSquare))
-    {
-        if (a && !a->soon) open_options(a->id);
-        else play(int(Sfx::Error));
-    }
+    else if (pressed(pad::BtnTriangle) || pressed(pad::BtnSquare)) play(int(Sfx::Error));
 }
 
 /* ---- What it says about the focused one ------------------------------------------------- */
@@ -393,97 +482,122 @@ void Store::draw_no_catalog(Gfx &gfx)
     else draw_spinner(gfx, gfx.design_w() / 2, 520, 34);
 }
 
+/* A game's logo, or its name until there's one: the logo comes in on its own once it's loaded, and the
+ * name isn't shown in the moment before it. */
+bool Store::logo_or_name(Gfx &gfx, const App &a, float x, float y, float w, float h, float &in)
+{
+    const bool loading = !a.logo_file.empty() && !pic(a, PicLogo);
+    if (loading && logo_wait_ < 0.8f) { logo_wait_ += dt_; in = 0; return true; }
+    if (!loading) logo_wait_ = 0;
+    in = prefs_.reduced_motion ? 1.f : std::min(1.f, in + dt_ * 6.f);
+    return draw_logo(gfx, a, LogoPlace{}, x, y, w, h, in) >= 0;
+}
+
 void Store::draw_home(Gfx &gfx)
 {
     const float W = gfx.design_w();
     if (shelves_.empty()) { draw_no_catalog(gfx); return; }
     const float y = home_y_;
-    gfx.push_clip(0, kTopEnd - 8, W, kFootY - kTopEnd + 8, kTopFade);
+    const Top top = top_of_home();
+    gfx.push_clip(0, kTopEnd - 8, W, foot_y() - kTopEnd + 8, kTopFade);
     /* The focused one, at the top of the page. */
     if (const App *a = y < 330 ? find(focus_id_) : nullptr)
     {
-        if (hero_txt_id_ != a->id) { hero_txt_id_ = a->id; hero_txt_ = prefs_.reduced_motion ? 1.f : 0.f; }
+        if (hero_txt_id_ != a->id)
+        {
+            hero_txt_id_ = a->id;
+            hero_txt_ = prefs_.reduced_motion ? 1.f : 0.f;
+            hero_logo_ = pic(*a, PicLogo) ? 1.f : 0.f;
+            logo_wait_ = 0;
+        }
         hero_txt_ = std::min(1.f, hero_txt_ + dt_ * 5.f);
-        const float t = ease_out(hero_txt_), al = t * clamp01(1.f - y / 300), dx = (1 - t) * 14;
+        const float t = ease_out(hero_txt_), al = (0.3f + 0.7f * t) * clamp01(1.f - y / 300), dx = (1 - t) * 14;
         gfx.set_layer(under_dx_ + dx, -y, al * under_a_);
         body(gfx, 700, 18, kX, 153, tone(), caps(hero_kicker(*a)), Align::Left, 2.5f);
-        const float lh = draw_logo(gfx, *a, LogoPlace{}, kX, 178, 620, 112, 1.f);
-        if (lh < 0)
+        if (!logo_or_name(gfx, *a, kX, 178, 620 + (top.logo_h - 112) * 3, top.logo_h, hero_logo_))
         {
             /* No logo: an app's icon and its name, a game's name on its own. */
-            float x = kX, room = 1100;
+            float x = kX, room = page_w() - 600;
             if (!tall(*a))
             {
-                draw_art(gfx, *a, x, 178, 112, 112, 22);
-                x += 140;
-                room -= 140;
+                draw_art(gfx, *a, x, 178, top.logo_h, top.logo_h, 22);
+                x += top.logo_h + 28;
+                room -= top.logo_h + 28;
             }
-            float px = 64;
+            float px = 64 + (top.logo_h - 112) * 0.3f;
             while (px > 40 && head_w(gfx, px, a->name) > room) px -= 4;
-            head(gfx, px, x, 234, C(kFrost), fit(gfx, Font::ExtraBold, px * kHeadK, room, a->name));
+            head(gfx, px, x, 178 + top.logo_h / 2, C(kFrost), fit(gfx, Font::ExtraBold, px * kHeadK, room, a->name));
         }
-        const std::string inst = inst_v(a->id);
-        ico(gfx, tall(*a) ? Ico::Games : category_index(a->category) == 1 ? Ico::Emulators : category_index(a->category) == 3 ? Ico::Tools : Ico::Apps, kX + 12, 319, 24, C(kSoft));
-        body(gfx, 500, 22, 130, 319, C(kSoft), fit(gfx, body_font(500), 22 * kBodyK, 1120, hero_meta(*a)));
-        if (!a->soon)
-        {
-            const float w = draw_button(gfx, kX, 352, primary_word(*a), primary_icon(*a), true, 0);
-            draw_button(gfx, kX + w + 16, 352, tall(*a) ? tr("Game Page") : tr("App Page"), Ico::BtnTriangle, false, 0);
-        }
-        else
-            draw_button(gfx, kX, 352, tr("Game Page"), Ico::BtnTriangle, false, 0);
+        ico(gfx, tall(*a) ? Ico::Games : category_index(a->category) == 1 ? Ico::Emulators : category_index(a->category) == 3 ? Ico::Tools : Ico::Apps, kX + 12, top.meta_y, 24, C(kSoft));
+        body(gfx, 500, 22, kX + 34, top.meta_y, C(kSoft), fit(gfx, body_font(500), 22 * kBodyK, page_w() - 600, hero_meta(*a)));
         gfx.set_layer(under_dx_, 0, under_a_);
     }
     /* The rows, the focused one last (its tile is over the ones beside it). */
-    const float bottom = kFootY;
+    const float bottom = foot_y();
     for (int pass = 0; pass < 2; ++pass)
         for (int i = 0; i < int(shelves_.size()); ++i)
         {
             if ((i == home_row_) != (pass == 1)) continue;
             const Shelf &s = shelves_[std::size_t(i)];
-            const float top = s.y - y, tw = s.tile_w(), th = s.tile_h();
-            if (top > bottom || top + s.h < kTopEnd - 40) continue;
-            const bool small = s.kind == Shelf::Covers || s.kind == Shelf::Icons;
-            const float ty = top + (small ? 52 : kTitleGap);
-            head(gfx, small ? 24.f : 27.f, kX, top + (small ? 14 : 14.9f), C(kFrost), s.title);
+            const float at = s.y - y, tw = s.tw, th = s.th;
+            if (at > bottom || at + s.h < kTopEnd - 40) continue;
+            const float ty = at + (s.kind == Shelf::Parts || s.kind == Shelf::Custom ? 0.f : s.first ? kFirstGap : kTitleGap);
+            head(gfx, s.first ? 24.f : 27.f, kX, at + (s.first ? 14 : 14.9f), C(kFrost), s.title);
             if (!s.dev.empty())
                 if (const Developer *dv = dev_by_slug(s.dev); dv && dv->verified)
-                    draw_seal(gfx, kX + head_w(gfx, 27, s.title) + 20, top + 14.9f, 22, C(kCyan));
+                    draw_seal(gfx, kX + head_w(gfx, 27, s.title) + 20, at + 14.9f, 22, C(kCyan));
             const float off = k_["hx/" + s.key];
             const int col = home_col_.count(s.key) ? home_col_[s.key] : 0;
-            const int n = s.count(), first = std::max(0, int((off - kX - 20) / s.step())), last = std::min(n - 1, int((off + W - kX) / s.step()));
+            const int n = s.count(), first = std::max(0, int((off - kX - 20) / s.step)), last = std::min(n - 1, int((off + W - kX) / s.step));
             for (int step = 0; step < 2; ++step)
                 for (int j = first; j <= last; ++j)
                 {
                     const bool here = i == home_row_ && j == col;
                     if (here != (step == 1)) continue;
-                    const float x = kX + float(j) * s.step() - off;
+                    const float x = kX + float(j) * s.step + s.lead - off;
                     const float k = focus_k("h/" + s.key + "/" + std::to_string(j), here && !page_open_);
-                    if (s.kind == Shelf::Browse) { draw_browse(gfx, j, x, ty, tw, th, k); continue; }
+                    if (s.kind == Shelf::Parts) { draw_part(gfx, j, x, ty, tw, th, k); continue; }
+                    if (s.kind == Shelf::Custom) { draw_button(gfx, x, ty + 12, tr("Customize Home"), Ico::Palette, false, k); continue; }
                     if (s.request && j == int(s.apps.size())) { draw_request(gfx, x, ty, tw, th, k); continue; }
                     const App &a = *s.apps[std::size_t(j)];
-                    const std::string badge = small ? (badge_of(a) == tr("Installed") ? std::string() : badge_of(a)) : badge_of(a);
-                    draw_card(gfx, a, x, ty, tw, th, k, badge);
-                    if (!small) draw_card_text(gfx, a, x, ty + th, tw, k);
+                    if (s.ranked) draw_rank(gfx, j + 1, x, ty + th, tw, k);
+                    draw_card(gfx, a, x, ty, tw, th, k, badge_of(a));
+                    if (!s.first) draw_card_text(gfx, a, x, ty + th, tw, k);
                 }
         }
     gfx.pop_clip();
     /* There's more below: an arrow, on the first screen. */
-    if (y < 20 && shelves_.size() > 2) ico(gfx, Ico::ChevronDown, W / 2 + 7, 967, 30, C(kFrost, 0.75f * (1 - y / 20)));
+    if (y < 20 && shelves_.size() > 3) ico(gfx, Ico::ChevronDown, W / 2, foot_y() - 21, 30, C(kFrost, 0.75f * (1 - y / 20)));
 }
 
-void Store::draw_browse(Gfx &gfx, int i, float x, float y, float w, float h, float k)
+/* A place in a top ten: a large number standing behind the cover's left edge, only its outline, in the
+ * game's colour when it's focused. x: the cover's left, base: its bottom. */
+void Store::draw_rank(Gfx &gfx, int n, float x, float base, float w, float k)
+{
+    const float px = w * (n < 10 ? 1.06f : 0.74f), cy = base - px * 0.36f - 8 * k, tight = n < 10 ? 0.f : -px * 0.07f;
+    const std::string s = std::to_string(n);
+    const float left = x - 0.80f * gfx.measure(Font::ExtraBold, px, s, tight) - 4 * k;
+    const Color line = C(0x9FB0C6), lit = tone();
+    const Color c{line.r + (lit.r - line.r) * k, line.g + (lit.g - line.g) * k, line.b + (lit.b - line.b) * k, 1.f};
+    gfx.text_mid(Font::ExtraBold, px, left, cy, c, Align::Left, s, tight, 0.075f);
+    gfx.text_mid(Font::ExtraBold, px, left, cy, C(prefs_.oled ? 0x05070C : 0x0D1626), Align::Left, s, tight, 0.f);
+}
+
+/* A category at the top of Home: its icon, its name, how many are in it. */
+void Store::draw_part(Gfx &gfx, int i, float x, float y, float w, float h, float k)
 {
     static const Ico icons[4] = {Ico::Games, Ico::Emulators, Ico::Apps, Ico::Tools};
     static const char *const names[4] = {N_("Games"), N_("Emulators"), N_("Apps"), N_("Tools")};
     static const char *const cats[4] = {"games", "emulators", "apps", "tools"};
     int n = 0;
     for (const App &a : catalog_.apps) n += !a.beta && a.category == cats[i];
-    const float z = 1 + 0.04f * k, cw = w * z, ch = h * z, cx = x - (cw - w) / 2, cy = y - (ch - h) / 2;
-    focus_shape(gfx, cx, cy, cw, ch, 22, k);
-    gfx.panel(cx, cy, cw, ch, k > 0.01f ? C(0x1B2740, 0.55f + 0.4f * k) : C(kFrost, 0.07f), 1.f, 22, C(kFrost, 0.16f), 1.f);
-    ico(gfx, icons[i], x + 31 + 20, y + h / 2, 40, C(kFrost));
-    head(gfx, 26, x + 93, y + h / 2 - 13, C(kFrost), fit(gfx, Font::ExtraBold, 26 * kHeadK, w - 110, tr(names[i])));
-    body(gfx, 400, 19, x + 93, y + h / 2 + 17, C(kMuted), plural(n, N_("1 to browse"), N_("{n} to browse")));
+    const float z = 1 + 0.03f * k, cw = w * z, ch = h * z, cx = x - (cw - w) / 2, cy = y - (ch - h) / 2, mid = y + h / 2;
+    focus_shape(gfx, cx, cy, cw, ch, 16, k);
+    gfx.panel(cx, cy, cw, ch, C(k > 0.01f ? 0x1B2740 : 0x141F33, 0.62f + 0.33f * k), 0.85f, 16, C(kFrost, 0.14f), 1.f);
+    ico(gfx, icons[i], x + 40, mid, 32, k > 0.5f ? tone() : C(kFrost));
+    const std::string count = grouped(n);
+    const float nw = body_w(gfx, 600, 20, count);
+    head(gfx, 24, x + 70, mid, C(kFrost), fit(gfx, Font::ExtraBold, 24 * kHeadK, w - 70 - 24 - nw - 16, tr(names[i])));
+    body(gfx, 600, 20, x + w - 24, mid, C(kMuted), count, Align::Right);
 }
 } // namespace recomp

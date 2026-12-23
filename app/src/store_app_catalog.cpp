@@ -40,13 +40,15 @@ char key_char(int i) { return i < 26 ? char('A' + i) : char('0' + i - 26); }
 Store::GridAt Store::grid_at(int i, int games) const
 {
     GridAt g;
-    const float gap = games > 0 ? float((games + 6) / 7) * 426 + 26 + 49.7f : 0;
+    const int per = cols();
+    const float row = cover_h() + 95, small = col_w() + 103; /* a row of covers, of icons, with the words under it */
+    const float gap = games > 0 ? float((games + per - 1) / per) * row + 26 + 49.7f : 0;
     const bool cover = i < games;
     const int k = cover ? i : i - games;
-    g.x = kX + float(k % 7) * kColStep;
-    g.y = cover ? float(k / 7) * 426 : gap + float(k / 7) * 324;
-    g.w = kColW;
-    g.h = cover ? kCoverH : kColW;
+    g.x = kX + float(k % per) * col_step();
+    g.y = cover ? float(k / per) * row : gap + float(k / per) * small;
+    g.w = col_w();
+    g.h = cover ? cover_h() : col_w();
     return g;
 }
 
@@ -98,7 +100,7 @@ void Store::draw_grid(Gfx &gfx, const std::vector<const App *> &list, int games,
             if (here != (pass == 1)) continue;
             const GridAt g = grid_at(i, games);
             const float y = top + g.y;
-            if (y > kFootY + 20 || y + g.h + kUnderTile < kTopEnd - 40) continue;
+            if (y > foot_y() + 20 || y + g.h + kUnderTile < kTopEnd - 40) continue;
             const float k = focus_k(key + std::to_string(i), here);
             if (i == int(list.size())) { draw_request(gfx, g.x, y, g.w, g.h, k); continue; }
             const App &a = *list[std::size_t(i)];
@@ -248,13 +250,8 @@ void Store::update_catalog(float dt, int moves, bool u, bool d)
         }
         const App *a = cat_at_ < int(list.size()) ? list[std::size_t(cat_at_)] : nullptr;
         if (a) focus_id_ = a->id;
-        if (pressed(pad::BtnCross))
-        {
-            if (a) press_app(a->id);
-            else open_side(SideRequest);
-        }
-        else if (pressed(pad::BtnTriangle) && a) open(a->id);
-        else if (pressed(pad::BtnSquare) && a && !a->soon) open_options(a->id);
+        if (a) tile_buttons(*a);
+        else if (pressed(pad::BtnCross)) open_side(SideRequest);
         else if (pressed(pad::BtnTriangle) || pressed(pad::BtnSquare)) play(int(Sfx::Error));
     }
     if (pressed(pad::BtnCircle) && (!search_.empty() || !cat_console_.empty() || cat_new_))
@@ -269,10 +266,9 @@ void Store::update_catalog(float dt, int moves, bool u, bool d)
     }
     /* The first row with the title over it; past that, the focused row in the middle. */
     const GridAt g = grid_at(cat_at_, cat_games_);
-    const float most = std::max(0.f, kGridTop + grid_height(cat_games_, n) + 34 - kFootY);
-    cat_to_ = cat_chips_ || g.y < 1 ? 0.f : std::clamp(kGridTop + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + kFootY) / 2, 0.f, most);
-    cat_y_ = prefs_.reduced_motion ? cat_to_ : approach(cat_y_, cat_to_, dt, 11.f);
-    if (std::fabs(cat_y_ - cat_to_) < 0.4f) cat_y_ = cat_to_;
+    const float most = std::max(0.f, kGridTop + grid_height(cat_games_, n) + 34 - foot_y());
+    cat_to_ = cat_chips_ || g.y < 1 ? 0.f : std::clamp(kGridTop + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + foot_y()) / 2, 0.f, most);
+    ease_to(cat_y_, cat_to_, dt);
 }
 
 void Store::draw_catalog(Gfx &gfx)
@@ -281,7 +277,7 @@ void Store::draw_catalog(Gfx &gfx)
     const auto &list = cat_apps();
     const float W = gfx.design_w(), y = cat_y_;
     const bool request = cat_part_ == PartSoon && search_.empty();
-    gfx.push_clip(0, kTopEnd - 8, W, kFootY - kTopEnd + 8, kTopFade);
+    gfx.push_clip(0, kTopEnd - 8, W, foot_y() - kTopEnd + 8, kTopFade);
     const int n = int(list.size());
     std::string sub;
     if (!search_.empty()) sub = plural(n, N_("1 result"), N_("{n} results"));
@@ -313,8 +309,8 @@ void Store::draw_catalog(Gfx &gfx)
             if (int(i) == cat_chip40_) aw = ws.back();
             all += ws.back() + 10;
         }
-        const float to = std::clamp(cat_chips_ ? at + aw / 2 - kPageW / 2 : 0.f, 0.f, std::max(0.f, all - 10 - kPageW));
-        chips_x_ = prefs_.reduced_motion ? to : approach(chips_x_, to, dt_, 12.f);
+        const float to = std::clamp(cat_chips_ ? at + aw / 2 - page_w() / 2 : 0.f, 0.f, std::max(0.f, all - 10 - page_w()));
+        ease_to(chips_x_, to, dt_, 18);
         float x = kX - chips_x_;
         for (std::size_t i = 0; i < chips.size(); ++i)
         {

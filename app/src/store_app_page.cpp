@@ -16,7 +16,8 @@ using Sfx = porpoise::sound::Effect;
 
 namespace
 {
-constexpr float kAboutX = 1224, kAboutY = 326, kAboutW = 600; /* the About card */
+constexpr float kAboutY = 326, kAboutW = 600; /* the About card */
+float about_x() { return kX + page_w() - kAboutW; }
 
 enum Opt { OptPage = 1, OptPin, OptLike, OptSaves, OptCopy, OptMods, OptAuto, OptVersions, OptLogs, OptFeedback, OptSource, OptDev, OptDelete };
 
@@ -42,7 +43,28 @@ AboutStyle about_style(int kind)
 }
 } // namespace
 
-/* ---- Cross on a tile ------------------------------------------------------------------------ */
+/* ---- What a tile does ----------------------------------------------------------------------- */
+
+/* Cross opens its page, wherever the tile is: nothing installs, updates or starts from a tile alone.
+ * Triangle starts what's installed and ready (its hint says Play, Open or Send); Square is Options. */
+void Store::tile_buttons(const App &a)
+{
+    if (pressed(pad::BtnCross)) open(a.id);
+    else if (pressed(pad::BtnTriangle) && can_start(a)) press_app(a.id);
+    else if (pressed(pad::BtnSquare) && !a.soon) open_options(a.id);
+    else if (pressed(pad::BtnTriangle) || pressed(pad::BtnSquare)) play(int(Sfx::Error));
+}
+
+bool Store::can_start(const App &a) const
+{
+    const std::string inst = a.soon ? std::string() : inst_v(a.id);
+    bool up = false;
+    if (inst.empty() || inst == "?") return false;
+    state_of(a, &up);
+    return !up && game_ready(a) && !queue_place(a.id) && !page_busy(a);
+}
+
+/* What its main button does (the page's, Easy Setup's, an update's row in Downloads). */
 
 void Store::press_app(const std::string &id)
 {
@@ -197,16 +219,16 @@ void Store::draw_options(Gfx &gfx, float k)
 
 Store::PageSlide Store::page_slide() const
 {
-    /* Coming in, the words from a little to the left, the card from a little to the right; closing,
-     * everything fades. */
+    /* Coming in, the words from a little to the left, the card from a little to the right (from another
+     * page, both from the right, and from the left going back to it); closing, everything fades. */
     PageSlide s;
     const float k = ease_out(page_t_);
     s.bg_a = s.left_a = s.panel_a = page_open_ ? k : k * k;
     if (!page_open_ || open_t_ >= 0.6f || prefs_.reduced_motion) return s;
     auto seg = [&](float delay, float dur) { const float q = clamp01((open_t_ - delay) / dur); return 1 - std::pow(1 - q, 3.f); };
     const float l = seg(0.04f, 0.40f), p = seg(0.10f, 0.42f);
-    s.left_dx = -46 * (1 - l), s.left_a = l;
-    s.panel_dx = 70 * (1 - p), s.panel_a = p;
+    s.left_dx = (open_over_ ? 60 * open_side_ : -46.f) * (1 - l), s.left_a = l;
+    s.panel_dx = 70 * (open_over_ ? open_side_ : 1.f) * (1 - p), s.panel_a = p;
     return s;
 }
 
@@ -216,7 +238,7 @@ Store::StoreUnder Store::store_under() const
     if (page_open_)
     {
         const float q = prefs_.reduced_motion ? 1.f : clamp01(open_t_ / 0.16f);
-        u.a = open_t_ > 8 ? 0.f : 1 - q;
+        u.a = open_over_ ? 0.f : 1 - q;
         u.dx = -24 * q;
     }
     else if (close_t_ < 0.26f && !prefs_.reduced_motion)
@@ -273,6 +295,7 @@ void Store::update_page(float dt, const App &a)
             const std::string back = page_back_.back();
             page_back_.pop_back();
             open(back);
+            open_side_ = -1;
             play(int(Sfx::Back));
             return;
         }
@@ -328,6 +351,7 @@ void Store::draw_page(Gfx &gfx)
     const PageSlide sl = page_slide();
     const auto related = related_rows(a);
     const bool game = tall(a);
+    const float wide = about_x() - kX - 72; /* the room beside the About card */
 
     /* Where the rows under it start: under the About card when that's the longer. */
     const float below = game ? 841.f : 779.f;
@@ -336,21 +360,20 @@ void Store::draw_page(Gfx &gfx)
     for (const RelRow &r : related)
     {
         row_y.push_back(end);
-        end += 47.7f + (rel_tall(r) ? 318 : 212) + kUnderTile + 44;
+        end += 54.f + (rel_tall(r) ? 318 : 212) + kUnderTile + 44;
     }
     page_rel_ = related.empty() ? -1 : std::min(page_rel_, int(related.size()) - 1);
     if (page_rel_ < 0) page_scroll_to_ = 0;
     else
     {
-        const float y = row_y[std::size_t(page_rel_)], h = 47.7f + (rel_tall(related[std::size_t(page_rel_)]) ? 318 : 212) + kUnderTile;
-        page_scroll_to_ = std::clamp(y + h / 2 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, end - kFootY));
+        const float y = row_y[std::size_t(page_rel_)], h = 54.f + (rel_tall(related[std::size_t(page_rel_)]) ? 318 : 212) + kUnderTile;
+        page_scroll_to_ = std::clamp(y + h / 2 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, end - foot_y()));
     }
-    page_scroll_ = page_scroll_ < 0 || prefs_.reduced_motion ? page_scroll_to_ : approach(page_scroll_, page_scroll_to_, dt_, 11.f);
-    if (std::fabs(page_scroll_ - page_scroll_to_) < 0.4f) page_scroll_ = page_scroll_to_;
+    ease_to(page_scroll_, page_scroll_to_, dt_, 13);
     const float sy = page_scroll_;
     const bool on = page_open_ && page_rel_ < 0 && !notes_open_;
 
-    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), kFootY - kTopEnd + 8, kTopFade);
+    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), foot_y() - kTopEnd + 8, kTopFade);
     gfx.set_layer(sl.left_dx, -sy, sl.left_a * clamp01(1 - sy / 520));
     /* Its console and labels, small over its name. */
     {
@@ -377,12 +400,11 @@ void Store::draw_page(Gfx &gfx)
     float by;
     if (game)
     {
-        const float lh = draw_logo(gfx, a, LogoPlace{}, kX, 364, 900, 176, 1.f);
-        if (lh < 0)
+        if (!logo_or_name(gfx, a, kX, 364, 900, 176, page_logo_))
         {
             float px = 84;
-            while (px > 52 && head_w(gfx, px, a.name) > 1040) px -= 4;
-            const auto name = wrap(gfx, Font::ExtraBold, px * kHeadK, 1060, a.name, 2);
+            while (px > 52 && head_w(gfx, px, a.name) > wide - 16) px -= 4;
+            const auto name = wrap(gfx, Font::ExtraBold, px * kHeadK, wide, a.name, 2);
             for (std::size_t i = 0; i < name.size(); ++i)
                 head(gfx, px, kX, 364 + 88 + (float(i) - float(name.size() - 1) / 2) * px * 1.05f, C(kFrost), name[i]);
         }
@@ -396,7 +418,7 @@ void Store::draw_page(Gfx &gfx)
         if (!own.empty())
         {
             x += body(gfx, 500, 23, x, 590, C(kSoft), " \xC2\xB7 ");
-            body(gfx, 500, 23, x, 590, C(kSoft), fit(gfx, body_font(500), 23 * kBodyK, kX + 1056 - x, own));
+            body(gfx, 500, 23, x, 590, C(kSoft), fit(gfx, body_font(500), 23 * kBodyK, kX + wide - x, own));
         }
         by = 638;
     }
@@ -404,7 +426,7 @@ void Store::draw_page(Gfx &gfx)
     {
         soft_shadow(gfx, kX, 364, 200, 200, 20, 14, 22, 0.5f);
         draw_art(gfx, a, kX, 364, 200, 200, 20);
-        const float x = kX + 232, room = kAboutX - 60 - x;
+        const float x = kX + 232, room = about_x() - 60 - x;
         const float lh = a.logo_url.empty() ? -1.f : draw_logo(gfx, a, LogoPlace{}, x, 364 + 30, room, 140, 0.f);
         if (lh >= 0) draw_logo(gfx, a, LogoPlace{}, x, 464 - lh / 2, room, 140, 1.f);
         else
@@ -437,7 +459,7 @@ void Store::draw_page(Gfx &gfx)
             if (d && d->verified) { draw_seal(gfx, x + 20, by, 22, C(kCyan)); x += 32; }
         }
         if (!a.credits.empty() && x < kX + 860)
-            body(gfx, 400, 23, x, by, C(kSoft), fit(gfx, body_font(400), 23 * kBodyK, kX + 1056 - x, (x > kX ? " \xC2\xB7 " : "") + a.credits));
+            body(gfx, 400, 23, x, by, C(kSoft), fit(gfx, body_font(400), 23 * kBodyK, kX + wide - x, (x > kX ? " \xC2\xB7 " : "") + a.credits));
     }
     /* What to do. */
     const float bty = game ? 692.4f : 664.2f;
@@ -450,7 +472,7 @@ void Store::draw_page(Gfx &gfx)
     }
     draw_page_word(gfx, a, kX, bty + 74 + 22);
     gfx.set_layer(sl.panel_dx, -sy, sl.panel_a * clamp01(1 - sy / 520));
-    draw_about(gfx, a, kAboutX, kAboutY, kAboutW, focus_k("pg2", on && page_at_ == 2));
+    draw_about(gfx, a, about_x(), kAboutY, kAboutW, focus_k("pg2", on && page_at_ == 2));
 
     /* The rows under it. */
     gfx.set_layer(sl.left_dx * 0.4f, 0, sl.left_a);
@@ -460,14 +482,14 @@ void Store::draw_page(Gfx &gfx)
             if ((i == page_rel_) != (pass == 1)) continue;
             const RelRow &r = related[std::size_t(i)];
             const bool covers = rel_tall(r);
-            const float y = row_y[std::size_t(i)] - sy, th = covers ? 318.f : 212.f, ty = y + 47.7f, tw = 212, step = 238;
-            if (y > kFootY || ty + th + kUnderTile < kTopEnd - 40) continue;
+            const float y = row_y[std::size_t(i)] - sy, th = covers ? 318.f : 212.f, ty = y + 54.f, tw = 212, step = 238;
+            if (y > foot_y() || ty + th + kUnderTile < kTopEnd - 40) continue;
             head(gfx, 27, kX, y + 14.9f, C(kFrost), r.title);
             if (const Developer *d = dev_by_slug(r.dev); d && d->verified) draw_seal(gfx, kX + head_w(gfx, 27, r.title) + 20, y + 14.9f, 22, C(kCyan));
             const int n = int(r.apps.size()), col = i == page_rel_ ? std::clamp(page_rel_col_, 0, n - 1) : 0;
-            const float all = float(n) * step - (step - tw), to = std::clamp(float(col) * step + tw / 2 - kPageW / 2, 0.f, std::max(0.f, all - kPageW));
+            const float all = float(n) * step - (step - tw), to = std::clamp(float(col) * step + tw / 2 - page_w() / 2, 0.f, std::max(0.f, all - page_w()));
             float &off = k_["rx/" + a.id + "/" + std::to_string(i)];
-            off = prefs_.reduced_motion ? to : approach(off, to, dt_, 12.f);
+            ease_to(off, to, dt_, 18);
             for (int step2 = 0; step2 < 2; ++step2)
                 for (int j = 0; j < n; ++j)
                 {
@@ -732,7 +754,7 @@ void Store::draw_about_sheet(Gfx &gfx, const App &a)
     for (const NoteLine &l : about_lines_) total += about_style(l.kind).height;
     about_most_ = std::max(0.f, total + 40 - (H - top));
     about_to_ = std::clamp(about_to_, 0.f, about_most_);
-    about_y_ = prefs_.reduced_motion ? about_to_ : approach(about_y_, about_to_, dt_, 13.f);
+    ease_to(about_y_, about_to_, dt_, 18);
     gfx.push_clip(x - 60, top - 16, W, H - top + 16);
     float y = top - about_y_;
     for (const NoteLine &l : about_lines_)
@@ -936,13 +958,16 @@ void Store::draw_easy(Gfx &gfx)
     easy_t_ = prefs_.reduced_motion ? (easy_ ? 1.f : 0.f) : std::clamp(easy_t_ + (easy_ ? dt_ : -dt_) * 5.f, 0.f, 1.f);
     if (!ap || easy_t_ <= 0.003f) return;
     const App &a = *ap;
-    const float k = ease_out(easy_t_), W = gfx.design_w(), H = gfx.design_h();
+    const float k = ease_out(easy_t_);
     gfx.set_layer(0, 0, 1);
     /* Its own room: midnight, two soft lights. */
-    gfx.panel(0, 0, W, H, C(prefs_.oled ? 0x000000 : kMidnight, k), 1.f, 0);
-    gfx.blob(W * 0.24f, H * 0.45f, W * 0.62f, H * 0.95f, {0.27f, 0.38f, 0.41f, (prefs_.oled ? 0.3f : 0.6f) * k});
-    gfx.blob(W * 0.52f, H * 0.2f, W * 0.55f, H * 0.8f, {0.35f, 0.19f, 0.16f, (prefs_.oled ? 0.2f : 0.45f) * k});
-    gfx.set_layer(0, prefs_.reduced_motion ? 0.f : 16 * (1 - k), k);
+    const float pw = gfx.design_w(), ph = gfx.design_h();
+    gfx.panel(0, 0, pw, ph, C(prefs_.oled ? 0x000000 : kMidnight, k), 1.f, 0);
+    gfx.blob(pw * 0.24f, ph * 0.45f, pw * 0.62f, ph * 0.95f, {0.27f, 0.38f, 0.41f, (prefs_.oled ? 0.3f : 0.6f) * k});
+    gfx.blob(pw * 0.52f, ph * 0.2f, pw * 0.55f, ph * 0.8f, {0.35f, 0.19f, 0.16f, (prefs_.oled ? 0.2f : 0.45f) * k});
+    /* What's on it is laid out 1920x1080, in the middle of the page. */
+    const float W = 1920, H = 1080;
+    gfx.set_layer((pw - W) / 2, (ph - H) / 2 + (prefs_.reduced_motion ? 0.f : 16 * (1 - k)), k);
     const JobState j = engine().job();
     const bool working = easy_working(a);
     bool disc = false;
@@ -1005,7 +1030,7 @@ void Store::draw_easy(Gfx &gfx)
     const int n = int(a.slots.size());
     const float x = 610, y = 240, w = 1172, rh = 123, view = std::min(float(n) * rh, 5 * rh);
     const float to = std::clamp(float(std::min(easy_sel_, n - 1)) * rh + rh / 2 - view / 2, 0.f, float(n) * rh - view);
-    easy_y_ = prefs_.reduced_motion ? to : approach(easy_y_, to, dt_, 12.f);
+    ease_to(easy_y_, to, dt_, 18);
     gfx.panel(x, y, w, view + 2, C(kFrost, 0.04f), 1.f, 24, C(kFrost, 0.16f), 1.f);
     gfx.push_clip(x - 30, y, w + 60, view + 2);
     for (int i = 0; i < n; ++i)

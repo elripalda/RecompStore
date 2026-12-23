@@ -158,6 +158,8 @@ private:
     /* (2.7.1) A page opening from the store slides in (open_t_, seconds; 9 when it didn't), the store
      * sliding away left under it; closing, the page fades and the store fades back (close_t_). */
     float open_t_ = 9, close_t_ = 9;
+    bool open_over_ = false;         /* (4.0) the page came in over another page, from the right (open_side_ 1) or going back (-1) */
+    float open_side_ = 1;
     struct PageSlide
     {
         float bg_dx = 0, bg_a = 1, left_dx = 0, left_a = 1, panel_dx = 0, panel_a = 1, panel_dx_was = 0;
@@ -284,14 +286,14 @@ private:
     std::vector<int> look_kind_;
     float look_scroll_ = 0;
     void build_look();
-    int picker_rows() const { return picker_mode_ == 2 ? 10 : 7; }
+    int picker_rows() const { return picker_mode_ == 2 ? 10 + int((sui::canvas_h - 1080) / 68) : 7; }
     /* (2.6) The browser's box: Files fills the screen; choosing a game's file is the smaller one.
      * lw: Look in's width. */
     struct PickBox { float x, y, w, h, lw; };
     PickBox picker_box() const
     {
-        if (picker_mode_ == 2) return {60, 36, 1800, 950, 380};
-        return {(1920 - 1420) / 2.f, 78, 1420, 832, 380};
+        if (picker_mode_ == 2) return {60, 36, sui::canvas_w - 120, sui::canvas_h - 130, 380};
+        return {(sui::canvas_w - 1420) / 2, 78 + (sui::canvas_h - 1080) / 2, 1420, 832, 380};
     }
     bool picker_up(); /* (2.6) up a folder, the one left focused; false at Look in's place */
     void open_files(const std::string &start);
@@ -783,8 +785,11 @@ private:
     /* A game's art behind the page: Home (its first screen), a game's page and Cover Flow. */
     enum HeroUse { HeroNone, HeroPage, HeroFlow };
     int hero_use() const;
-    std::string hero_id_, hero_was_, hero_next_;
-    float hero_t_ = 1, hero_k_ = 0, hero_rest_ = 0;
+    struct HeroArt { std::string id; float share, speed; }; /* how much of the backdrop is this one, 0 to 1000 */
+    std::vector<HeroArt> heroes_;   /* the art shown is the last one; the others are on their way out */
+    std::string hero_next_;         /* the one asked for */
+    float hero_k_ = 0, hero_rest_ = 0;
+    float tone_to_[3] = {0.204f, 0.949f, 0.910f}, deep_to_[3] = {0.043f, 0.071f, 0.125f}; /* where the colours are going */
     int hero_mode_ = HeroNone;
     void draw_hero(porpoise::ui::Gfx &gfx, float alpha);
     /* Pictures, each asked for when it's drawn and let go when it hasn't been for a while (trim_art). */
@@ -793,7 +798,7 @@ private:
     void trim_art();
     /* A tile: a game's tall cover (its icon on a card of its colour when it has none), else its icon.
      * k: how focused it is (0..1), which lifts it, rings it in white and lights it in its colour. */
-    static bool tall(const App &a) { return a.category == "games" && !a.payload; }
+    static bool tall(const App &a) { return a.category == "games"; }
     void focus_shape(porpoise::ui::Gfx &gfx, float x, float y, float w, float h, float r, float k, bool shadow = true);
     void draw_art(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float h, float r, float alpha = 1.f, bool big = false);
     void draw_card(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float h, float k, const std::string &badge = "");
@@ -847,21 +852,25 @@ private:
     float dt_ = 0;                   /* the last update's step, for what eases while it's drawn */
     std::map<std::string, float> k_; /* how focused each thing is, by its key; and what else eases */
     float focus_k(const std::string &key, bool on);
+    /* A page or a row on its way to where it's going (sui::glide); at once with Reduce Motion. */
+    void ease_to(float &x, float to, float dt, float quick = 15);
+    std::map<const float *, float> glide_v_; /* ease_to()'s: how fast each one's going */
 
     /* ---- (4.0) store_app_home.cpp ---- */
     struct Shelf
     {
-        enum Kind { Covers, Icons, Browse, Tiles, Soon } kind = Tiles; /* the first two rows are smaller */
+        enum Kind { Parts /* the categories */, Tiles, Soon, Custom /* Customize Home */ } kind = Tiles;
         std::string key, title;
         std::vector<const App *> apps;
         std::string coll, dev;       /* a collection's row; a developer's (their badge after the title) */
         bool tall = false;           /* its tiles are covers */
         bool request = false;        /* ends with Request a Game */
+        bool ranked = false;         /* a top ten: each tile's place beside it */
+        bool first = false;          /* on the first screen: the names aren't under the tiles */
         float y = 0, h = 0;          /* its title's top, and its height with it */
-        int count() const { return kind == Browse ? 4 : int(apps.size()) + (request ? 1 : 0); }
-        float tile_w() const { return kind == Covers ? 154 : kind == Icons ? 140 : kind == Browse ? 412 : 212; }
-        float step() const { return kind == Covers ? 176 : kind == Icons ? 162 : kind == Browse ? 438 : 238; }
-        float tile_h() const { return kind == Covers ? 231 : kind == Icons ? 140 : kind == Browse ? 118 : tall ? 318 : 212; }
+        float tw = 212, th = 212, lead = 0, step = 238; /* a tile, the room for its number before it, one to the next */
+        int count() const { return kind == Parts ? 4 : kind == Custom ? 1 : int(apps.size()) + (request ? 1 : 0); }
+        float mid(int i) const { return float(i) * step + lead + tw / 2; }
     };
     std::vector<Shelf> shelves_;
     void build_home();
@@ -873,17 +882,25 @@ private:
     unsigned home_rev_ = ~0u;        /* the catalog shelves_ was made from, and when */
     float home_at_ = -1;
     std::string hero_txt_id_;        /* the words at the top: whose, and how far in */
-    float hero_txt_ = 1;
+    float hero_txt_ = 1, hero_logo_ = 1, logo_wait_ = 0, page_logo_ = 1; /* and a logo's own, once it's loaded */
     void update_home(float dt, int moves, bool u, bool d);
     void draw_home(porpoise::ui::Gfx &gfx);
     bool no_catalog() const;
     void retry_catalog();
     void draw_no_catalog(porpoise::ui::Gfx &gfx);
-    void draw_browse(porpoise::ui::Gfx &gfx, int i, float x, float y, float w, float h, float k);
+    void draw_part(porpoise::ui::Gfx &gfx, int i, float x, float y, float w, float h, float k);
+    void draw_rank(porpoise::ui::Gfx &gfx, int n, float x, float base, float w, float k);
+    bool logo_or_name(porpoise::ui::Gfx &gfx, const App &a, float x, float y, float w, float h, float &in); /* false: write its name */
+    struct HomeRow { std::string key, title; bool on = true; };
+    std::vector<HomeRow> home_rows() const;  /* every row Home can have, in the player's order */
+    void keep_home_rows(const std::vector<HomeRow> &rows);
+    int home_moving_ = 0;                    /* Home Rows: 1 the focused one is being moved */
+    bool sub_home_ = false;                  /* Home Rows was opened from Home: Circle goes back there */
     float under_dx_ = 0, under_a_ = 1; /* where the sections are drawn, as a page opens over them */
     const App *home_app() const;
     std::vector<const App *> popular(const std::string &category, std::size_t most) const;
-    std::vector<const App *> yours(bool games) const; /* installed: the newest first, or the pinned ones */
+    std::vector<const App *> latest(const std::string &chart, bool games) const;
+    std::vector<const App *> yours(bool games) const; /* installed, the newest first */
     std::string hero_kicker(const App &a) const;
     std::string hero_meta(const App &a) const;
     std::string primary_word(const App &a) const; /* Install, Play, Open, Update, ... what Cross does */
@@ -906,7 +923,7 @@ private:
     const std::vector<const App *> &cat_apps();
     std::vector<const App *> cat_cache_;
     int cat_games_ = 0;              /* how many of them, from the first, are covers */
-    /* A grid of tiles, seven across: the covers, then the icons. */
+    /* A grid of tiles, sui::cols() across: the covers, then the icons. */
     struct GridAt { float x = 0, y = 0, w = 0, h = 0; };
     static constexpr float kUnderTile = 65; /* the words under a tile */
     GridAt grid_at(int i, int games) const;
@@ -945,7 +962,9 @@ private:
     void press_option(int id);
     void draw_options(porpoise::ui::Gfx &gfx, float k);
     std::string opt_line(const App &a) const;
-    void press_app(const std::string &id); /* Cross on a tile: Play, Open, Install... without its page */
+    void press_app(const std::string &id); /* what its main button does: Play, Open, Install... without its page */
+    void tile_buttons(const App &a);       /* the buttons on a tile, in every section: Cross opens its page */
+    bool can_start(const App &a) const;    /* installed, up to date and ready: Triangle starts it */
     int page_at_ = 0;                /* 0 the main button, 1 Options, 2 the About card */
     void update_page(float dt, const App &a);
     /* What's under the page's buttons: tone 0 plain, 1 a step to do, 2 a problem. */
@@ -1027,7 +1046,7 @@ private:
     enum SetId { SetNone, SetCheck, SetStorage, SetFiles, SetSaves, SetSmp, SetLook, SetLanguage, SetClock, SetSounds, SetMusic, SetBootSound,
                  SetPlace, SetAuto, SetRefresh, SetRestore, SetCache, SetRepair, SetLink, SetUpload, SetSources, SetRedeem, SetTesters,
                  SetNews, SetHow, SetAbout,
-                 SetBackdrop, SetAccent, SetTheme, SetStart, SetHomeShows, SetLibView, SetLibOrder, SetCase, SetMotion, SetAdvanced,
+                 SetBackdrop, SetAccent, SetTheme, SetSize, SetStart, SetHome, SetHomeRow, SetHomeReset, SetLibView, SetLibOrder, SetCase, SetMotion, SetAdvanced,
                  SmpGet, SmpFile, SmpReload, SmpHome, SrcAdd, SrcOne, CodeEnter, CodeApp, SaveApp };
     struct SetRow
     {
@@ -1045,7 +1064,7 @@ private:
     /* Settings' own list (0), and the pages under it that are lists too (SetLook, SetSmp, SetSources,
      * SetRedeem, SetSaves). */
     std::vector<SetRow> set_rows(int page) const;
-    std::vector<SetRow> set_main() const, set_look() const, set_smp() const, set_sources() const, set_codes() const, set_saves() const;
+    std::vector<SetRow> set_main() const, set_look() const, set_home() const, set_smp() const, set_sources() const, set_codes() const, set_saves() const;
     void set_change(const SetRow &r, int step);
     void set_press(const SetRow &r);
     struct SetSpot { int at = 0; float y = 0, to = 0; };
@@ -1054,9 +1073,10 @@ private:
     int sub_ = SetNone, sub_was_ = SetNone;
     float sub_t_ = 1;
     void open_sub(int id);
-    bool sub_lists() const { return sub_ == SetNone || sub_ == SetLook || sub_ == SetSmp || sub_ == SetSources || sub_ == SetRedeem || sub_ == SetSaves; }
-    /* The bar at the top shows Back, not the sections: every page under Settings but Customization. */
-    bool sub_page() const { return tab_ == Settings && sub_ != SetNone && sub_ != SetLook; }
+    bool sub_lists() const { return sub_ == SetNone || sub_ == SetLook || sub_ == SetHome || sub_ == SetSmp || sub_ == SetSources || sub_ == SetRedeem || sub_ == SetSaves; }
+    /* The bar at the top shows Back, not the sections: every page under Settings but
+     * Customization and its Home Rows. */
+    bool sub_page() const { return tab_ == Settings && sub_ != SetNone && sub_ != SetLook && sub_ != SetHome; }
     std::map<std::string, std::pair<int, std::string>> save_counts_; /* Saves: each app's backups, and the newest one's date */
     bool sv_seen_ = false; /* a game's saves were opened from there: counted again after */
     void count_saves();

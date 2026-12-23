@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Ruben (Project Porpoise)
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Everything is laid out in a 1920x1080 design space and scaled to the
+ * Everything is laid out in a 1920x1080 design space (or set_design()'s) and scaled to the
  * screen. The renderer is device-agnostic: it can live on Porpoise's own
  * Vulkan device (the launcher) and be rebuilt on the core's device (the
  * launch screen, overlays) - init() and shutdown() are the whole lifecycle. */
@@ -289,7 +289,7 @@ public:
         return true;
     }
 
-    /* Drawing, in design-space pixels (1920x1080). alpha < 1: over what is
+    /* Drawing, in design-space pixels (1920x1080, or set_design()'s). alpha < 1: over what is
      * drawn already (a screen fading in). */
     void background(float alpha = 1.0f);
     void panel(float x, float y, float w, float h, Color fill, float bottom_mul, float radius,
@@ -333,8 +333,10 @@ public:
                    float spacing = 0, float weight = 0);
     float line_height(Font f, float size) const;
 
-    float design_w() const { return 1920.0f; }
-    float design_h() const { return 1080.0f; }
+    float design_w() const;
+    float design_h() const;
+    /* (4.0) Its width (16:9): 1920, or more to draw everything smaller. Between frames only. */
+    void set_design(float w);
 
 private:
     struct Vertex

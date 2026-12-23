@@ -13,9 +13,19 @@ namespace recomp::sui
 #include "store_icons.inc"
 
 /* The page: 96 in at each side, the bar at the top, the button hints along the bottom. */
-inline constexpr float kX = 96, kPageW = 1728, kFootY = 988, kFootH = 92, kTopEnd = 124, kTopFade = 34;
-/* Tiles: a game's tall cover is 2 to 3, everything else a square icon. */
-inline constexpr float kColW = 221, kColStep = 251.1667f, kCoverH = 331, kGridTop = 362;
+inline constexpr float kX = 96, kFootH = 92, kTopEnd = 124, kTopFade = 34;
+/* How large it all is (Customization > Interface Size): the design's own size, or smaller on a
+ * larger page. page_w() and foot_y() are the page between its sides, and where the hints start. */
+inline float canvas_w = 1920, canvas_h = 1080;
+inline float page_w() { return canvas_w - 2 * kX; }
+inline float foot_y() { return canvas_h - kFootH; }
+/* Tiles: a game's tall cover is 2 to 3, everything else a square icon. As many across as fit at
+ * about the size of the design's (seven). */
+inline constexpr float kGridTop = 362, kColGap = 30.1667f;
+inline int cols() { return int((page_w() + kColGap) / 251.1667f + 0.5f); }
+inline float col_step() { return (page_w() + kColGap) / float(cols()); }
+inline float col_w() { return col_step() - kColGap; }
+inline float cover_h() { return col_w() * 1.4977f; }
 
 /* Text sizes are CSS pixels; Gfx measures a font by its line box (ascent to descent). */
 inline constexpr float kBodyK = 1.2f, kHeadK = 1.088f;

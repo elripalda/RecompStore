@@ -168,9 +168,10 @@ void Store::tick_look(float dt)
     const std::string id = page_open_ ? page_id_ : tab_ == Settings || tab_ == Updates ? std::string() : focus_id_;
     const App *a = id.empty() ? nullptr : find(id);
 
-    /* The colour: Customization's own, else from the game's cover (its icon until that's here). */
+    /* The colour: Customization's own, else from the game's cover (its icon without one). While that's
+     * loading, it stays as it is. */
     float h = 177, s = 0.88f;
-    bool own = false;
+    bool own = false, loading = false;
     if (prefs_.accent > 0)
     {
         static const float picks[4][2] = {{177, 0.88f}, {268, 0.80f}, {28, 0.90f}, {330, 0.80f}};
@@ -180,7 +181,12 @@ void Store::tick_look(float dt)
     else if (a)
     {
         const Texture *t = tall(*a) ? pic(*a, PicCover) : nullptr;
-        if (!t || !t->has_tint) t = pic(*a, PicIcon);
+        loading = tall(*a) && !t && !a->cover_file.empty();
+        if (!loading && (!t || !t->has_tint))
+        {
+            t = pic(*a, PicIcon);
+            loading = !t && !a->icon_file.empty();
+        }
         if (t && t->has_tint)
         {
             hue_of(t->tint, h, s);
@@ -188,43 +194,50 @@ void Store::tick_look(float dt)
             own = true;
         }
     }
-    const Color want = own ? hsl(h, s, 0.64f) : C(kCyan), under = own ? hsl(h, s * 0.55f, 0.13f) : C(kMidnight);
+    if (own || !loading)
+    {
+        const Color want = own ? hsl(h, s, 0.64f) : C(kCyan), under = own ? hsl(h, s * 0.55f, 0.13f) : C(kMidnight);
+        const float to[3] = {want.r, want.g, want.b}, dto[3] = {under.r, under.g, under.b};
+        for (int c = 0; c < 3; ++c) { tone_to_[c] = to[c]; deep_to_[c] = dto[c]; }
+    }
     const float k = prefs_.reduced_motion ? 1.f : std::min(1.f, dt * 6.f);
-    const float to[3] = {want.r, want.g, want.b}, dto[3] = {under.r, under.g, under.b};
     for (int c = 0; c < 3; ++c)
     {
-        tone_[c] += (to[c] - tone_[c]) * k;
-        deep_[c] += (dto[c] - deep_[c]) * k;
+        tone_[c] += (tone_to_[c] - tone_[c]) * k;
+        deep_[c] += (deep_to_[c] - deep_[c]) * k;
     }
 
-    /* The art: the focused game's, once the focus has rested on it for a moment (running along a
-     * row doesn't load every picture it passes). */
+    /* The art: the focused game's, once the focus has rested on it for a moment (running along a row
+     * doesn't load every picture it passes). What's shown stays until the next one is loaded. Then every
+     * one glides to its new share of the backdrop, so going back and forth halfway through turns round
+     * smoothly: nothing blinks, whatever order they come in. */
     const int use = hero_use();
-    const bool has = use != HeroNone && a && !a->hero_file.empty();
-    if (use != hero_mode_ && use != HeroNone)
+    if (use != HeroNone) hero_mode_ = use;
+    const std::string next = use != HeroNone && a ? id : std::string();
+    if (next != hero_next_) { hero_next_ = next; hero_rest_ = 0; }
+    hero_rest_ = std::min(9.f, hero_rest_ + dt);
+    const bool rested = hero_rest_ > 0.12f || hero_k_ < 0.02f || page_open_;
+    if (!next.empty() && a->hero_file.empty() && !a->hero_url.empty() && rested) engine().want_art(a->hero_url);
+    const bool coming = !next.empty() && (!a->hero_file.empty() || !a->hero_url.empty());
+    const bool loaded = !next.empty() && rested && pic(*a, PicHero);
+    if (loaded && (heroes_.empty() || heroes_.back().id != next))
     {
-        if (hero_k_ < 0.05f || (use == HeroPage && hero_mode_ == HeroPage)) hero_mode_ = use;
-        else if (has && hero_mode_ != HeroNone) hero_mode_ = use;
-        else hero_mode_ = use;
+        if (hero_k_ < 0.02f || prefs_.reduced_motion) heroes_.clear();
+        HeroArt art{next, heroes_.empty() ? 1000.f : 0.f, 0.f};
+        for (std::size_t i = 0; i < heroes_.size(); ++i)
+            if (heroes_[i].id == next) { art = heroes_[i]; heroes_.erase(heroes_.begin() + long(i)); break; }
+        heroes_.push_back(art);
+        if (heroes_.size() > 4)
+            heroes_.erase(std::min_element(heroes_.begin(), heroes_.end() - 1, [](const HeroArt &x, const HeroArt &y) { return x.share < y.share; }));
     }
-    if (has && id != hero_id_)
-    {
-        if (hero_next_ != id) { hero_next_ = id; hero_rest_ = 0; }
-        hero_rest_ += dt;
-        if (hero_rest_ > 0.14f || hero_k_ < 0.02f || page_open_)
-        {
-            hero_was_ = hero_k_ > 0.05f ? hero_id_ : std::string();
-            hero_id_ = id;
-            hero_t_ = 0;
-        }
-    }
-    const App *ha = hero_id_.empty() ? nullptr : find(hero_id_);
-    const bool here = ha && pic(*ha, PicHero);
-    if (here) hero_t_ = prefs_.reduced_motion ? 1.f : std::min(1.f, hero_t_ + dt * 2.4f);
-    if (hero_t_ >= 1) hero_was_.clear();
-    const bool on = has && hero_id_ == id && (here || !hero_was_.empty());
-    hero_k_ = prefs_.reduced_motion ? (on ? 1.f : 0.f) : approach(hero_k_, on ? 1.f : 0.f, dt, on ? 7.f : 6.f);
-    if (hero_k_ < 0.004f && !on) hero_k_ = 0;
+    for (HeroArt &art : heroes_) glide(art.share, art.speed, &art == &heroes_.back() ? 1000.f : 0.f, dt, 8.f);
+    if (heroes_.size() > 1)
+        heroes_.erase(std::remove_if(heroes_.begin(), heroes_.end() - 1, [](const HeroArt &x) { return x.share < 4; }), heroes_.end() - 1);
+    /* On: this one's shown, or it's about to be (the last one's held for up to a second). */
+    const bool on = loaded || (!next.empty() && !rested) || (coming && hero_rest_ < 1.f);
+    const bool some = !heroes_.empty() && (hero_k_ > 0.02f || loaded);
+    hero_k_ = prefs_.reduced_motion ? (on && some ? 1.f : 0.f) : approach(hero_k_, on && some ? 1.f : 0.f, dt, on && some ? 7.f : 5.f);
+    if (hero_k_ < 0.004f && !(on && some)) { hero_k_ = 0; heroes_.clear(); }
 }
 
 void Store::draw_hero(Gfx &gfx, float alpha)
@@ -232,25 +245,26 @@ void Store::draw_hero(Gfx &gfx, float alpha)
     const float k = hero_k_ * alpha;
     if (k <= 0.003f) return;
     const float W = gfx.design_w(), H = gfx.design_h();
-    auto put = [&](const std::string &id, float a) {
-        const App *ap = id.empty() ? nullptr : find(id);
+    /* One over the other, each see-through enough that every one ends up with its share. */
+    float sum = 0;
+    for (const HeroArt &art : heroes_)
+    {
+        const App *ap = find(art.id);
         Texture *t = ap ? pic(*ap, PicHero) : nullptr;
-        if (!t || a <= 0.003f) return;
+        const float share = std::max(0.f, art.share);
+        if (!t || share <= 0) continue;
+        sum += share;
         float uv[4];
         cover_uv(t, W, H, 0.5f, float(ap->banner_y) / 100.f, 1.f, uv);
-        gfx.image_part(t, 0, 0, W, H, uv, {1, 1, 1, a});
-    };
-    const float t = hero_was_.empty() ? ease_out(hero_t_ * 1.4f) : ease_out(hero_t_);
-    if (!hero_was_.empty()) put(hero_was_, k);
-    put(hero_id_, k * t);
-    const float sk = hero_was_.empty() ? k * t : k;
+        gfx.image_part(t, 0, 0, W, H, uv, {1, 1, 1, k * share / sum});
+    }
     if (hero_mode_ == HeroFlow)
     {
-        if (shade_f_) gfx.image(shade_f_, 0, 0, W, H, C(prefs_.oled ? 0x000000 : kMidnight, sk));
+        if (shade_f_) gfx.image(shade_f_, 0, 0, W, H, C(prefs_.oled ? 0x000000 : kMidnight, k));
         return;
     }
-    if (shade_l_) gfx.image(shade_l_, 0, 0, W, H, deep(sk));
-    if (shade_v_) gfx.image(shade_v_, 0, 0, W, H, deep(sk));
+    if (shade_l_) gfx.image(shade_l_, 0, 0, W, H, deep(k));
+    if (shade_v_) gfx.image(shade_v_, 0, 0, W, H, deep(k));
 }
 
 void Store::draw_backdrop(Gfx &gfx, float alpha, bool hero)
@@ -269,6 +283,13 @@ void Store::draw_backdrop(Gfx &gfx, float alpha, bool hero)
 Color Store::accent(float a) const { return tone(a); }
 
 /* ---- Pieces ------------------------------------------------------------------------------ */
+
+void Store::ease_to(float &x, float to, float dt, float quick)
+{
+    float &v = glide_v_[&x];
+    if (prefs_.reduced_motion) { x = to; v = 0; }
+    else glide(x, v, to, dt, quick);
+}
 
 float Store::focus_k(const std::string &key, bool on)
 {
@@ -460,7 +481,7 @@ void Store::pop_box(Gfx &gfx, float k, float x, float y, float w, float h, float
      * than it's laid out where there's room. What's drawn after is in it, until set_layer(). */
     const float W = gfx.design_w(), H = gfx.design_h();
     gfx.panel(0, 0, W, H, C(0x03060C, 0.66f * k), 1.f, 0);
-    const float z = std::min({zoom, 930.f / h, (W - 160) / w}) * (prefs_.reduced_motion ? 1.f : 0.975f + 0.025f * k);
+    const float z = std::min({zoom, (H - 150) / h, (W - 160) / w}) * (prefs_.reduced_motion ? 1.f : 0.975f + 0.025f * k);
     gfx.set_layer((W / 2 - (x + w / 2)) * z, (H / 2 - (y + h / 2)) * z - 46 + (prefs_.reduced_motion ? 0.f : (1 - k) * 16), k, z);
     pop_panel(gfx, x, y, w, h);
 }
@@ -497,7 +518,7 @@ void Store::draw_line(Gfx &gfx, float x, float y, float w, float h, float k)
 void Store::draw_title(Gfx &gfx, const std::string &title, const std::string &sub, float dy)
 {
     head(gfx, 56, kX, 184.8f + dy, C(kFrost), title);
-    if (!sub.empty()) body(gfx, 400, 21, kX, 236.3f + dy, C(kMuted), fit(gfx, body_font(400), 21 * kBodyK, kPageW, sub));
+    if (!sub.empty()) body(gfx, 400, 21, kX, 236.3f + dy, C(kMuted), fit(gfx, body_font(400), 21 * kBodyK, page_w(), sub));
 }
 
 void Store::draw_bar40(Gfx &gfx, float x, float y, float w, float h, float part, bool moving)
@@ -554,7 +575,7 @@ void Store::draw_side_rows(Gfx &gfx, const std::vector<SideRow> &rows, int sel, 
     }
     const float view = bottom - y, most = std::max(0.f, at - gap - view);
     const float to = std::clamp(sel_y + h / 2 - view / 2, 0.f, most);
-    scroll = prefs_.reduced_motion ? to : approach(scroll, to, dt_, 14.f);
+    ease_to(scroll, to, dt_, 20);
     gfx.push_clip(x - 40, y - 30, w + 80, view + 60);
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
@@ -596,7 +617,7 @@ std::string Store::clock_text() const
 
 void Store::draw_clock(Gfx &gfx, float alpha)
 {
-    body(gfx, 600, 22, 1824, 71.4f, C(kBody, alpha), clock_text(), Align::Right);
+    body(gfx, 600, 22, kX + page_w(), 71.4f, C(kBody, alpha), clock_text(), Align::Right);
 }
 
 int Store::nav_badge() const
@@ -626,7 +647,7 @@ void Store::draw_nav(Gfx &gfx)
             ws.push_back(w);
             total += w + (i ? 6 : 0);
         }
-        if (total <= 1130 || px <= 15) break;
+        if (total <= page_w() - 598 || px <= 15) break;
     }
     const float x0 = (gfx.design_w() - total) / 2, y = 38;
     gfx.panel(x0, y, total, 68, C(0x141F33, prefs_.oled ? 0.96f : 0.9f), 1.f, 14, C(kFrost, 0.10f), 1.f);
@@ -684,14 +705,14 @@ void Store::draw_back_pill(Gfx &gfx, float alpha)
 
 void Store::foot_fade(Gfx &gfx, float k)
 {
-    if (vfade_ && k > 0.01f) gfx.image(vfade_, 0, kFootY - 64, gfx.design_w(), 64, C(prefs_.oled ? 0x000000 : kMidnight, 0.92f * k));
+    if (vfade_ && k > 0.01f) gfx.image(vfade_, 0, foot_y() - 64, gfx.design_w(), 64, C(prefs_.oled ? 0x000000 : kMidnight, 0.92f * k));
 }
 
 void Store::draw_foot(Gfx &gfx, std::vector<Hint> hints, bool sections)
 {
-    const float W = gfx.design_w(), cy = kFootY + 46.5f;
-    gfx.panel(0, kFootY, W, kFootH, C(prefs_.oled ? 0x000000 : kMidnight), 1.f, 0);
-    gfx.panel(0, kFootY, W, 1, C(kFrost, 0.10f), 1.f, 0);
+    const float W = gfx.design_w(), cy = foot_y() + 46.5f;
+    gfx.panel(0, foot_y(), W, kFootH, C(prefs_.oled ? 0x000000 : kMidnight), 1.f, 0);
+    gfx.panel(0, foot_y(), W, 1, C(kFrost, 0.10f), 1.f, 0);
     std::stable_sort(hints.begin(), hints.end(), [](const Hint &a, const Hint &b) { return a.rank < b.rank; });
     /* Two buttons that do the same are one hint, the first's. */
     for (std::size_t i = 0; i < hints.size(); ++i)
@@ -699,13 +720,13 @@ void Store::draw_foot(Gfx &gfx, std::vector<Hint> hints, bool sections)
             if (hints[j].label == hints[i].label) hints.erase(hints.begin() + std::ptrdiff_t(j));
             else ++j;
     const Color ink = C(kBody);
-    /* All of them in 1720: a long language's a little smaller. */
+    /* All of them on one line: a long language's a little smaller. */
     float px = 20;
     for (; px > 14; px -= 1)
     {
         float w = sections ? 36 + 9 + 13 + 9 + 36 + 13 + body_w(gfx, 600, px, tr("Sections")) : -46.f;
         for (const Hint &h : hints) w += 26 + 14 + body_w(gfx, 600, px, h.label) + 46;
-        if (w <= 1716) break;
+        if (w <= page_w() - 12) break;
     }
     float x = 102;
     for (const Hint &h : hints)

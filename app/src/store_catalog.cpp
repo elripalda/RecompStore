@@ -584,7 +584,13 @@ bool parse_catalog(const std::string &text, Catalog &out)
             if (known_layout && (s.category == "games" || s.category == "emulators" || s.category == "apps" || s.category == "tools"))
                 out.sections.push_back(s);
         }
-        else if (s.type == "games" && known_layout) out.sections.push_back(s);
+        else if (s.type == "games" && known_layout)
+        {
+            /* (4.0) A whole part of the store's: Home has its own way to those (the categories at the top). */
+            const std::string c = x["category"].str();
+            if (c == "games" || c == "emulators" || c == "apps" || c == "tools") s.category = c;
+            out.sections.push_back(s);
+        }
         else if ((s.type == "top" || s.type == "trending" || s.type == "new" || s.type == "updated") && known_layout)
         {
             /* (2.0) filled from the charts; (2.2.2) only one part of the store's, when it says so */

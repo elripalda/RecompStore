@@ -46,7 +46,7 @@ struct StorePreview
         if (k == "motion") p.reduced_motion = v;
         else if (k == "oled") p.oled = v;
         else if (k == "backdrop") p.backdrop = v;
-        else if (k == "home_pins") p.home_pins = v;
+        else if (k == "size") { p.ui_size = v; s.home_rev_ = ~0u; }
         else if (k == "lib_view") p.lib_view = v;
         else if (k == "lib_order") p.lib_order = v;
         else if (k == "case") p.case_color = v;
@@ -396,6 +396,7 @@ int main(int argc, char **argv)
      *   hold <button> <frames>
      *   wait <frames>
      *   shot <name>               a picture, once what moves has settled where it is
+     *   film <name> <frames> [n]  every frame drawn as it is, every n-th kept: name-000, name-002, ...
      *   show <what> [a] [b]       a screen buttons can't reach (StorePreview::show)
      *   pref <name> <value>
      *   env <NAME> <value>        what the made-up engine answers (preview_stubs.cpp)
@@ -428,6 +429,16 @@ int main(int argc, char **argv)
             for (int i = 0; i < (slow ? 40 : 2); ++i) { step(0); render_noop(); if (slow) usleep(20000); }
             render(a.c_str(), [&] { store.draw(gfx); });
         }
+        else if (cmd == "film")
+            for (int i = 0, n = std::max(1, std::atoi(c.c_str())); i < std::atoi(b.c_str()); ++i)
+            {
+                step(0);
+                if (async) usleep(12000);
+                char name[96];
+                std::snprintf(name, sizeof name, "%s-%03d", a.c_str(), i);
+                if (i % n) render_noop();
+                else render(name, [&] { store.draw(gfx); });
+            }
         else { std::fprintf(stderr, "not understood: %s\n", line.c_str()); return 2; }
     }
     return 0;

@@ -18,7 +18,8 @@ using Sfx = porpoise::sound::Effect;
 namespace
 {
 constexpr const char *kStoreRepoDl = "elripalda/RecompStore";
-constexpr float kRowW = 1300, kRowH = 116, kPitch = 128, kFirst = 311;
+constexpr float kNotesW = 388, kRowH = 116, kPitch = 128, kFirst = 311;
+float row_w() { return page_w() - kNotesW - 40; } /* what's new in an update goes beside the rows */
 std::string plain_version(const std::string &v) { return v.substr(std::min(v.size(), std::size_t(version_start(v)))); }
 } // namespace
 
@@ -106,9 +107,8 @@ void Store::update_downloads40(float dt, bool u, bool d)
     if (r.kind == DlRow::Update && a && a->source == "github" && !a->repo.empty()) engine().want_notes(a->repo);
     if (r.kind == DlRow::Store) engine().want_notes(kStoreRepoDl);
     const float total = kFirst + float(n) * kPitch;
-    dl_to_ = std::clamp(kFirst + float(s) * kPitch + kRowH / 2 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, total + 12 - kFootY));
-    dl_y_ = prefs_.reduced_motion ? dl_to_ : approach(dl_y_, dl_to_, dt, 11.f);
-    if (std::fabs(dl_y_ - dl_to_) < 0.4f) dl_y_ = dl_to_;
+    dl_to_ = std::clamp(kFirst + float(s) * kPitch + kRowH / 2 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, total + 12 - foot_y()));
+    ease_to(dl_y_, dl_to_, dt);
 
     if (pressed(pad::BtnSquare))
     {
@@ -193,7 +193,7 @@ void Store::draw_downloads40(Gfx &gfx)
     else if (!going && ups) sub = plural(ups, N_("1 update is ready."), N_("{n} updates are ready."));
     else if (!going && st == 3) sub = tr("Couldn't reach GitHub to look for updates. Check this PS5's internet connection.");
     else if (!going) sub = tr("Everything on this PS5 is up to date.");
-    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), kFootY - kTopEnd + 8, kTopFade);
+    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), foot_y() - kTopEnd + 8, kTopFade);
     draw_title(gfx, tr("Downloads"), sub, -y0);
     const int sel = page_open_ ? -1 : dl_at_;
     for (int pass = 0; pass < 2; ++pass)
@@ -201,10 +201,10 @@ void Store::draw_downloads40(Gfx &gfx)
         {
             if ((i == sel) != (pass == 1)) continue;
             const float y = kFirst + float(i) * kPitch - y0;
-            if (y > kFootY || y + kRowH < kTopEnd - 40) continue;
+            if (y > foot_y() || y + kRowH < kTopEnd - 40) continue;
             draw_dl_row(gfx, rows[std::size_t(i)], y, focus_k("dl/" + rows[std::size_t(i)].id, i == sel), j);
         }
-    if (sel >= 0 && sel < n) draw_dl_notes(gfx, rows[std::size_t(sel)], 1436, std::max(kTopEnd + 24, kFirst - y0), 388);
+    if (sel >= 0 && sel < n) draw_dl_notes(gfx, rows[std::size_t(sel)], kX + row_w() + 40, std::max(kTopEnd + 24, kFirst - y0), kNotesW);
     gfx.pop_clip();
 }
 
@@ -219,8 +219,8 @@ float Store::draw_pill40(Gfx &gfx, float right, float cy, const std::string &s, 
 
 void Store::draw_dl_row(Gfx &gfx, const DlRow &r, float y, float k, const JobState &j)
 {
-    draw_line(gfx, kX, y, kRowW, kRowH, k);
-    const float x = kX + 6 * k, tx = x + 107, right = x + kRowW - 27, mid = y + kRowH / 2;
+    draw_line(gfx, kX, y, row_w(), kRowH, k);
+    const float x = kX + 6 * k, tx = x + 107, right = x + row_w() - 27, mid = y + kRowH / 2;
     const App *a = find(r.id);
     if (a)
     {
@@ -254,13 +254,13 @@ void Store::draw_dl_row(Gfx &gfx, const DlRow &r, float y, float k, const JobSta
     case DlRow::Going:
     {
         const bool amount = j.total && (j.step.rfind("Download", 0) == 0 || j.step.rfind("Copying", 0) == 0 || j.step == "Installing");
-        words(1300 - 107 - 27 - 420 - 40, j.kind == "setup" ? tr("Setting up its game files") : j.kind == "delete" ? tr("Uninstalling") : inst_v(r.id).empty() ? tr("Installing") : tr("Updating"), C(kMuted));
+        words(row_w() - 107 - 27 - 420 - 40, j.kind == "setup" ? tr("Setting up its game files") : j.kind == "delete" ? tr("Uninstalling") : inst_v(r.id).empty() ? tr("Installing") : tr("Updating"), C(kMuted));
         if (ask) draw_pill40(gfx, right, mid, tr("Cancel It?"), true, true);
         else progress(j.done, j.total, amount ? trf("{done} of {total}", {{"done", size_text(j.done)}, {"total", size_text(j.total)}}) : step_text(j.step), speed(), j.total == 0);
         break;
     }
     case DlRow::Waiting:
-        words(1300 - 107 - 27 - 420 - 40, inst_v(r.id).empty() ? kind_line(*(a ? a : &catalog_.apps.front())) : std::string(tr("An update")), C(kMuted));
+        words(row_w() - 107 - 27 - 420 - 40, inst_v(r.id).empty() ? kind_line(*(a ? a : &catalog_.apps.front())) : std::string(tr("An update")), C(kMuted));
         if (ask) draw_pill40(gfx, right, mid, tr("Take It Out?"), true, true);
         else progress(0, 0, tr("Waiting for the download before it"), ordinal(queue_place(r.id)), false);
         break;
@@ -268,14 +268,14 @@ void Store::draw_dl_row(Gfx &gfx, const DlRow &r, float y, float k, const JobSta
     {
         const std::string have = plain_version(inst_v(r.id)), next = a ? plain_version(version_of(*a)) : std::string();
         const float w = draw_pill40(gfx, right, mid, trc("button", "Update"), lit, false);
-        words(1300 - 107 - 27 - w - 30, trf("Update ready: {version} to {newest}", {{"version", have}, {"newest", next}}), C(kMuted));
+        words(row_w() - 107 - 27 - w - 30, trf("Update ready: {version} to {newest}", {{"version", have}, {"newest", next}}), C(kMuted));
         break;
     }
     case DlRow::All:
     {
         const bool running = !engine().queue().empty() || !queue_now_.empty();
         const float w = draw_pill40(gfx, right, mid, running ? tr("Stop After This") : tr("Update All"), lit, false);
-        words(1300 - 107 - 27 - w - 30, plural(r.state, N_("1 update, one after another. Your saves and game files stay as they are."), N_("{n} updates, one after another. Your saves and game files stay as they are.")), C(kMuted));
+        words(row_w() - 107 - 27 - w - 30, plural(r.state, N_("1 update, one after another. Your saves and game files stay as they are."), N_("{n} updates, one after another. Your saves and game files stay as they are.")), C(kMuted));
         break;
     }
     case DlRow::Store:
@@ -283,12 +283,12 @@ void Store::draw_dl_row(Gfx &gfx, const DlRow &r, float y, float k, const JobSta
         const bool fetching = j.phase == Phase::Working && j.kind == "storeupdate", asked = store_dl_asked_ && !fetching;
         if (fetching)
         {
-            words(1300 - 107 - 27 - 420 - 40, tr("The store closes, updates itself and opens again"), C(kMuted));
+            words(row_w() - 107 - 27 - 420 - 40, tr("The store closes, updates itself and opens again"), C(kMuted));
             progress(j.done, j.total, j.total ? trf("{done} of {total}", {{"done", size_text(j.done)}, {"total", size_text(j.total)}}) : step_text(j.step), speed(), j.total == 0);
             break;
         }
         const float w = draw_pill40(gfx, right, mid, store_updating_ || asked ? tr("Starting\xE2\x80\xA6") : trc("button", "Update"), lit, false);
-        words(1300 - 107 - 27 - w - 30, !store_note_.empty() ? store_note_ : asked ? std::string(tr("Getting the download ready\xE2\x80\xA6"))
+        words(row_w() - 107 - 27 - w - 30, !store_note_.empty() ? store_note_ : asked ? std::string(tr("Getting the download ready\xE2\x80\xA6"))
                                         : std::string(tr("A new version of the store. It downloads, closes, updates itself and opens again.")),
               store_note_bad_ && !store_note_.empty() ? C(0xFFB4A8) : C(kMuted));
         break;
@@ -307,7 +307,7 @@ void Store::draw_dl_row(Gfx &gfx, const DlRow &r, float y, float k, const JobSta
             w = body_w(gfx, 400, 18, v);
             body(gfx, 400, 18, right, mid, C(kMuted), v, Align::Right);
         }
-        words(1300 - 107 - 27 - w - 30, sub, c);
+        words(row_w() - 107 - 27 - w - 30, sub, c);
         break;
     }
     }
@@ -321,7 +321,7 @@ void Store::draw_dl_notes(Gfx &gfx, const DlRow &r, float x, float y, float w)
     if (r.kind == DlRow::Update && !a) return;
     std::vector<Release> rel;
     const int st = update_notes(a, rel);
-    const float in = 28, iw = w - 56, bottom = kFootY - 28;
+    const float in = 28, iw = w - 56, bottom = foot_y() - 28;
     const std::vector<NoteLine> *lines = nullptr;
     float h = 96 + 60;
     if (st > 0)

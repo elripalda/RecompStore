@@ -139,27 +139,27 @@ bool Store::update_setup_panel(float dt)
 
 void Store::draw_setup_panel(Gfx &gfx, float k)
 {
-    const float W = gfx.design_w();
+    const float W = gfx.design_w(), H = gfx.design_h(), oy = (H - 1080) / 2;
     draw_backdrop(gfx, k, false);
     gfx.set_layer(0, (1 - k) * (prefs_.reduced_motion ? 0.f : 24.f), k);
     for (int i = 0; i < 3; ++i)
         if (mark_[i]) gfx.image(mark_[i], 52, 40, 44, 44);
     draw_wordmark(gfx, 110, 62, 26 * kHeadK, 1.f, false);
-    if (mark_glow_) gfx.image(mark_glow_, W / 2 - 110, 172 - 110, 220, 220, {1, 1, 1, 0.3f});
+    if (mark_glow_) gfx.image(mark_glow_, W / 2 - 110, oy + 62, 220, 220, {1, 1, 1, 0.3f});
     for (int i = 0; i < 3; ++i)
-        if (mark_[i]) gfx.image(mark_[i], W / 2 - 54, 118, 108, 108);
+        if (mark_[i]) gfx.image(mark_[i], W / 2 - 54, oy + 118, 108, 108);
 
     const auto items = setup_items();
     int bad = 0, looking = 0;
     for (const Need &n : items) { bad += n.state == 0; looking += n.state == 2; }
-    head(gfx, 52, W / 2, 270.8f, C(kFrost), tr("Getting This PS5 Ready"), Align::Center);
-    body(gfx, 400, 22, W / 2, 328.6f, C(kMuted),
+    head(gfx, 52, W / 2, oy + 270.8f, C(kFrost), tr("Getting This PS5 Ready"), Align::Center);
+    body(gfx, 400, 22, W / 2, oy + 328.6f, C(kMuted),
          bad ? plural(bad, N_("One thing left before you can install games."), N_("{n} things left before you can install games."))
          : looking ? std::string(tr("Having a look\xE2\x80\xA6")) : std::string(tr("Everything's ready. Pick a game and install it.")), Align::Center);
 
     /* The list: each one's icon, its name, how it is, and a check when it's there. */
     const int act = setup_smp_act();
-    const float x = 460, w = 1000, top = 378;
+    const float w = 1000, x = (W - w) / 2, top = oy + 378;
     std::vector<std::vector<std::string>> lines;
     float h = 0;
     const std::string label = act == 1 ? tr("Start It for Me") : tr("Get It for Me");
@@ -194,7 +194,7 @@ void Store::draw_setup_panel(Gfx &gfx, float k)
     }
     /* On to the store: Skip while something's missing, Continue once it's all there. */
     const std::string go = bad ? tr("Skip") : tr("Continue");
-    const float gw = body_w(gfx, 700, 21, go) + 62, gx = W - 52 - gw, gy = 978;
+    const float gw = body_w(gfx, 700, 21, go) + 62, gx = W - 52 - gw, gy = H - 102;
     focus_shape(gfx, gx, gy, gw, 62, 12, focus_k("setup:go", panel_sel_ == 0), false);
     if (bad) gfx.panel(gx, gy, gw, 62, C(kMidnight, 0.82f), 1.f, 12, C(kFrost, 0.16f), 1.f);
     else gfx.panel(gx, gy, gw, 62, tone(), 1.f, 12);

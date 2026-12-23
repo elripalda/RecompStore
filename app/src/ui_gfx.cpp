@@ -44,8 +44,8 @@ namespace
 #include "ui_frag.inc"
 #include "ui_vert.inc"
 
-constexpr float kDesignW = 1920.0f;
-constexpr float kDesignH = 1080.0f;
+/* (4.0) The design's size: 1920x1080, or a larger one, which makes everything on it smaller. */
+float design_wide = 1920.0f, design_high = 1080.0f;
 constexpr float kBase = 64.0f;  /* SDF glyph base size, px */
 constexpr int kPad = 8;         /* SDF padding, px */
 constexpr int kAtlas = 2048;
@@ -1838,6 +1838,15 @@ void Gfx::shutdown()
 
 /* ---- frame ------------------------------------------------------------------------------- */
 
+float Gfx::design_w() const { return design_wide; }
+float Gfx::design_h() const { return design_high; }
+
+void Gfx::set_design(float w)
+{
+    design_wide = std::clamp(w, 1920.0f, 2560.0f);
+    design_high = design_wide * 0.5625f;
+}
+
 void Gfx::begin(unsigned slot, float target_w, float target_h, float time, float dim, bool reduced_motion)
 {
     tone_ = false;
@@ -1902,8 +1911,8 @@ void Gfx::clip(float x, float y, float w, float h)
         /* As push(): scaled about the middle, then moved (the move isn't scaled). */
         return (design / 2 + (v - design / 2) * scale + dx) / design * target;
     };
-    float x0 = px(layer_dx_, x, kDesignW, target_w_), x1 = px(layer_dx_, x + w, kDesignW, target_w_);
-    float y0 = px(dy, y, kDesignH, target_h_), y1 = px(dy, y + h, kDesignH, target_h_);
+    float x0 = px(layer_dx_, x, design_wide, target_w_), x1 = px(layer_dx_, x + w, design_wide, target_w_);
+    float y0 = px(dy, y, design_high, target_h_), y1 = px(dy, y + h, design_high, target_h_);
     x0 = std::clamp(x0, 0.f, target_w_);
     x1 = std::clamp(x1, 0.f, target_w_);
     y0 = std::clamp(y0, 0.f, target_h_);
@@ -1919,9 +1928,9 @@ void Gfx::unclip() { clip_ = VkRect2D{}; }
 float Gfx::snap_x(float x) const
 {
     const float scale = look_.content_scale * layer_zoom_;
-    const float p = (kDesignW / 2 + (x - kDesignW / 2) * scale + layer_dx_) / kDesignW * target_w_;
+    const float p = (design_wide / 2 + (x - design_wide / 2) * scale + layer_dx_) / design_wide * target_w_;
     const float q = float(std::lround(p));
-    return ((q * kDesignW / target_w_) - layer_dx_ - kDesignW / 2) / scale + kDesignW / 2;
+    return ((q * design_wide / target_w_) - layer_dx_ - design_wide / 2) / scale + design_wide / 2;
 }
 
 void Gfx::push_clip(float x, float y, float w, float h, float fade)
@@ -1939,14 +1948,14 @@ void Gfx::push_clip(float x, float y, float w, float h, float fade)
     auto px = [&](float d, float v, float design, float target) {
         return float(std::lround((design / 2 + (v - design / 2) * scale + d) / design * target));
     };
-    float x0 = std::clamp(px(layer_dx_, x, kDesignW, target_w_), 0.f, target_w_);
-    float x1 = std::clamp(px(layer_dx_, x + w, kDesignW, target_w_), 0.f, target_w_);
-    float y0 = std::clamp(px(dy, y, kDesignH, target_h_), 0.f, target_h_);
-    float y1 = std::clamp(px(dy, y + h, kDesignH, target_h_), 0.f, target_h_);
+    float x0 = std::clamp(px(layer_dx_, x, design_wide, target_w_), 0.f, target_w_);
+    float x1 = std::clamp(px(layer_dx_, x + w, design_wide, target_w_), 0.f, target_w_);
+    float y0 = std::clamp(px(dy, y, design_high, target_h_), 0.f, target_h_);
+    float y1 = std::clamp(px(dy, y + h, design_high, target_h_), 0.f, target_h_);
     if (fade > 0)
     {
         edge0_ = y0;
-        edge1_ = px(dy, y + fade, kDesignH, target_h_);
+        edge1_ = px(dy, y + fade, design_high, target_h_);
     }
     if (outer.extent.width != 0 && outer.extent.height != 0)
     {
@@ -1972,8 +1981,8 @@ void Gfx::pop_clip()
 
 void Gfx::to_clip(const Corner &c, float out[4]) const
 {
-    out[0] = (c.x / kDesignW * 2.0f - 1.0f) * c.w;
-    out[1] = (c.y / kDesignH * 2.0f - 1.0f) * c.w;
+    out[0] = (c.x / design_wide * 2.0f - 1.0f) * c.w;
+    out[1] = (c.y / design_high * 2.0f - 1.0f) * c.w;
     out[2] = 0.0f;
     out[3] = c.w;
 }
@@ -2013,8 +2022,8 @@ void Gfx::push(Texture *t, const Vertex v[4])
         Vertex &o = vertices_.back();
         o.pos[0] *= scale; /* clip space: about the middle of the screen */
         o.pos[1] *= scale;
-        o.pos[0] += layer_dx_ * 2.0f / kDesignW * o.pos[3];
-        o.pos[1] += dy * 2.0f / kDesignH * o.pos[3];
+        o.pos[0] += layer_dx_ * 2.0f / design_wide * o.pos[3];
+        o.pos[1] += dy * 2.0f / design_high * o.pos[3];
         if (int(o.p0[0] + 0.5f) == K_GLASS)
             o.p2[3] *= fade;
         else
@@ -2099,7 +2108,7 @@ void Gfx::fx(int which, float strength)
 {
     Vertex v[4]{};
     float pos[4][4];
-    corners_flat(0, 0, kDesignW, kDesignH, pos);
+    corners_flat(0, 0, design_wide, design_high, pos);
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
     {
@@ -2117,7 +2126,7 @@ void Gfx::background(float alpha)
 {
     Vertex v[4]{};
     float pos[4][4];
-    corners_flat(0, 0, kDesignW, kDesignH, pos);
+    corners_flat(0, 0, design_wide, design_high, pos);
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
     {
@@ -2158,7 +2167,7 @@ void Gfx::panel(float x, float y, float w, float h, Color fill_c, float bottom_m
         border.a = 1.0f;
         glow *= 1.3f;
     }
-    const float px = target_w_ / kDesignW; /* design px -> screen px */
+    const float px = target_w_ / design_wide; /* design px -> screen px */
     float margin = glow > 0 ? glow * 3.0f : 1.0f;
     if (look_.panel_style == 1 && fill_c.a > 0.05f && !look_.high_contrast && !solid_)
         margin = std::max(margin, std::min(30.0f, std::min(w, h) * 0.5f + 8)); /* room for its shadow */
@@ -2182,7 +2191,7 @@ void Gfx::panel(float x, float y, float w, float h, Color fill_c, float bottom_m
 void Gfx::image(Texture *t, float x, float y, float w, float h, Color tint, float radius)
 {
     note_watched(t, x, y, x + w, y + h);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(x, y, w, h, pos);
@@ -2202,7 +2211,7 @@ void Gfx::image(Texture *t, float x, float y, float w, float h, Color tint, floa
 void Gfx::blob(float cx, float cy, float w, float h, Color c)
 {
     c = tone(c);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(cx - w * 0.5f, cy - h * 0.5f, w, h, pos);
@@ -2221,7 +2230,7 @@ void Gfx::blob(float cx, float cy, float w, float h, Color c)
 void Gfx::image_part(Texture *t, float x, float y, float w, float h, const float uv[4], Color tint, float radius)
 {
     note_watched(t, x, y, x + w, y + h);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(x, y, w, h, pos);
@@ -2290,7 +2299,7 @@ void Gfx::glyph(Glyph g, float cx, float cy, float size, Color c, float rotation
     if (int(g) >= int(Glyph::L1))
         g = Glyph::Cross; /* no atlas: any button will do */
     c = tone(c);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     float pos[4][4];
     corners_flat(cx - size * 0.5f, cy - size * 0.5f, size, size, pos);
@@ -2326,7 +2335,7 @@ void Gfx::quad3d(Texture *t, const Corner c[4], float shape_w, float shape_h, Co
     }
     const float u0 = uv_rect ? uv_rect[0] : 0.0f, v0 = uv_rect ? uv_rect[1] : 0.0f;
     const float u1 = uv_rect ? uv_rect[2] : 1.0f, v1 = uv_rect ? uv_rect[3] : 1.0f;
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2347,7 +2356,7 @@ void Gfx::panel3d(const Corner c[4], float shape_w, float shape_h, float margin,
 {
     fill_c = tone(fill_c);
     border = tone(border);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2391,7 +2400,7 @@ void Gfx::glass(const Corner c[4], float shape_w, float shape_h, float margin, c
      * menu's), as panels do. */
     g.tint = map_colour(g.tint);
     g.rim = map_colour(g.rim);
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     Vertex v[4]{};
     const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     for (int i = 0; i < 4; ++i)
@@ -2548,7 +2557,7 @@ float Gfx::text(Font font, float size, float x, float y, Color c, Align a, const
     else if (a == Align::Right)
         x -= width;
     const float baseline = y + f.ascent * k;
-    const float px = target_w_ / kDesignW;
+    const float px = target_w_ / design_wide;
     std::size_t i = 0;
     std::uint32_t prev = 0;
     float pen = x;
@@ -2616,8 +2625,8 @@ void Gfx::text_mapped(Font font, float size, const std::string &s_in, Color c, A
             const float gw = g->w * k, gh = g->h * k;
             const Corner q[4] = {map(gx, gy), map(gx + gw, gy), map(gx + gw, gy + gh), map(gx, gy + gh)};
             /* Its size on screen, for the edge's softness. */
-            const float sw = std::hypot(q[1].x - q[0].x, q[1].y - q[0].y) * target_w_ / kDesignW;
-            const float sh = std::hypot(q[3].x - q[0].x, q[3].y - q[0].y) * target_w_ / kDesignW;
+            const float sw = std::hypot(q[1].x - q[0].x, q[1].y - q[0].y) * target_w_ / design_wide;
+            const float sh = std::hypot(q[3].x - q[0].x, q[3].y - q[0].y) * target_w_ / design_wide;
             Vertex v[4]{};
             const float uv[4][2] = {{g->u0, g->v0}, {g->u1, g->v0}, {g->u1, g->v1}, {g->u0, g->v1}};
             const float local[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};

@@ -20,7 +20,8 @@ using Sfx = porpoise::sound::Effect;
 
 namespace
 {
-constexpr float kRowW = 1300, kRowH = 116, kPitch = 128, kFirst = 281;
+constexpr float kRowH = 116, kPitch = 128, kFirst = 281;
+float row_w() { return page_w() - 428; }
 constexpr float kDriveW = 660, kDriveH = 138, kDrivePitch = 156;
 
 const char *const kSorts[4] = {N_("Name"), N_("Biggest"), N_("Newest"), N_("Location")};
@@ -173,15 +174,15 @@ void Store::draw_storage40(Gfx &gfx)
         /* Not "nothing here": the store can't see the console's storage any more. */
         draw_title(gfx, tr("Storage"), "");
         const auto lines = wrap(gfx, body_font(500), 22 * kBodyK, 1200, tr(kStorageLost), 4);
-        gfx.panel(kX, 288, 1300, 60 + 33 * float(lines.size()), C(0xE5484D, 0.16f), 1.f, 22, C(0xFFB4A8, 0.3f), 1.f);
+        gfx.panel(kX, 288, row_w(), 60 + 33 * float(lines.size()), C(0xE5484D, 0.16f), 1.f, 22, C(0xFFB4A8, 0.3f), 1.f);
         for (std::size_t i = 0; i < lines.size(); ++i) body(gfx, 500, 22, kX + 36, 288 + 46 + 33 * float(i), C(0xFFD5CC), lines[i]);
         return;
     }
     sto_at_ = std::clamp(sto_at_, 0, std::max(0, n - 1));
-    sto_to_ = std::clamp(kFirst + float(sto_at_) * kPitch + kRowH / 2 - (kTopEnd + kFootY) / 2, 0.f, std::max(0.f, kFirst + float(n) * kPitch + 12 - kFootY));
-    sto_y_ = prefs_.reduced_motion ? sto_to_ : approach(sto_y_, sto_to_, dt_, 12.f);
+    sto_to_ = std::clamp(kFirst + float(sto_at_) * kPitch + kRowH / 2 - (kTopEnd + foot_y()) / 2, 0.f, std::max(0.f, kFirst + float(n) * kPitch + 12 - foot_y()));
+    ease_to(sto_y_, sto_to_, dt_, 17);
     const float dy = -sto_y_;
-    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), kFootY - kTopEnd + 8, kTopFade);
+    gfx.push_clip(0, kTopEnd - 8, gfx.design_w(), foot_y() - kTopEnd + 8, kTopFade);
     /* What it all comes to, and how much room there is; or how the last thing done here went. */
     long long all = 0, most = 1;
     for (const ConsoleApp *c : list)
@@ -192,7 +193,7 @@ void Store::draw_storage40(Gfx &gfx)
     if (con_select_) line = con_marked_.empty() ? std::string(tr("Cross marks an app. Options deletes what's marked.")) : plural((long long)con_marked_.size(), N_("1 marked. Options deletes it."), N_("{n} marked. Options deletes them."));
     draw_title(gfx, tr("Storage"), "", dy);
     const std::string &under = !lib_note_.empty() && !con_select_ ? lib_note_ : line;
-    body(gfx, 400, 21, kX, 236.3f + dy, !lib_note_.empty() && !con_select_ ? lib_note_bad_ ? C(0xFFC2A8) : C(0x9FF0C6) : C(kMuted), fit(gfx, body_font(400), 21 * kBodyK, kPageW, under));
+    body(gfx, 400, 21, kX, 236.3f + dy, !lib_note_.empty() && !con_select_ ? lib_note_bad_ ? C(0xFFC2A8) : C(0x9FF0C6) : C(kMuted), fit(gfx, body_font(400), 21 * kBodyK, page_w(), under));
     if (n == 0)
     {
         body(gfx, 400, 22, kX, 330, C(kMuted), console_looking_ ? tr("Looking in your homebrew folders\xE2\x80\xA6") : console_.empty() ? tr("Nothing in your homebrew folders.") : tr("Nothing here. Options changes what's shown."));
@@ -205,11 +206,11 @@ void Store::draw_storage40(Gfx &gfx)
         {
             if ((i == sto_at_) != (pass == 1)) continue;
             const float y = kFirst + float(i) * kPitch + dy;
-            if (y > kFootY + 30 || y + kRowH < kTopEnd - 40) continue;
+            if (y > foot_y() + 30 || y + kRowH < kTopEnd - 40) continue;
             const ConsoleApp &c = *list[std::size_t(i)];
             const float k = focus_k("sto" + c.folder, i == sto_at_ && !page_open_);
-            draw_line(gfx, kX, y, kRowW, kRowH, k);
-            const float x = kX + 6 * k, mid = y + kRowH / 2, right = x + kRowW - 27;
+            draw_line(gfx, kX, y, row_w(), kRowH, k);
+            const float x = kX + 6 * k, mid = y + kRowH / 2, right = x + row_w() - 27;
             const App *a = in_catalog(catalog_.apps, c);
             if (a && tall(*a)) draw_art(gfx, *a, x + 27, y + 15, 58, 86, 8);
             else if (a) draw_art(gfx, *a, x + 27, mid - 29, 58, 58, 12);
@@ -229,7 +230,7 @@ void Store::draw_storage40(Gfx &gfx)
             const bool busy = job.phase == Phase::Working && (job.app_id == c.folder || (!c.store_id.empty() && job.kind == "delete" && job.app_id == c.store_id));
             std::string sub = c.store ? std::string(tr("This store")) + " \xC2\xB7 " + c.folder : !c.app ? std::string(tr("Left behind: there's no app in it")) + " \xC2\xB7 " + c.folder : c.folder;
             if (busy) sub = step_text(job.step) + (job.total ? "  " + trf("{percent}%", {{"percent", std::to_string(int(100.0 * double(job.done) / double(job.total)))}}) : std::string("\xE2\x80\xA6"));
-            const float tx = x + 107, room = kRowW - 107 - 27 - 280 - 30;
+            const float tx = x + 107, room = row_w() - 107 - 27 - 280 - 30;
             body(gfx, 500, 22, tx, y + 45, C(kFrost), fit(gfx, body_font(500), 22 * kBodyK, room, c.name.empty() ? base_name(c.folder) : c.name));
             body(gfx, 400, 18, tx, y + 72.8f, busy ? C(kCyan) : C(kMuted), fit(gfx, body_font(400), 18 * kBodyK, room, sub));
             body(gfx, 700, 22, right, y + 48, C(kFrost), c.size >= 0 ? size_text(std::uint64_t(c.size)) : std::string("\xE2\x80\xA6"), Align::Right);
@@ -290,7 +291,7 @@ void Store::draw_drives(Gfx &gfx, float slide)
             if ((i == drv_sel_) != (pass == 1)) continue;
             const DriveSpace &s = dr[std::size_t(i)];
             const float y = top + float(i) * kDrivePitch;
-            if (y > kFootY - 40) break;
+            if (y > foot_y() - 40) break;
             const float k = focus_k("drv" + s.mount, i == drv_sel_ && drv_col_ == 0 && here);
             draw_line(gfx, kX, y, kDriveW, kDriveH, k);
             if (i == drv_sel_ && drv_col_ == 1) gfx.panel(kX, y, kDriveW, kDriveH, {0, 0, 0, 0}, 1.f, 22, C(kFrost, 0.5f), 2.f);
@@ -315,7 +316,7 @@ void Store::draw_drives(Gfx &gfx, float slide)
         }
     /* What's on the focused one, and what each takes. */
     const DriveSpace &s = dr[std::size_t(drv_sel_)];
-    const float rx = kX + kDriveW + 48, rw = kX + kPageW - rx, rh = kFootY - 28 - top;
+    const float rx = kX + kDriveW + 48, rw = kX + page_w() - rx, rh = foot_y() - 28 - top;
     gfx.panel(rx, top, rw, rh, prefs_.oled ? C(0x0B0F18, 0.94f) : C(0x14283C, 0.92f), 0.72f, 28, C(kFrost, 0.1f), 1.f);
     const auto items = drive_items(s);
     bool looking = false;
@@ -339,7 +340,7 @@ void Store::draw_drives(Gfx &gfx, float slide)
         to = std::clamp(ys[std::size_t(drv_app_)] + row / 2 - view_h / 2, 0.f, std::max(0.f, yy - view_h));
     }
     else to = 0;
-    drv_scroll_ = prefs_.reduced_motion ? to : approach(drv_scroll_, to, dt_, 14.f);
+    ease_to(drv_scroll_, to, dt_, 20);
     long long most = 1;
     for (const DriveItem &it : items) most = std::max(most, it.app ? it.app->size : it.f.size);
     if (items.empty()) body(gfx, 400, 20, rx + 36, top + 48, C(kMuted), looking ? tr("Looking\xE2\x80\xA6") : tr("Nothing at its top."));

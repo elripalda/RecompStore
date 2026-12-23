@@ -12,13 +12,14 @@ namespace recomp
 struct StorePrefs
 {
     int start_tab = 0;    /* a Store::Tab kind: 0 Home, 1 Library, (4.0) 8 Catalog */
-    int lib_view = 3;     /* (4.0) Library: 0 covers, 1 list, 2 wide, 3 Cover Flow ("libraryLook") */
+    int lib_view = 0;     /* (4.0) Library: 0 covers, 1 list, 2 wide, 3 Cover Flow ("libraryAs") */
     int lib_order = 0;    /* 0 name, 1 recently installed, 2 updates first */
     int backdrop = 0;     /* 0 the game's art, 1 aurora, (4.0) 2 grid, 3 drift */
     /* (4.0) */
     int accent = 0;       /* the colour of buttons and highlights: 0 the game's, 1 teal, 2 purple, 3 orange, 4 pink */
     bool oled = false;    /* the background black, for OLED screens */
-    bool home_pins = false; /* Home's first row: the player's games, or only the pinned ones */
+    int ui_size = 1;      /* how large everything is: 0 small, 1 medium, 2 large */
+    std::vector<std::string> home_rows; /* Home's rows, in order, "-" before a hidden one; empty: as they come */
     int case_color = 0;   /* Cover Flow's cases: 0 black, 1 blue */
     int clock = 0;        /* 0 as the PS5 shows it, 1 3:30 PM, 2 15:30 */
     bool reduced_motion = false;

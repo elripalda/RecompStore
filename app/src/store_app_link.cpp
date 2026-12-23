@@ -448,7 +448,7 @@ void Store::draw_toast(Gfx &gfx)
     float w = 0;
     for (const std::string &l : lines) w = std::max(w, body_w(gfx, 600, 20, l));
     w += 24 + 26 + 16 + 28;
-    const float h = 34 + 30 * float(lines.size()), x = kX + kPageW - w, y = kTopEnd + 6 - (prefs_.reduced_motion ? 0.f : 14 * (1 - ease_out(a)));
+    const float h = 34 + 30 * float(lines.size()), x = kX + page_w() - w, y = kTopEnd + 6 - (prefs_.reduced_motion ? 0.f : 14 * (1 - ease_out(a)));
     const Color c = toast_bad_ ? C(0xFFB4A8, a) : C(kCyan, a);
     soft_shadow(gfx, x, y, w, h, 14, 10, 24, 0.5f * a);
     gfx.panel(x, y, w, h, C(prefs_.oled ? 0x0B0F18 : 0x18203A, 0.98f * a), 1.f, 14, toast_bad_ ? C(0xFFB4A8, 0.4f * a) : C(kFrost, 0.16f * a), 1.f);

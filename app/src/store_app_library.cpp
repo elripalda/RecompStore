@@ -55,6 +55,8 @@ void Store::go_tab(int kind, int dir)
     sub_ = sub_was_ = SetNone;
     con_select_ = false;
     con_marked_.clear();
+    home_moving_ = 0;
+    sub_home_ = false;
     if (kind == Library) flow_new_ = true;
     if (kind == AllApps) { cat_at_ = 0; cat_y_ = cat_to_ = 0; cat_chips_ = false; }
     if (kind != Settings) { lib_note_.clear(); settings_note_.clear(); }

@@ -280,13 +280,18 @@ bool Store::game_ready(const App &a) const
 
 void Store::open(const std::string &id)
 {
-    /* (2.7.1) From the store, the page slides in; from another page (a related app), it's just there. */
-    open_t_ = page_open_ || page_t_ > 0.05f ? 9.f : 0.f;
+    /* (2.7.1) The page slides in, over the store or over the page it was opened from. */
+    open_over_ = page_open_;
+    open_side_ = 1;
+    open_t_ = 0;
     page_id_ = id;
     page_open_ = true;
     page_at_ = 0;
     page_rel_ = -1; /* (2.2.2) the rows under it: not focused, scrolled to the top */
     page_scroll_ = page_scroll_to_ = 0;
+    glide_v_[&page_scroll_] = 0;
+    page_logo_ = logo_wait_ = 0;
+    if (const App *a = find(id); a && pic(*a, PicLogo)) page_logo_ = 1;
     notice_.clear();
     notes_open_ = false;
     about_y_ = about_to_ = 0;
@@ -929,7 +934,7 @@ void Store::draw_shimmer(Gfx &gfx, float x, float y, float w, float h, float r)
 {
     gfx.panel(x, y, w, h, C(0x16233A, 0.92f), 1.f, r, kRim, 1.25f);
     if (prefs_.reduced_motion || !hfade_) return;
-    const float period = 1.6f, span = 1920 + 600;
+    const float period = 1.6f, span = gfx.design_w() + 600;
     const float p = time_ / period - float(int(time_ / period)); /* (no floor: the known imports) */
     const float bx = -600 + span * p; /* the light's left edge, across the whole screen */
     const float bw = 260;
@@ -953,16 +958,17 @@ void Store::draw_brand(Gfx &gfx)
     const float fly = booted_ ? clamp01(fly_t_ / 0.9f) : 0.f;
     const float fe = ease_fly(fly);
     const float booting = booted_ ? 1.f : 0.f;
+    const float midx = gfx.design_w() / 2, midy = gfx.design_h() / 2;
     /* The mark's box: 330 across in the middle of the boot, 44 at (96, 50) in the bar; the name 64
      * under it, 28 beside it in the bar. */
     auto place = [&](float e, float &bx, float &by, float &bs, float &left, float &wcy, float &size) {
-        bx = 795 + (kX - 795) * e;
-        by = 301 + (50 - 301) * e;
+        bx = midx - 165 + (kX - midx + 165) * e;
+        by = midy - 239 + (50 - midy + 239) * e;
         bs = 330 + (44 - 330) * e;
         size = 64 + (26 * kHeadK - 64) * e;
-        const float left0 = 960 - (gfx.measure(Font::ExtraBold, 64, "Recomp", -0.768f) + gfx.measure(Font::ExtraBold, 64, "Store", -0.768f)) / 2;
+        const float left0 = midx - (gfx.measure(Font::ExtraBold, 64, "Recomp", -0.768f) + gfx.measure(Font::ExtraBold, 64, "Store", -0.768f)) / 2;
         left = left0 + (154 - left0) * e;
-        wcy = 640 + (72 - 640) * e;
+        wcy = midy + 100 + (72 - midy - 100) * e;
     };
     float bx, by, bs, left, wcy, size;
     place(fe, bx, by, bs, left, wcy, size);
@@ -1028,7 +1034,7 @@ void Store::draw_brand(Gfx &gfx)
         const float mw = gfx.measure(Font::SemiBold, 20, msg, offline ? 0.f : 3.f);
         const bool dots = !offline;
         const float total = mw + (dots ? 8 + 6 * 3 + 8 * 2 : 0);
-        const float tx = 960 - total / 2, ty = 736;
+        const float tx = midx - total / 2, ty = midy + 196;
         gfx.text_mid(Font::SemiBold, 20, tx, ty, C(0xA9C1D4, load), Align::Left, msg, offline ? 0.f : 3.f);
         if (dots)
             for (int i = 0; i < 3; ++i)
