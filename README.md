@@ -1,55 +1,117 @@
+<p align="center"><img src="docs/images/banner.jpg" alt="RecompStore v4.0: PS5 homebrew, all in one place. Games, emulators, apps and tools." width="100%"></p>
+
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://recompstore.com/assets/press/logo-horizontal-white.svg">
-    <img alt="RecompStore" src="https://recompstore.com/assets/press/logo-horizontal-dark.svg" width="420">
-  </picture>
+  <a href="https://github.com/elripalda/RecompStore/releases/latest"><b>Download</b></a> ·
+  <a href="https://recompstore.com">recompstore.com</a> ·
+  <a href="https://recompstore.com/submit">Submit your recomp</a> ·
+  <a href="https://recompstore.com/report">Report a bug</a>
 </p>
 
-# RecompStore
+<p align="center">
+  <a href="https://github.com/elripalda/RecompStore/stargazers"><img src="https://img.shields.io/github/stars/elripalda/RecompStore?style=flat&color=34f2e8&label=Stars" alt="Stars"></a>
+  <a href="https://github.com/elripalda/RecompStore/releases"><img src="https://img.shields.io/github/downloads/elripalda/RecompStore/total?style=flat&color=34f2e8&label=Downloads" alt="Downloads"></a>
+  <a href="https://github.com/elripalda/RecompStore/releases/latest"><img src="https://img.shields.io/github/v/release/elripalda/RecompStore?style=flat&color=34f2e8&label=Latest" alt="Latest version"></a>
+</p>
 
-A homebrew app store for jailbroken PS5. It installs and updates native PS5 ports of recompiled games, emulators, apps and tools, and sets each game up from your own disc image.
+---
 
-![RecompStore's Home, with popular games and emulators](docs/4.0/home.jpg)
+RecompStore is a homebrew app store for jailbroken PS5. It installs and updates native PS5 ports of
+recompiled games, emulators, apps and tools, and sets each game up from your own copy.
 
-**No game files are hosted here or in any repository the store links to.** Every game needs your own legally obtained copy, which the store sets up for you from your disc image.
+It's the PS5 side of [RecompLauncher](https://github.com/elripalda/RecompLauncher), and since 4.0 the
+two share one look. The store follows RecompLauncher's Big Picture mode, with the same top bar, tall
+cover art and Cover Flow, and each game's own colors and art behind it.
 
-Website: [recompstore.com](https://recompstore.com) · Report a bug: [recompstore.com/report](https://recompstore.com/report) · Submit your recomp: [recompstore.com/submit](https://recompstore.com/submit)
+## What's in it
 
-## What you need
+- **Home:** popular games and emulators, this week's top 10, the latest games, what was updated
+  recently and what's coming soon. Customize Home picks the rows and their order.
+- **Catalog:** every game, emulator, app and tool, with filters, sorting, and search on R3.
+- **Library:** what's on your PS5, as covers, wide art, a list or Cover Flow.
+- **Easy Setup:** pick your disc image, ROM, Xbox Live Arcade file, Title Update or DLC, and the store
+  puts everything where the game expects it.
+- **Install and update** from each project's own GitHub release (.zip or .7z). Your game files,
+  saves, DLC and mods stay when a port updates.
+- **Downloads that carry on.** If the connection drops, they pick up where they left off, and every
+  download is checked before it's installed.
+- **Never writes over another app.** If something else already uses an app's title ID, the store asks
+  first, and can install it under a new ID so both work.
+- **Storage, Files and Saves:** see what takes up space, move apps between drives, manage files, and
+  back up your saves.
+- **Your phone:** link it on recompstore.com to send installs and see what's on your PS5, or send
+  files over your own Wi-Fi.
+- **Your own sources:** add a GitHub repo or a list of them. Their apps are marked as not checked by
+  the store.
+- **Patch notes** for every release, and **beta games** you unlock with a code.
+- **Your style:** three interface sizes, an OLED theme, accent colors and four backdrops.
+- **23 languages,** counting regional versions.
+
+## A look around
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/4.0/home.jpg" alt="Home"><p align="center"><b>Home</b></p></td>
+    <td width="50%"><img src="docs/4.0/catalog.jpg" alt="Catalog"><p align="center"><b>Catalog</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/4.0/game-page.jpg" alt="Game Page"><p align="center"><b>Game Page</b></p></td>
+    <td width="50%"><img src="docs/4.0/easy-setup.jpg" alt="Easy Setup"><p align="center"><b>Easy Setup</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/4.0/trending.jpg" alt="Trending This Week"><p align="center"><b>Trending This Week</b></p></td>
+    <td width="50%"><img src="docs/4.0/library.jpg" alt="Library"><p align="center"><b>Library</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/4.0/downloads.jpg" alt="Downloads"><p align="center"><b>Downloads</b></p></td>
+    <td width="50%"><img src="docs/4.0/customization.jpg" alt="Customization"><p align="center"><b>Customization</b></p></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/4.0/cover-flow.jpg" alt="Cover Flow" width="100%"></p>
+<p align="center"><b>Cover Flow</b></p>
+
+## Get it
+
+You need:
 
 - A jailbroken PS5 with **kstuff**
 - A payload loader on port 9021, such as **etaHEN** or **elfldr**
 - **ShadowMountPlus 1.7 Beta 5** or newer, which puts homebrew on the home screen
 
-## Install
+Then:
 
 1. Download `RecompStore-Installer.elf` from the [latest release](https://github.com/elripalda/RecompStore/releases/latest).
-2. Send it to your PS5's payload loader on port 9021, using any payload sender or, from a computer on the same network:
+2. Send it to your PS5's payload loader on port 9021, using any payload sender or, from a computer on
+   the same network:
    ```
    nc -N <your PS5's IP> 9021 < RecompStore-Installer.elf
    ```
-3. A notification tells you when it's done. If ShadowMountPlus is running, RecompStore shows up on your home screen a few seconds later. If it isn't running, start it.
+3. A notification tells you when it's done. If ShadowMountPlus is running, RecompStore shows up on
+   your home screen a few seconds later. If it isn't running, start it.
 
-The installer downloads the newest release's `PPSA92000.zip` from this repository and checks it against GitHub's SHA-256 (offline, it uses the copy built into it). It unpacks it into `/data/homebrew/PPSA92000`, or into the folder where the store already is, and checks every file as it is written. You only do this once: after that the store updates itself from **Downloads**.
+You only do this once: after that the store updates itself from **Downloads**.
 
-To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FTP and let ShadowMountPlus pick it up.
+The installer downloads the newest release's `PPSA92000.zip` from this repository and checks it
+against GitHub's SHA-256 (offline, it uses the copy built into it). It unpacks it into
+`/data/homebrew/PPSA92000`, or into the folder where the store already is, and checks every file as it
+is written. To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FTP and let
+ShadowMountPlus pick it up.
 
-## What it does
+## No game files
 
-- **Home** shows what you can get: popular games and emulators, this week's top 10, the latest games, what was updated recently and what's coming soon. What you have says Installed on its tile. Choose its rows, and their order, in Customize Home.
-- **Catalog** has everything: games, emulators, apps and tools, with filters, sorting and search.
-- **Library** has what's on your PS5, as covers, wide art, a list or Cover Flow. Games show their box art, apps their icon.
-- **Fits your screen.** Interface Size in Settings > Customization makes everything smaller for a monitor, or bigger for across the room.
-- **Downloads** has the queue, waiting updates and each version's changes.
-- **Installs and updates** from GitHub releases (.zip or .7z), keeping your game files, saves, DLC and mods when a port updates. In Advanced mode, new apps can go to the M.2 SSD, extended storage or a USB drive.
-- **Never writes over another app.** If something else already uses an app's title ID, the store asks first, and can install it under a new ID so both work.
-- **Sources you add.** A GitHub repo or a list of them, from Settings > Sources. Their apps are marked as not checked by the store.
-- **Link a phone.** Scan the QR code in Settings to send installs and sources to your PS5 from recompstore.com, and see what's on it.
-- **Sets games up from your own files.** Pick your disc image, your Xbox Live Arcade game's file, a Title Update or DLC, or a ROM on the game's page, and the store puts what the port needs where it expects it, at the drive's full speed.
-- **Opens games**, refreshes ShadowMountPlus so new games appear on the home screen, and deletes a game (after asking) when you're done with it.
-- **Shows every release's patch notes** from each game's GitHub repository.
-- **Beta games.** A code from Settings > Redeem a Code unlocks a game in testing on that console; it shows up in the Library.
-- **Send logs** from a game's page: the store's log and the game's own, with a message, go to the admin's Inbox.
+No game files are hosted here or in any repository the store links to. Every game needs your own
+legally obtained copy, which the store sets up for you.
+
+## Found a bug? Have an idea?
+
+Send your logs from the app's page in the store: they come with a message and go straight to us. You
+can also use [recompstore.com/report](https://recompstore.com/report) or
+[open an issue](https://github.com/elripalda/RecompStore/issues) here. Every log helps.
+
+## Making a PS5 port?
+
+Submit it at [recompstore.com/submit](https://recompstore.com/submit). Players get it from your own
+GitHub releases, with your patch notes on its page.
 
 ## Repository layout
 
