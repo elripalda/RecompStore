@@ -1285,19 +1285,19 @@
  },
  {
   "en": "Update",
-  "where": "src/store_app_40.cpp:372"
+  "where": "src/store_app_40.cpp:363"
  },
  {
   "en": "Beta",
-  "where": "src/store_app_40.cpp:374"
+  "where": "src/store_app_40.cpp:378"
  },
  {
   "en": "Testers",
-  "where": "src/store_app_40.cpp:375"
+  "where": "src/store_app_40.cpp:379"
  },
  {
   "en": "Sections",
-  "where": "src/store_app_40.cpp:727"
+  "where": "src/store_app_40.cpp:731"
  },
  {
   "en": "Search",
@@ -1333,171 +1333,171 @@
  },
  {
   "en": "1 result",
-  "where": "src/store_app_catalog.cpp:283"
+  "where": "src/store_app_catalog.cpp:290"
  },
  {
   "en": "{n} results",
-  "where": "src/store_app_catalog.cpp:283"
+  "where": "src/store_app_catalog.cpp:290"
  },
  {
   "en": "1 game for PS5. You bring your own copy of each game.",
-  "where": "src/store_app_catalog.cpp:287"
- },
- {
-  "en": "{n} games for PS5. You bring your own copy of each game.",
-  "where": "src/store_app_catalog.cpp:287"
- },
- {
-  "en": "1 emulator for PS5",
-  "where": "src/store_app_catalog.cpp:288"
- },
- {
-  "en": "{n} emulators for PS5",
-  "where": "src/store_app_catalog.cpp:288"
- },
- {
-  "en": "1 app for PS5",
-  "where": "src/store_app_catalog.cpp:289"
- },
- {
-  "en": "{n} apps for PS5",
-  "where": "src/store_app_catalog.cpp:289"
- },
- {
-  "en": "1 tool for PS5",
-  "where": "src/store_app_catalog.cpp:290"
- },
- {
-  "en": "{n} tools for PS5",
-  "where": "src/store_app_catalog.cpp:290"
- },
- {
-  "en": "1 game on the way",
-  "where": "src/store_app_catalog.cpp:291"
- },
- {
-  "en": "{n} games on the way",
-  "where": "src/store_app_catalog.cpp:291"
- },
- {
-  "en": "Unlocked on this PS5 with a code",
-  "where": "src/store_app_catalog.cpp:292"
- },
- {
-  "en": "1 listing for PS5",
-  "where": "src/store_app_catalog.cpp:293"
- },
- {
-  "en": "{n} games, emulators, apps and tools for PS5",
-  "where": "src/store_app_catalog.cpp:293"
- },
- {
-  "en": "From sources you added. RecompStore hasn't checked them.",
   "where": "src/store_app_catalog.cpp:294"
  },
  {
-  "en": "Catalog",
+  "en": "{n} games for PS5. You bring your own copy of each game.",
+  "where": "src/store_app_catalog.cpp:294"
+ },
+ {
+  "en": "1 emulator for PS5",
+  "where": "src/store_app_catalog.cpp:295"
+ },
+ {
+  "en": "{n} emulators for PS5",
+  "where": "src/store_app_catalog.cpp:295"
+ },
+ {
+  "en": "1 app for PS5",
+  "where": "src/store_app_catalog.cpp:296"
+ },
+ {
+  "en": "{n} apps for PS5",
+  "where": "src/store_app_catalog.cpp:296"
+ },
+ {
+  "en": "1 tool for PS5",
   "where": "src/store_app_catalog.cpp:297"
+ },
+ {
+  "en": "{n} tools for PS5",
+  "where": "src/store_app_catalog.cpp:297"
+ },
+ {
+  "en": "1 on the way",
+  "where": "src/store_app_catalog.cpp:298"
+ },
+ {
+  "en": "{n} on the way",
+  "where": "src/store_app_catalog.cpp:298"
+ },
+ {
+  "en": "Unlocked on this PS5 with a code",
+  "where": "src/store_app_catalog.cpp:299"
+ },
+ {
+  "en": "1 listing for PS5",
+  "where": "src/store_app_catalog.cpp:300"
+ },
+ {
+  "en": "{n} games, emulators, apps and tools for PS5",
+  "where": "src/store_app_catalog.cpp:300"
+ },
+ {
+  "en": "From sources you added. RecompStore hasn't checked them.",
+  "where": "src/store_app_catalog.cpp:301"
+ },
+ {
+  "en": "Catalog",
+  "where": "src/store_app_catalog.cpp:304"
  },
  {
   "en": "Results for “{text}”",
-  "where": "src/store_app_catalog.cpp:297"
+  "where": "src/store_app_catalog.cpp:304"
  },
  {
   "en": "Nothing Found",
-  "where": "src/store_app_catalog.cpp:329"
+  "where": "src/store_app_catalog.cpp:336"
  },
  {
   "en": "Nothing on the way right now.",
-  "where": "src/store_app_catalog.cpp:330"
+  "where": "src/store_app_catalog.cpp:337"
  },
  {
   "en": "Try another word, or fewer filters.",
-  "where": "src/store_app_catalog.cpp:330"
+  "where": "src/store_app_catalog.cpp:337"
  },
  {
   "en": "Emulators and Apps",
-  "where": "src/store_app_catalog.cpp:333"
+  "where": "src/store_app_catalog.cpp:343"
  },
  {
   "en": "Request a Game",
-  "where": "src/store_app_catalog.cpp:360"
+  "where": "src/store_app_catalog.cpp:371"
  },
  {
   "en": "Popular",
-  "where": "src/store_app_catalog.cpp:391"
+  "where": "src/store_app_catalog.cpp:402"
  },
  {
   "en": "Newest",
-  "where": "src/store_app_catalog.cpp:391"
+  "where": "src/store_app_catalog.cpp:402"
  },
  {
   "en": "Recently Updated",
-  "where": "src/store_app_catalog.cpp:391"
+  "where": "src/store_app_catalog.cpp:402"
  },
  {
   "en": "A to Z",
-  "where": "src/store_app_catalog.cpp:391"
+  "where": "src/store_app_catalog.cpp:402"
  },
  {
   "en": "Everything",
-  "where": "src/store_app_catalog.cpp:392"
+  "where": "src/store_app_catalog.cpp:403"
  },
  {
   "en": "Sort",
-  "where": "src/store_app_catalog.cpp:394"
+  "where": "src/store_app_catalog.cpp:405"
  },
  {
   "en": "Console",
-  "where": "src/store_app_catalog.cpp:396"
+  "where": "src/store_app_catalog.cpp:407"
  },
  {
   "en": "Any",
-  "where": "src/store_app_catalog.cpp:396"
+  "where": "src/store_app_catalog.cpp:407"
  },
  {
   "en": "Show",
-  "where": "src/store_app_catalog.cpp:397"
+  "where": "src/store_app_catalog.cpp:408"
  },
  {
   "en": "Hide Installed",
-  "where": "src/store_app_catalog.cpp:398"
+  "where": "src/store_app_catalog.cpp:409"
  },
  {
   "en": "Find a game by name",
-  "where": "src/store_app_catalog.cpp:399"
+  "where": "src/store_app_catalog.cpp:410"
  },
  {
   "en": "Clear All",
-  "where": "src/store_app_catalog.cpp:400"
+  "where": "src/store_app_catalog.cpp:411"
  },
  {
   "en": "Every game, most popular first",
-  "where": "src/store_app_catalog.cpp:400"
+  "where": "src/store_app_catalog.cpp:411"
  },
  {
   "en": "Storage",
-  "where": "src/store_app_catalog.cpp:528"
+  "where": "src/store_app_catalog.cpp:539"
  },
  {
   "en": "1 game",
-  "where": "src/store_app_catalog.cpp:545"
+  "where": "src/store_app_catalog.cpp:556"
  },
  {
   "en": "{n} games",
-  "where": "src/store_app_catalog.cpp:545"
+  "where": "src/store_app_catalog.cpp:556"
  },
  {
   "en": "Find a game, an emulator or an app",
-  "where": "src/store_app_catalog.cpp:636"
+  "where": "src/store_app_catalog.cpp:647"
  },
  {
   "en": "Clear",
-  "where": "src/store_app_catalog.cpp:646"
+  "where": "src/store_app_catalog.cpp:657"
  },
  {
   "en": "Tell us which game you'd like to see on PS5. Scan this with your phone, and send it from there.",
-  "where": "src/store_app_catalog.cpp:673"
+  "where": "src/store_app_catalog.cpp:684"
  },
  {
   "en": "Took {name} out of Downloads",
@@ -1796,144 +1796,168 @@
   "where": "src/store_app_files.cpp:553"
  },
  {
-  "en": "Latest Games",
-  "where": "src/store_app_home.cpp:28"
- },
- {
-  "en": "Latest Emulators and Apps",
+  "en": "Popular Games",
   "where": "src/store_app_home.cpp:29"
  },
  {
-  "en": "Trending This Week",
+  "en": "Popular Emulators",
   "where": "src/store_app_home.cpp:30"
  },
  {
-  "en": "Popular Emulators",
+  "en": "Trending This Week",
   "where": "src/store_app_home.cpp:31"
  },
  {
-  "en": "Picked by RecompStore",
+  "en": "Latest Games",
   "where": "src/store_app_home.cpp:32"
  },
  {
-  "en": "From Your Sources",
+  "en": "Recently Updated Games",
+  "where": "src/store_app_home.cpp:33"
+ },
+ {
+  "en": "Recently Updated Emulators",
   "where": "src/store_app_home.cpp:34"
  },
  {
-  "en": "Popular Games",
+  "en": "Recently Updated Apps and Tools",
   "where": "src/store_app_home.cpp:35"
  },
  {
-  "en": "Popular Apps and Tools",
+  "en": "Picked by RecompStore",
   "where": "src/store_app_home.cpp:36"
  },
  {
-  "en": "Most Liked",
+  "en": "From Your Sources",
   "where": "src/store_app_home.cpp:38"
  },
  {
-  "en": "Your Games",
+  "en": "Latest Emulators and Apps",
   "where": "src/store_app_home.cpp:39"
  },
  {
-  "en": "Your Emulators and Apps",
+  "en": "Popular Apps and Tools",
   "where": "src/store_app_home.cpp:40"
  },
  {
+  "en": "Most Liked",
+  "where": "src/store_app_home.cpp:41"
+ },
+ {
+  "en": "Your Games",
+  "where": "src/store_app_home.cpp:42"
+ },
+ {
+  "en": "Your Emulators and Apps",
+  "where": "src/store_app_home.cpp:43"
+ },
+ {
+  "en": "Games Coming Soon",
+  "where": "src/store_app_home.cpp:44"
+ },
+ {
+  "en": "Emulators and Apps Coming Soon",
+  "where": "src/store_app_home.cpp:45"
+ },
+ {
+  "en": "Categories",
+  "where": "src/store_app_home.cpp:46"
+ },
+ {
   "en": "{title}: Emulators and Apps",
-  "where": "src/store_app_home.cpp:147"
+  "where": "src/store_app_home.cpp:144"
  },
  {
   "en": "Deleting…",
-  "where": "src/store_app_home.cpp:396"
+  "where": "src/store_app_home.cpp:418"
  },
  {
   "en": "Setting up…",
-  "where": "src/store_app_home.cpp:397"
+  "where": "src/store_app_home.cpp:419"
  },
  {
   "en": "Downloading {percent}%",
-  "where": "src/store_app_home.cpp:399"
+  "where": "src/store_app_home.cpp:421"
  },
  {
   "en": "Installing…",
-  "where": "src/store_app_home.cpp:400"
+  "where": "src/store_app_home.cpp:422"
  },
  {
   "en": "Updating…",
-  "where": "src/store_app_home.cpp:400"
+  "where": "src/store_app_home.cpp:422"
  },
  {
   "en": "Waiting",
-  "where": "src/store_app_home.cpp:402"
+  "where": "src/store_app_home.cpp:424"
  },
  {
   "en": "Update RecompStore",
-  "where": "src/store_app_home.cpp:404"
+  "where": "src/store_app_home.cpp:426"
  },
  {
   "en": "Manage It Here",
-  "where": "src/store_app_home.cpp:406"
+  "where": "src/store_app_home.cpp:428"
  },
  {
   "en": "Easy Setup",
-  "where": "src/store_app_home.cpp:410"
- },
- {
-  "en": "Play",
-  "where": "src/store_app_home.cpp:412"
- },
- {
-  "en": "button|Open",
-  "where": "src/store_app_home.cpp:412"
- },
- {
-  "en": "Open",
-  "where": "src/store_app_home.cpp:412"
- },
- {
-  "en": "Update Ready",
   "where": "src/store_app_home.cpp:432"
  },
  {
+  "en": "Play",
+  "where": "src/store_app_home.cpp:434"
+ },
+ {
+  "en": "button|Open",
+  "where": "src/store_app_home.cpp:434"
+ },
+ {
+  "en": "Open",
+  "where": "src/store_app_home.cpp:434"
+ },
+ {
+  "en": "Update Ready",
+  "where": "src/store_app_home.cpp:454"
+ },
+ {
   "en": "One More Step",
-  "where": "src/store_app_home.cpp:433"
+  "where": "src/store_app_home.cpp:455"
  },
  {
   "en": "Testers Only",
-  "where": "src/store_app_home.cpp:435"
+  "where": "src/store_app_home.cpp:457"
  },
  {
   "en": "Installed on 1 console",
-  "where": "src/store_app_home.cpp:439"
+  "where": "src/store_app_home.cpp:461"
  },
  {
   "en": "Installed on {n} consoles",
-  "where": "src/store_app_home.cpp:439"
+  "where": "src/store_app_home.cpp:461"
  },
  {
   "en": "Version {version}",
-  "where": "src/store_app_home.cpp:459"
+  "where": "src/store_app_home.cpp:481"
  },
  {
   "en": "Add your game files to play",
-  "where": "src/store_app_home.cpp:460"
+  "where": "src/store_app_home.cpp:482"
  },
  {
   "en": "You bring: {thing}",
-  "where": "src/store_app_home.cpp:462"
+  "where": "src/store_app_home.cpp:484"
  },
  {
   "en": "Can't Reach RecompStore",
-  "where": "src/store_app_home.cpp:481"
+  "where": "src/store_app_home.cpp:503"
  },
  {
   "en": "Check this PS5's internet connection, then try again.",
-  "where": "src/store_app_home.cpp:481"
+  "where": "src/store_app_home.cpp:503"
  },
  {
   "en": "Customize Home",
-  "where": "src/store_app_home.cpp:560"
+  "where": "src/store_app_home.cpp:584"
  },
  {
   "en": "Home",

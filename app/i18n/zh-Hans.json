@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} 款 PS5 应用",
  "1 tool for PS5": "1 款 PS5 工具",
  "{n} tools for PS5": "{n} 款 PS5 工具",
- "1 game on the way": "1 款游戏即将推出",
- "{n} games on the way": "{n} 款游戏即将推出",
  "Unlocked on this PS5 with a code": "已用代码在这台 PS5 上解锁",
  "1 listing for PS5": "1 款 PS5 作品",
  "{n} games, emulators, apps and tools for PS5": "{n} 款 PS5 游戏、模拟器、应用和工具",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "恢复原样",
  "Reset": "重置",
  "Puts Home's rows back the way they came.": "让首页各行恢复到最初的样子。",
- "What Home shows, and in what order.": "首页显示什么，以及顺序。"
+ "What Home shows, and in what order.": "首页显示什么，以及顺序。",
+ "1 on the way": "1 款即将推出",
+ "{n} on the way": "{n} 款即将推出",
+ "Recently Updated Games": "最近更新的游戏",
+ "Recently Updated Emulators": "最近更新的模拟器",
+ "Recently Updated Apps and Tools": "最近更新的应用和工具",
+ "Categories": "分类",
+ "Games Coming Soon": "即将推出的游戏",
+ "Emulators and Apps Coming Soon": "即将推出的模拟器和应用"
 }

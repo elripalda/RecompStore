@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} applis pour PS5",
  "1 tool for PS5": "1 outil pour PS5",
  "{n} tools for PS5": "{n} outils pour PS5",
- "1 game on the way": "1 jeu en préparation",
- "{n} games on the way": "{n} jeux en préparation",
  "Unlocked on this PS5 with a code": "Débloqué sur cette PS5 avec un code",
  "1 listing for PS5": "1 titre pour PS5",
  "{n} games, emulators, apps and tools for PS5": "{n} jeux, émulateurs, applis et outils pour PS5",
@@ -1629,5 +1627,13 @@
  "Back to How It Was": "Revenir comme avant",
  "Reset": "Réinitialiser",
  "Puts Home's rows back the way they came.": "Remet les rangées de l'accueil comme au départ.",
- "What Home shows, and in what order.": "Ce que l'accueil affiche, et dans quel ordre."
+ "What Home shows, and in what order.": "Ce que l'accueil affiche, et dans quel ordre.",
+ "1 on the way": "1 en préparation",
+ "{n} on the way": "{n} en préparation",
+ "Recently Updated Games": "Jeux mis à jour récemment",
+ "Recently Updated Emulators": "Émulateurs mis à jour récemment",
+ "Recently Updated Apps and Tools": "Applis et outils mis à jour récemment",
+ "Categories": "Catégories",
+ "Games Coming Soon": "Jeux à venir",
+ "Emulators and Apps Coming Soon": "Émulateurs et applis à venir"
 }

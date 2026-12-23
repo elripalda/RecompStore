@@ -88,9 +88,9 @@ int Store::grid_move(int &at, int games, int n, int moves, bool u, bool d)
     return 0;
 }
 
-void Store::draw_grid(Gfx &gfx, const std::vector<const App *> &list, int games, float top, int sel, const std::string &key, bool request, const std::string &second)
+void Store::draw_grid(Gfx &gfx, const std::vector<const App *> &list, int games, float top, int sel, const std::string &key, const std::string &second)
 {
-    const int n = int(list.size()) + (request ? 1 : 0);
+    const int n = int(list.size());
     if (!second.empty() && games > 0 && n > games)
         head(gfx, 27, kX, top + grid_at(games, games).y - 49.7f + 14.9f, C(kFrost), second);
     for (int pass = 0; pass < 2; ++pass)
@@ -102,7 +102,7 @@ void Store::draw_grid(Gfx &gfx, const std::vector<const App *> &list, int games,
             const float y = top + g.y;
             if (y > foot_y() + 20 || y + g.h + kUnderTile < kTopEnd - 40) continue;
             const float k = focus_k(key + std::to_string(i), here);
-            if (i == int(list.size())) { draw_request(gfx, g.x, y, g.w, g.h, k); continue; }
+            if (!list[std::size_t(i)]) { draw_request(gfx, g.x, y, g.w, g.h, k); continue; }
             const App &a = *list[std::size_t(i)];
             draw_card(gfx, a, g.x, y, g.w, g.h, k, badge_of(a));
             draw_card_text(gfx, a, g.x, y + g.h, g.w, k);
@@ -140,6 +140,9 @@ std::vector<const App *> Store::cat_list() const
     {
         for (const App &a : catalog_.soon)
             if (search_match(a)) v.push_back(&a);
+        /* The games, then Request a Game (a null), then the emulators, apps and tools. */
+        const auto rest = std::stable_partition(v.begin(), v.end(), [](const App *a) { return tall(*a); });
+        if (search_.empty()) v.insert(rest, nullptr);
         return v;
     }
     for (const App &a : catalog_.apps)
@@ -166,6 +169,12 @@ std::vector<const App *> Store::cat_list() const
     return v;
 }
 
+/* Coming Soon says which of its two parts is which; elsewhere the chips do. */
+float Store::cat_grid_top() const
+{
+    return kGridTop + (cat_part_ == PartSoon && cat_games_ > 0 && int(cat_cache_.size()) > cat_games_ ? 52.f : 0.f);
+}
+
 const std::vector<const App *> &Store::cat_apps()
 {
     const std::string key = std::to_string(revision_) + "/" + std::to_string(cat_part_) + "/" + search_ + "/" + cat_console_ + "/" +
@@ -175,8 +184,7 @@ const std::vector<const App *> &Store::cat_apps()
         cat_cache_key_ = key;
         cat_cache_ = cat_list();
         cat_games_ = 0;
-        for (const App *a : cat_cache_) cat_games_ += tall(*a) || a->soon;
-        if (cat_part_ == PartSoon && search_.empty()) ++cat_games_; /* Request a Game, after them */
+        for (const App *a : cat_cache_) cat_games_ += !a || tall(*a);
         cat_at_ = std::clamp(cat_at_, 0, std::max(0, int(cat_cache_.size()) - 1));
     }
     return cat_cache_;
@@ -212,8 +220,8 @@ void Store::update_catalog(float dt, int moves, bool u, bool d)
 {
     if (no_catalog()) { retry_catalog(); return; }
     const auto &list = cat_apps();
-    const bool request = cat_part_ == PartSoon && search_.empty();
-    const int n = int(list.size()) + (request ? 1 : 0);
+    const int n = int(list.size());
+    const float grid_top = cat_grid_top();
     const auto chips = cat_chip_list();
     if (cat_chips_ || n == 0)
     {
@@ -266,8 +274,8 @@ void Store::update_catalog(float dt, int moves, bool u, bool d)
     }
     /* The first row with the title over it; past that, the focused row in the middle. */
     const GridAt g = grid_at(cat_at_, cat_games_);
-    const float most = std::max(0.f, kGridTop + grid_height(cat_games_, n) + 34 - foot_y());
-    cat_to_ = cat_chips_ || g.y < 1 ? 0.f : std::clamp(kGridTop + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + foot_y()) / 2, 0.f, most);
+    const float most = std::max(0.f, grid_top + grid_height(cat_games_, n) + 34 - foot_y());
+    cat_to_ = cat_chips_ || g.y < 1 ? 0.f : std::clamp(grid_top + g.y + (g.h + kUnderTile) / 2 - (kTopEnd + foot_y()) / 2, 0.f, most);
     ease_to(cat_y_, cat_to_, dt);
 }
 
@@ -276,9 +284,8 @@ void Store::draw_catalog(Gfx &gfx)
     if (catalog_.apps.empty()) { draw_no_catalog(gfx); return; }
     const auto &list = cat_apps();
     const float W = gfx.design_w(), y = cat_y_;
-    const bool request = cat_part_ == PartSoon && search_.empty();
     gfx.push_clip(0, kTopEnd - 8, W, foot_y() - kTopEnd + 8, kTopFade);
-    const int n = int(list.size());
+    const int n = int(std::count_if(list.begin(), list.end(), [](const App *a) { return a != nullptr; }));
     std::string sub;
     if (!search_.empty()) sub = plural(n, N_("1 result"), N_("{n} results"));
     else
@@ -288,7 +295,7 @@ void Store::draw_catalog(Gfx &gfx)
         case PartEmulators: sub = plural(n, N_("1 emulator for PS5"), N_("{n} emulators for PS5")); break;
         case PartApps: sub = plural(n, N_("1 app for PS5"), N_("{n} apps for PS5")); break;
         case PartTools: sub = plural(n, N_("1 tool for PS5"), N_("{n} tools for PS5")); break;
-        case PartSoon: sub = plural(n, N_("1 game on the way"), N_("{n} games on the way")); break;
+        case PartSoon: sub = plural(n, N_("1 on the way"), N_("{n} on the way")); break;
         case PartBetas: sub = tr("Unlocked on this PS5 with a code"); break;
         case PartAll: sub = plural(n, N_("1 listing for PS5"), N_("{n} games, emulators, apps and tools for PS5")); break;
         default: sub = tr("From sources you added. RecompStore hasn't checked them."); break;
@@ -322,7 +329,7 @@ void Store::draw_catalog(Gfx &gfx)
             x += ws[i] + 10;
         }
     }
-    if (list.empty() && !request)
+    if (list.empty())
     {
         const float cy = 600;
         ico(gfx, Ico::Search, W / 2, cy - 70, 72, C(kDim));
@@ -330,7 +337,11 @@ void Store::draw_catalog(Gfx &gfx)
         body(gfx, 400, 21, W / 2, cy + 42, C(kMuted), cat_part_ == PartSoon ? tr("Nothing on the way right now.") : tr("Try another word, or fewer filters."), Align::Center);
     }
     else
-        draw_grid(gfx, list, cat_games_, kGridTop - y, cat_chips_ || page_open_ ? -1 : cat_at_, "c", request, tr("Emulators and Apps"));
+    {
+        const float top = cat_grid_top() - y;
+        if (cat_grid_top() > kGridTop) head(gfx, 27, kX, top - 49.7f + 14.9f, C(kFrost), tr("Games"));
+        draw_grid(gfx, list, cat_games_, top, cat_chips_ || page_open_ ? -1 : cat_at_, "c", tr("Emulators and Apps"));
+    }
     gfx.pop_clip();
 }
 

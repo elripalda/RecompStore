@@ -199,7 +199,7 @@ void Store::draw_shelf(Gfx &gfx)
             if (top < foot_y())
             {
                 head(gfx, 27, kX, top + 14.9f, C(kFrost), tr("Emulators and Apps"));
-                draw_grid(gfx, m.apps, 0, top + 49.7f, sel >= games ? sel - games : -1, "l", false, "");
+                draw_grid(gfx, m.apps, 0, top + 49.7f, sel >= games ? sel - games : -1, "l", "");
             }
         }
     }
@@ -230,14 +230,14 @@ void Store::draw_shelf(Gfx &gfx)
         if (!m.apps.empty())
         {
             head(gfx, 27, kX, top + second - 49.7f + 14.9f, C(kFrost), tr("Emulators and Apps"));
-            draw_grid(gfx, m.apps, 0, top + second, sel >= games ? sel - games : -1, "l", false, "");
+            draw_grid(gfx, m.apps, 0, top + second, sel >= games ? sel - games : -1, "l", "");
         }
     }
     else
     {
         std::vector<const App *> all = m.games;
         all.insert(all.end(), m.apps.begin(), m.apps.end());
-        draw_grid(gfx, all, games, 154 - lib_y_, sel, "l", false, tr("Emulators and Apps"));
+        draw_grid(gfx, all, games, 154 - lib_y_, sel, "l", tr("Emulators and Apps"));
     }
     gfx.pop_clip();
 }

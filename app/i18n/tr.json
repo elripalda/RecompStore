@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "PS5 için {n} uygulama",
  "1 tool for PS5": "PS5 için 1 araç",
  "{n} tools for PS5": "PS5 için {n} araç",
- "1 game on the way": "Yolda 1 oyun var",
- "{n} games on the way": "Yolda {n} oyun var",
  "Unlocked on this PS5 with a code": "Bu PS5'te bir kodla açıldı",
  "1 listing for PS5": "PS5 için 1 başlık",
  "{n} games, emulators, apps and tools for PS5": "PS5 için {n} oyun, emülatör, uygulama ve araç",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "Eski haline döndür",
  "Reset": "Sıfırla",
  "Puts Home's rows back the way they came.": "Ana sayfanın satırlarını ilk haline döndürür.",
- "What Home shows, and in what order.": "Ana sayfada ne, hangi sırayla gösterilir."
+ "What Home shows, and in what order.": "Ana sayfada ne, hangi sırayla gösterilir.",
+ "1 on the way": "Yolda 1 yapım var",
+ "{n} on the way": "Yolda {n} yapım var",
+ "Recently Updated Games": "Son güncellenen oyunlar",
+ "Recently Updated Emulators": "Son güncellenen emülatörler",
+ "Recently Updated Apps and Tools": "Son güncellenen uygulamalar ve araçlar",
+ "Categories": "Kategoriler",
+ "Games Coming Soon": "Yakında gelecek oyunlar",
+ "Emulators and Apps Coming Soon": "Yakında gelecek emülatörler ve uygulamalar"
 }

@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} aplikasi untuk PS5",
  "1 tool for PS5": "1 tool untuk PS5",
  "{n} tools for PS5": "{n} tool untuk PS5",
- "1 game on the way": "1 game akan datang",
- "{n} games on the way": "{n} game akan datang",
  "Unlocked on this PS5 with a code": "Dibuka di PS5 ini dengan kode",
  "1 listing for PS5": "1 judul untuk PS5",
  "{n} games, emulators, apps and tools for PS5": "{n} game, emulator, aplikasi, dan tool untuk PS5",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "Kembalikan seperti semula",
  "Reset": "Atur ulang",
  "Puts Home's rows back the way they came.": "Mengembalikan baris Beranda seperti semula.",
- "What Home shows, and in what order.": "Apa yang ditampilkan Beranda, dan urutannya."
+ "What Home shows, and in what order.": "Apa yang ditampilkan Beranda, dan urutannya.",
+ "1 on the way": "1 akan datang",
+ "{n} on the way": "{n} akan datang",
+ "Recently Updated Games": "Game yang baru di-update",
+ "Recently Updated Emulators": "Emulator yang baru di-update",
+ "Recently Updated Apps and Tools": "Aplikasi dan tool yang baru di-update",
+ "Categories": "Kategori",
+ "Games Coming Soon": "Game segera hadir",
+ "Emulators and Apps Coming Soon": "Emulator dan aplikasi segera hadir"
 }

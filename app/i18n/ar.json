@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "تطبيقان ({n}) لجهاز PS5|{n} تطبيقات لجهاز PS5|{n} تطبيقًا لجهاز PS5|{n} تطبيق لجهاز PS5",
  "1 tool for PS5": "أداة واحدة لجهاز PS5",
  "{n} tools for PS5": "أداتان ({n}) لجهاز PS5|{n} أدوات لجهاز PS5|{n} أداة لجهاز PS5|{n} أداة لجهاز PS5",
- "1 game on the way": "لعبة واحدة في الطريق",
- "{n} games on the way": "لعبتان ({n}) في الطريق|{n} ألعاب في الطريق|{n} لعبة في الطريق|{n} لعبة في الطريق",
  "Unlocked on this PS5 with a code": "فُتح على جهاز PS5 هذا برمز",
  "1 listing for PS5": "عنوان واحد لجهاز PS5",
  "{n} games, emulators, apps and tools for PS5": "الألعاب والمحاكيات والتطبيقات والأدوات لجهاز PS5: {n}|الألعاب والمحاكيات والتطبيقات والأدوات لجهاز PS5: {n}|الألعاب والمحاكيات والتطبيقات والأدوات لجهاز PS5: {n}|الألعاب والمحاكيات والتطبيقات والأدوات لجهاز PS5: {n}",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "الرجوع إلى ما كان عليه",
  "Reset": "إعادة ضبط",
  "Puts Home's rows back the way they came.": "يعيد صفوف الرئيسية إلى ما كانت عليه في البداية.",
- "What Home shows, and in what order.": "ما تعرضه الرئيسية وبأي ترتيب."
+ "What Home shows, and in what order.": "ما تعرضه الرئيسية وبأي ترتيب.",
+ "1 on the way": "1 في الطريق",
+ "{n} on the way": "{n} في الطريق",
+ "Recently Updated Games": "ألعاب محدّثة مؤخرًا",
+ "Recently Updated Emulators": "محاكيات محدّثة مؤخرًا",
+ "Recently Updated Apps and Tools": "تطبيقات وأدوات محدّثة مؤخرًا",
+ "Categories": "الفئات",
+ "Games Coming Soon": "ألعاب قادمة قريبًا",
+ "Emulators and Apps Coming Soon": "محاكيات وتطبيقات قادمة قريبًا"
 }

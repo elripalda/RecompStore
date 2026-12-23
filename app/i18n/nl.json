@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} apps voor PS5",
  "1 tool for PS5": "1 tool voor PS5",
  "{n} tools for PS5": "{n} tools voor PS5",
- "1 game on the way": "1 game in de maak",
- "{n} games on the way": "{n} games in de maak",
  "Unlocked on this PS5 with a code": "Op deze PS5 ontgrendeld met een code",
  "1 listing for PS5": "1 titel voor PS5",
  "{n} games, emulators, apps and tools for PS5": "{n} games, emulators, apps en tools voor PS5",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "Terug naar hoe het was",
  "Reset": "Herstellen",
  "Puts Home's rows back the way they came.": "Zet de rijen op Start terug zoals ze waren.",
- "What Home shows, and in what order.": "Wat Start toont, en in welke volgorde."
+ "What Home shows, and in what order.": "Wat Start toont, en in welke volgorde.",
+ "1 on the way": "1 in de maak",
+ "{n} on the way": "{n} in de maak",
+ "Recently Updated Games": "Onlangs bijgewerkte games",
+ "Recently Updated Emulators": "Onlangs bijgewerkte emulators",
+ "Recently Updated Apps and Tools": "Onlangs bijgewerkte apps en tools",
+ "Categories": "Categorieën",
+ "Games Coming Soon": "Games binnenkort",
+ "Emulators and Apps Coming Soon": "Emulators en apps binnenkort"
 }

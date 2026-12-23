@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "PS5용 앱 {n}개",
  "1 tool for PS5": "PS5용 도구 1개",
  "{n} tools for PS5": "PS5용 도구 {n}개",
- "1 game on the way": "출시 예정 게임 1개",
- "{n} games on the way": "출시 예정 게임 {n}개",
  "Unlocked on this PS5 with a code": "코드로 이 PS5에서 잠금 해제됨",
  "1 listing for PS5": "PS5용 타이틀 1개",
  "{n} games, emulators, apps and tools for PS5": "PS5용 게임, 에뮬레이터, 앱, 도구 {n}개",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "원래대로 되돌리기",
  "Reset": "초기화",
  "Puts Home's rows back the way they came.": "홈의 줄을 처음 상태로 되돌립니다.",
- "What Home shows, and in what order.": "홈에 표시할 항목과 순서."
+ "What Home shows, and in what order.": "홈에 표시할 항목과 순서.",
+ "1 on the way": "출시 예정 1개",
+ "{n} on the way": "출시 예정 {n}개",
+ "Recently Updated Games": "최근 업데이트된 게임",
+ "Recently Updated Emulators": "최근 업데이트된 에뮬레이터",
+ "Recently Updated Apps and Tools": "최근 업데이트된 앱과 도구",
+ "Categories": "카테고리",
+ "Games Coming Soon": "출시 예정 게임",
+ "Emulators and Apps Coming Soon": "출시 예정 에뮬레이터와 앱"
 }

@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} приложение для PS5|{n} приложения для PS5|{n} приложений для PS5",
  "1 tool for PS5": "1 утилита для PS5",
  "{n} tools for PS5": "{n} утилита для PS5|{n} утилиты для PS5|{n} утилит для PS5",
- "1 game on the way": "1 игра на подходе",
- "{n} games on the way": "{n} игра на подходе|{n} игры на подходе|{n} игр на подходе",
  "Unlocked on this PS5 with a code": "Открыто на этой PS5 по коду",
  "1 listing for PS5": "1 программа для PS5",
  "{n} games, emulators, apps and tools for PS5": "Игры, эмуляторы, приложения и утилиты для PS5: {n}|Игры, эмуляторы, приложения и утилиты для PS5: {n}|Игры, эмуляторы, приложения и утилиты для PS5: {n}",
@@ -1630,5 +1628,13 @@
  "Back to How It Was": "Вернуть как было",
  "Reset": "Сбросить",
  "Puts Home's rows back the way they came.": "Возвращает ряды на Главной к исходному виду.",
- "What Home shows, and in what order.": "Что показывает Главная и в каком порядке."
+ "What Home shows, and in what order.": "Что показывает Главная и в каком порядке.",
+ "1 on the way": "1 на подходе",
+ "{n} on the way": "{n} на подходе",
+ "Recently Updated Games": "Недавно обновлённые игры",
+ "Recently Updated Emulators": "Недавно обновлённые эмуляторы",
+ "Recently Updated Apps and Tools": "Недавно обновлённые приложения и утилиты",
+ "Categories": "Категории",
+ "Games Coming Soon": "Скоро: игры",
+ "Emulators and Apps Coming Soon": "Скоро: эмуляторы и приложения"
 }

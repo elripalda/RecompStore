@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} แอ​ป​สำหรับ PS5",
  "1 tool for PS5": "1 เครื่องมือ​สำหรับ PS5",
  "{n} tools for PS5": "{n} เครื่องมือ​สำหรับ PS5",
- "1 game on the way": "1 เกม​กำลังจะ​มา",
- "{n} games on the way": "{n} เกม​กำลังจะ​มา",
  "Unlocked on this PS5 with a code": "ปลดล็อก​บน PS5 เครื่อง​นี้​ด้วย​โค้ด",
  "1 listing for PS5": "1 รายการ​สำหรับ PS5",
  "{n} games, emulators, apps and tools for PS5": "{n} เกม อีมู​เลเตอร์ แอ​ป และ​เครื่องมือ​สำหรับ PS5",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "กลับ​ไป​เป็น​แบบ​เดิม",
  "Reset": "รีเซ็ต",
  "Puts Home's rows back the way they came.": "ทำให้​แถว​ใน​หน้า​แรก​กลับ​ไป​เป็น​แบบ​เดิม",
- "What Home shows, and in what order.": "หน้า​แรก​แสดง​อะไร และ​เรียง​อย่างไร"
+ "What Home shows, and in what order.": "หน้า​แรก​แสดง​อะไร และ​เรียง​อย่างไร",
+ "1 on the way": "1 รายการ​กำลังจะ​มา",
+ "{n} on the way": "{n} รายการ​กำลังจะ​มา",
+ "Recently Updated Games": "เกม​ที่​อัปเดต​ล่าสุด",
+ "Recently Updated Emulators": "อีมู​เลเตอร์​ที่​อัปเดต​ล่าสุด",
+ "Recently Updated Apps and Tools": "แอ​ป​และ​เครื่องมือ​ที่​อัปเดต​ล่าสุด",
+ "Categories": "หมวดหมู่",
+ "Games Coming Soon": "เกม​เร็ว ๆ นี้",
+ "Emulators and Apps Coming Soon": "อีมู​เลเตอร์​และ​แอ​ป​เร็ว ๆ นี้"
 }

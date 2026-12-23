@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} ứng dụng cho PS5",
  "1 tool for PS5": "1 công cụ cho PS5",
  "{n} tools for PS5": "{n} công cụ cho PS5",
- "1 game on the way": "1 trò chơi sắp có",
- "{n} games on the way": "{n} trò chơi sắp có",
  "Unlocked on this PS5 with a code": "Đã mở khóa trên PS5 này bằng mã",
  "1 listing for PS5": "1 mục cho PS5",
  "{n} games, emulators, apps and tools for PS5": "{n} trò chơi, giả lập, ứng dụng và công cụ cho PS5",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "Trở lại như ban đầu",
  "Reset": "Đặt lại",
  "Puts Home's rows back the way they came.": "Đưa các hàng ở Trang chủ về như ban đầu.",
- "What Home shows, and in what order.": "Trang chủ hiển thị gì, theo thứ tự nào."
+ "What Home shows, and in what order.": "Trang chủ hiển thị gì, theo thứ tự nào.",
+ "1 on the way": "1 mục sắp có",
+ "{n} on the way": "{n} mục sắp có",
+ "Recently Updated Games": "Trò chơi mới cập nhật",
+ "Recently Updated Emulators": "Giả lập mới cập nhật",
+ "Recently Updated Apps and Tools": "Ứng dụng và công cụ mới cập nhật",
+ "Categories": "Danh mục",
+ "Games Coming Soon": "Trò chơi sắp ra mắt",
+ "Emulators and Apps Coming Soon": "Giả lập và ứng dụng sắp ra mắt"
 }

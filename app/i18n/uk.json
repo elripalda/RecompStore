@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "{n} застосунок для PS5|{n} застосунки для PS5|{n} застосунків для PS5",
  "1 tool for PS5": "1 утиліта для PS5",
  "{n} tools for PS5": "{n} утиліта для PS5|{n} утиліти для PS5|{n} утиліт для PS5",
- "1 game on the way": "1 гра на підході",
- "{n} games on the way": "{n} гра на підході|{n} гри на підході|{n} ігор на підході",
  "Unlocked on this PS5 with a code": "Відкрито на цій PS5 за кодом",
  "1 listing for PS5": "1 програма для PS5",
  "{n} games, emulators, apps and tools for PS5": "Ігри, емулятори, застосунки й утиліти для PS5: {n}|Ігри, емулятори, застосунки й утиліти для PS5: {n}|Ігри, емулятори, застосунки й утиліти для PS5: {n}",
@@ -1629,5 +1627,13 @@
  "Back to How It Was": "Повернути як було",
  "Reset": "Скинути",
  "Puts Home's rows back the way they came.": "Повертає ряди на Головній до початкового вигляду.",
- "What Home shows, and in what order.": "Що показує Головна і в якому порядку."
+ "What Home shows, and in what order.": "Що показує Головна і в якому порядку.",
+ "1 on the way": "1 на підході",
+ "{n} on the way": "{n} на підході",
+ "Recently Updated Games": "Нещодавно оновлені ігри",
+ "Recently Updated Emulators": "Нещодавно оновлені емулятори",
+ "Recently Updated Apps and Tools": "Нещодавно оновлені застосунки й утиліти",
+ "Categories": "Категорії",
+ "Games Coming Soon": "Незабаром: ігри",
+ "Emulators and Apps Coming Soon": "Незабаром: емулятори та застосунки"
 }

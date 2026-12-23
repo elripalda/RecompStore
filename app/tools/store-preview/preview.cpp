@@ -51,6 +51,11 @@ struct StorePreview
         else if (k == "lib_order") p.lib_order = v;
         else if (k == "case") p.case_color = v;
         else if (k == "advanced") p.advanced = v;
+        else if (k == "home_one") /* the first screen with the latest games alone */
+        {
+            p.home_rows = v ? std::vector<std::string>{"new", "popgames", "popemus", "trending", "upgames"} : std::vector<std::string>{};
+            s.home_firsts_ = v ? 1 : 2, s.home_rev_ = ~0u, s.home_key_.clear();
+        }
         else return false;
         return true;
     }
@@ -325,8 +330,10 @@ int main(int argc, char **argv)
         auto *px = static_cast<unsigned char *>(mapped);
         for (std::size_t i = 0; i < std::size_t(W) * H; ++i)
             px[i * 4 + 3] = 255;
-        const std::string path = out + "/" + name + ".png";
-        stbi_write_png(path.c_str(), int(W), int(H), 4, px, int(W * 4));
+        const bool jpg = std::getenv("PREVIEW_JPG") != nullptr; /* quicker, for a film */
+        const std::string path = out + "/" + name + (jpg ? ".jpg" : ".png");
+        if (jpg) stbi_write_jpg(path.c_str(), int(W), int(H), 4, px, 93);
+        else stbi_write_png(path.c_str(), int(W), int(H), 4, px, int(W * 4));
         std::printf("wrote %s\n", path.c_str());
     };
 
@@ -393,6 +400,7 @@ int main(int argc, char **argv)
      *   tab home|catalog|library|downloads|settings
      *   open <app>                its page
      *   press <button> [times]    up down left right cross circle square triangle l1 r1 l2 r2 l3 r3 options
+     *   tap <button>              for one frame, with nothing after it (before a film)
      *   hold <button> <frames>
      *   wait <frames>
      *   shot <name>               a picture, once what moves has settled where it is
@@ -415,6 +423,7 @@ int main(int argc, char **argv)
         else if (cmd == "tab") pv.go(a);
         else if (cmd == "open") pv.open(a);
         else if (cmd == "press" && buttons.count(a)) for (int i = 0; i < std::max(1, std::atoi(b.c_str())); ++i) { press(buttons.at(a)); wait(b.empty() ? 0 : 3); }
+        else if (cmd == "tap" && buttons.count(a)) step(buttons.at(a)); /* pressed for one frame, let go in the next */
         else if (cmd == "hold" && buttons.count(a)) for (int i = 0; i < std::atoi(b.c_str()); ++i) step(buttons.at(a));
         else if (cmd == "wait") wait(std::atoi(a.c_str()));
         else if (cmd == "pref" && pv.pref(a, std::atoi(b.c_str()))) {}

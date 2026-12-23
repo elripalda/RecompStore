@@ -866,7 +866,8 @@ private:
         bool tall = false;           /* its tiles are covers */
         bool request = false;        /* ends with Request a Game */
         bool ranked = false;         /* a top ten: each tile's place beside it */
-        bool first = false;          /* on the first screen: the names aren't under the tiles */
+        bool first = false;          /* on the first screen */
+        bool names = true;           /* each tile's name under it */
         float y = 0, h = 0;          /* its title's top, and its height with it */
         float tw = 212, th = 212, lead = 0, step = 238; /* a tile, the room for its number before it, one to the next */
         int count() const { return kind == Parts ? 4 : kind == Custom ? 1 : int(apps.size()) + (request ? 1 : 0); }
@@ -877,7 +878,8 @@ private:
     int home_row_ = 0;
     std::string home_key_;           /* the row focused, kept when rows come and go */
     std::map<std::string, int> home_col_;
-    float home_y_ = 0, home_to_ = 0;
+    float home_y_ = 0, home_to_ = 0, home_top_ = 0; /* scrolled this far, going there; where the first row starts */
+    int home_firsts_ = 2;            /* how many rows make the first screen */
     float shelf_to(const Shelf &s, int col) const;
     unsigned home_rev_ = ~0u;        /* the catalog shelves_ was made from, and when */
     float home_at_ = -1;
@@ -899,7 +901,7 @@ private:
     float under_dx_ = 0, under_a_ = 1; /* where the sections are drawn, as a page opens over them */
     const App *home_app() const;
     std::vector<const App *> popular(const std::string &category, std::size_t most) const;
-    std::vector<const App *> latest(const std::string &chart, bool games) const;
+    std::vector<const App *> latest(const std::string &chart, const std::string &cats) const;
     std::vector<const App *> yours(bool games) const; /* installed, the newest first */
     std::string hero_kicker(const App &a) const;
     std::string hero_meta(const App &a) const;
@@ -920,7 +922,8 @@ private:
     struct CatChip { int id; std::string label; Ico icon; bool on; };
     std::vector<CatChip> cat_chip_list() const;
     std::vector<const App *> cat_list() const;
-    const std::vector<const App *> &cat_apps();
+    const std::vector<const App *> &cat_apps(); /* (a null is where Request a Game goes) */
+    float cat_grid_top() const;
     std::vector<const App *> cat_cache_;
     int cat_games_ = 0;              /* how many of them, from the first, are covers */
     /* A grid of tiles, sui::cols() across: the covers, then the icons. */
@@ -930,7 +933,7 @@ private:
     float grid_height(int games, int n) const;
     int grid_move(int &at, int games, int n, int moves, bool u, bool d);
     void draw_grid(porpoise::ui::Gfx &gfx, const std::vector<const App *> &list, int games, float top, int sel, const std::string &key,
-                   bool request, const std::string &second);
+                   const std::string &second);
     std::string cat_cache_key_;
     void show_part(int part);        /* the Catalog, at that part */
     void update_catalog(float dt, int moves, bool u, bool d);

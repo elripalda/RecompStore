@@ -82,7 +82,7 @@ bool load_prefs_file(const std::string &path, StorePrefs &out)
     p.accent = std::clamp(int(j["accent"].integer(0)), 0, 4); /* (4.0) */
     p.oled = j["oled"].boolean(false);
     p.ui_size = std::clamp(int(j["interfaceSize"].integer(1)), 0, 2);
-    read_list(j["homeRows"], p.home_rows, 40, 40);
+    read_list(j["homeShows"], p.home_rows, 40, 40);
     p.case_color = std::clamp(int(j["caseColor"].integer(0)), 0, 1);
     p.clock = std::clamp(int(j["clock"].integer(0)), 0, 2);
     p.reduced_motion = j["reducedMotion"].boolean(false);
@@ -126,7 +126,7 @@ bool save_prefs_file(const std::string &path, const StorePrefs &p)
     t += ",\"backdrop\":" + std::to_string(p.backdrop);
     t += ",\"accent\":" + std::to_string(p.accent); /* (4.0) */
     t += std::string(",\"oled\":") + yes(p.oled);
-    t += ",\"interfaceSize\":" + std::to_string(p.ui_size) + ",\"homeRows\":" + json_list(p.home_rows);
+    t += ",\"interfaceSize\":" + std::to_string(p.ui_size) + ",\"homeShows\":" + json_list(p.home_rows);
     t += ",\"caseColor\":" + std::to_string(p.case_color);
     t += ",\"clock\":" + std::to_string(p.clock);
     t += std::string(",\"reducedMotion\":") + yes(p.reduced_motion);

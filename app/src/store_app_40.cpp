@@ -357,11 +357,15 @@ void Store::draw_art(Gfx &gfx, const App &a, float x, float y, float w, float h,
         body(gfx, 700, px, x + w / 2, mid + lh * (float(i) - float(lines.size() - 1) / 2), C(kFrost, alpha), lines[i], Align::Center);
 }
 
+/* A tile's flag, inside its top corner: what it has (a tick for installed, an arrow for an update). */
 void Store::draw_badge(Gfx &gfx, float x, float y, const std::string &s, bool light)
 {
-    const float w = body_w(gfx, 700, 15, s) + 20;
-    gfx.panel(x, y, w, 29, light ? tone(0.95f) : C(kMidnight, 0.86f), 1.f, 6);
-    body(gfx, 700, 15, x + 10, y + 14.5f, C(light ? 0x08101C : kFrost), s);
+    const Ico i = s == tr("Installed") ? Ico::Ready : s == tr("Update") ? Ico::Update : Ico::None;
+    const bool lit = light || i == Ico::Update;
+    const float lead = i == Ico::None ? 10.f : 32.f, w = body_w(gfx, 700, 15, s) + lead + 11;
+    gfx.panel(x, y, w, 30, lit ? tone(0.96f) : C(kMidnight, 0.90f), 1.f, 8, C(kFrost, lit ? 0.f : 0.16f), 1.f);
+    if (i != Ico::None) ico(gfx, i, x + 18, y + 15, 19, lit ? C(0x08101C) : C(kCyan));
+    body(gfx, 700, 15, x + lead, y + 15, C(lit ? 0x08101C : kFrost), s);
 }
 
 std::string Store::badge_of(const App &a) const
@@ -390,7 +394,7 @@ std::string Store::kind_line(const App &a, std::uint32_t *dot) const
         if (dot) *dot = c->dot;
         return tr(c->name);
     }
-    if (a.soon) return a.date.empty() ? std::string(tr("Coming Soon")) : a.date;
+    if (a.soon) return a.date.empty() ? kind_word(a) : a.date;
     const std::string m = a.custom ? a.source_name : maker(a);
     return m.empty() ? kind_word(a) : m;
 }

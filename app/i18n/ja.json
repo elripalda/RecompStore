@@ -1213,8 +1213,6 @@
  "{n} apps for PS5": "PS5向けアプリ{n}本",
  "1 tool for PS5": "PS5向けツール1本",
  "{n} tools for PS5": "PS5向けツール{n}本",
- "1 game on the way": "近日公開のゲーム1本",
- "{n} games on the way": "近日公開のゲーム{n}本",
  "Unlocked on this PS5 with a code": "コードでこのPS5に解放済み",
  "1 listing for PS5": "PS5向けタイトル1本",
  "{n} games, emulators, apps and tools for PS5": "PS5向けのゲーム、エミュレーター、アプリ、ツール{n}本",
@@ -1628,5 +1626,13 @@
  "Back to How It Was": "元に戻す",
  "Reset": "リセット",
  "Puts Home's rows back the way they came.": "ホームの列を最初の状態に戻します。",
- "What Home shows, and in what order.": "ホームに表示するものと、その順番。"
+ "What Home shows, and in what order.": "ホームに表示するものと、その順番。",
+ "1 on the way": "近日公開 1本",
+ "{n} on the way": "近日公開 {n}本",
+ "Recently Updated Games": "最近更新されたゲーム",
+ "Recently Updated Emulators": "最近更新されたエミュレーター",
+ "Recently Updated Apps and Tools": "最近更新されたアプリとツール",
+ "Categories": "カテゴリー",
+ "Games Coming Soon": "近日公開のゲーム",
+ "Emulators and Apps Coming Soon": "近日公開のエミュレーターとアプリ"
 }

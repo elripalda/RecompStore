@@ -35,7 +35,7 @@ To install by hand instead, unzip `PPSA92000.zip` into `/data/homebrew/` over FT
 
 ## What it does
 
-- **Home** shows what you can get: the categories, the latest games, the latest emulators and apps, this week's top 10, popular emulators and what's coming soon. Choose its rows, and their order, in Customize Home.
+- **Home** shows what you can get: popular games and emulators, this week's top 10, the latest games, what was updated recently and what's coming soon. What you have says Installed on its tile. Choose its rows, and their order, in Customize Home.
 - **Catalog** has everything: games, emulators, apps and tools, with filters, sorting and search.
 - **Library** has what's on your PS5, as covers, wide art, a list or Cover Flow. Games show their box art, apps their icon.
 - **Fits your screen.** Interface Size in Settings > Customization makes everything smaller for a monitor, or bigger for across the room.
