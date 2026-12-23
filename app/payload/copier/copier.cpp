@@ -17,7 +17,9 @@
  * game's folder, leaving what's there already; (2.2) kind=tree copies an app's whole folder (image=) to a new folder
  * in another homebrew folder (target=), for the App manager's Move; (2.3.0) kind=backup makes a
  * game's save backup (target= the zip, manifest=, save<i>=, as<i>=, dir<i>=, usb= a copy's folder)
- * and kind=restore puts one back (image= the zip, target= the game's folder, the same save lines).
+ * and kind=restore puts one back (image= the zip, target= the game's folder, the same save lines);
+ * (4.0) kind=receive saves a download (target= its file, offset= where it goes on) that the store
+ * sends it over a local connection (the status's port=).
  * A file called "cancel" in that folder stops it. Files already in place at
  * their full size are kept, so a stopped setup carries on. It writes only
  * inside the target folder, never the port's own eboot.bin, sce_sys or
@@ -31,6 +33,7 @@
 #include "store_stfs.hpp"
 
 #include <algorithm>
+#include <arpa/inet.h>
 #include <cerrno>
 #include <cstdarg>
 #include <cstdint>
@@ -39,10 +42,14 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <set>
 #include <string>
+#include <sys/select.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <vector>
 
@@ -137,6 +144,7 @@ struct Status
     double last_write = 0;
     int changed = 0;          /* unzip: some old file had already been replaced */
     unsigned long long files = 0;
+    int port = 0;             /* (4.0) receive: where the store's bytes are waited for */
     unsigned long long skipped = 0; /* (2.6) folder: files the game's folder had already, left as they were */
 };
 Status g_status;
@@ -149,9 +157,9 @@ void write_status(bool force = false)
         return;
     g_status.last_write = t;
     char text[2048];
-    std::snprintf(text, sizeof text, "token=%s\nphase=%s\ndone=%llu\ntotal=%llu\nseconds=%.1f\nchanged=%d\nfiles=%llu\nskipped=%llu\nerror=%s\n",
+    std::snprintf(text, sizeof text, "token=%s\nphase=%s\ndone=%llu\ntotal=%llu\nseconds=%.1f\nchanged=%d\nfiles=%llu\nskipped=%llu\nport=%d\nerror=%s\n",
                   g_status.token.c_str(), g_status.phase.c_str(), g_status.done, g_status.total, g_status.seconds,
-                  g_status.changed, g_status.files, g_status.skipped, g_status.error.c_str());
+                  g_status.changed, g_status.files, g_status.skipped, g_status.port, g_status.error.c_str());
     const std::string tmp = kJobDir + "/status.tmp", fin = kJobDir + "/status.txt";
     if (std::FILE *f = std::fopen(tmp.c_str(), "wb"))
     {
@@ -267,6 +275,128 @@ bool protected_name(const std::string &p)
     return top == "eboot.bin" || top == "sce_sys" || top == "sce_module" || top == "recompstore.json";
 }
 } // namespace
+
+/* ---- (4.0) A download saved: the store sends its bytes over a local connection, and they're written
+ * here at the drive's full speed (a title's own writes are slowed after about a gigabyte). Only into
+ * the store's own downloads folder. The connection's first line is the job's token. ---- */
+int receive_job(const std::string &path, const std::string &job)
+{
+    const std::string own = kDir + "/downloads/";
+    if (path.rfind(own, 0) != 0 || path.find('/', own.size()) != std::string::npos || path.size() <= own.size())
+        return fail("The copier only saves the store's own downloads.");
+    const unsigned long long offset = std::strtoull(field(job, "offset").c_str(), nullptr, 10);
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT, 0666);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) != 0 || (unsigned long long)st.st_size < offset || ftruncate(fd, off_t(offset)) != 0 ||
+        lseek(fd, off_t(offset), SEEK_SET) != off_t(offset))
+    {
+        const int err = errno;
+        if (fd >= 0) close(fd);
+        return fail("The download's file couldn't be opened (" + std::to_string(err) + ").");
+    }
+    chmod(path.c_str(), 0666);
+    const int ls = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof sa;
+    if (ls < 0 || bind(ls, reinterpret_cast<sockaddr *>(&sa), sizeof sa) != 0 || listen(ls, 2) != 0 ||
+        getsockname(ls, reinterpret_cast<sockaddr *>(&sa), &len) != 0)
+    {
+        const int err = errno;
+        if (ls >= 0) close(ls);
+        close(fd);
+        return fail("The copier couldn't wait for the download (" + std::to_string(err) + ").");
+    }
+    g_status.port = ntohs(sa.sin_port);
+    g_status.phase = "ready";
+    write_status(true);
+    /* Each wait is a second at most, so the store can see it's alive and a stop is heard. */
+    const auto ready = [](int s) {
+        fd_set r;
+        FD_ZERO(&r);
+        FD_SET(s, &r);
+        timeval t{1, 0};
+        return select(s + 1, &r, nullptr, nullptr, &t) > 0;
+    };
+    int in = -1;
+    const double t0 = now_s();
+    while (in < 0 && now_s() - t0 < 20 && !cancelled())
+    {
+        if (!ready(ls)) continue;
+        in = accept(ls, nullptr, nullptr);
+        if (in < 0) continue;
+        std::string line;
+        char c = 0;
+        while (line.size() < 64 && ready(in) && recv(in, &c, 1, 0) == 1 && c != '\n') line += c;
+        if (c == '\n' && line == g_status.token) break;
+        close(in); /* not the store */
+        in = -1;
+    }
+    close(ls);
+    if (in < 0)
+    {
+        close(fd);
+        return fail("The store never sent the download.");
+    }
+    constexpr std::size_t kBuf = 8u << 20;
+    std::uint8_t *buf = static_cast<std::uint8_t *>(std::malloc(kBuf));
+    if (!buf)
+    {
+        close(in);
+        close(fd);
+        return fail("The copier couldn't get memory to save with.");
+    }
+    std::size_t have = 0;
+    unsigned long long saved = 0;
+    double write_s = 0;
+    bool ok = true, end = false;
+    g_status.phase = "receiving";
+    while (ok && !end)
+    {
+        if (ready(in))
+        {
+            const ssize_t n = recv(in, buf + have, kBuf - have, 0);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) end = true; /* all of it, or the store went: what came is kept */
+            else have += std::size_t(n);
+        }
+        if (have == kBuf || (end && have))
+        {
+            const double w0 = now_s();
+            ok = write_all(fd, buf, have);
+            write_s += now_s() - w0;
+            saved += have;
+            have = 0;
+        }
+        g_status.done = offset + saved;
+        write_status();
+    }
+    std::free(buf);
+    if (close(fd) != 0) ok = false;
+    g_status.seconds = now_s() - t0;
+    if (!ok)
+    {
+        close(in);
+        return fail("Your PS5 ran out of room while downloading.");
+    }
+    g_status.phase = "done";
+    write_status(true);
+    unlink((kJobDir + "/running").c_str());
+    /* After the lock is gone: the store may send the next copier at once. */
+#ifdef SO_NOSIGPIPE
+    const int one = 1;
+    setsockopt(in, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+#ifdef MSG_NOSIGNAL
+    (void)send(in, "ok", 2, MSG_NOSIGNAL);
+#else
+    (void)send(in, "ok", 2, 0);
+#endif
+    close(in);
+    log_line("saved %llu MB of a download in %.1f s, writing %.1f s", saved >> 20, g_status.seconds, write_s);
+    return 0;
+}
 
 /* ---- An install: the store's verified download unpacked into the game's folder,
  * by the same code the store uses (store_zip.cpp). -------------------------------- */
@@ -923,6 +1053,8 @@ int main()
         return fail("The game's folder isn't somewhere the store sets games up.");
     if (kind == "unzip")
         return unzip_job(image, target, job);
+    if (kind == "receive")
+        return receive_job(target, job); /* (4.0) */
     if (kind == "stfs")
         return stfs_job(image, target);
     if (kind == "delete")

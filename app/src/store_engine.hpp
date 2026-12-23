@@ -595,6 +595,9 @@ public:
     /* (2.2.2) Stop the install that's downloading (JobState::cancelled then); false when nothing can
      * be stopped now (it's past the download, or it isn't an install). */
     bool cancel_job();
+    /* (4.0) A picture on screen that isn't on this PS5 yet (a page's backdrop): fetched next, ahead of
+     * all the others, also while something downloads. */
+    void want_art(const std::string &url);
     /* (2.2.2) The download queue: Install, Update and Update all add to it, and the store starts
      * the next one whenever nothing else is going (queue_pump, after each result is taken). Kept in
      * /data/recompstore/queue.txt, so it carries on after the store opens again. queue_add: false
