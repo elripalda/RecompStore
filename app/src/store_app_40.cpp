@@ -185,8 +185,9 @@ std::vector<std::string> Store::beside_focus() const
         at = lib_at_;
     }
     std::vector<std::string> ids;
+    if (at < 0 || at >= int(row.size())) return ids;
     for (const int i : {at + 1, at - 1})
-        if (at >= 0 && at < int(row.size()) && i >= 0 && i < int(row.size())) ids.push_back(row[std::size_t(i)]->id);
+        if (i >= 0 && i < int(row.size())) ids.push_back(row[std::size_t(i)]->id);
     return ids;
 }
 
@@ -247,19 +248,17 @@ void Store::tick_look(float dt)
         hero_next_ = next;
         hero_rest_ = 0;
     }
-    /* The same game can be in another row, or on the page just closed: its neighbours are others then. */
-    const std::string where = next.empty() || page_open_ ? "" : next + (tab_ == Discover ? "/" + home_key_ : "");
-    if (where != hero_where_)
-    {
-        hero_where_ = where;
-        hero_beside_ = where.empty() ? std::vector<std::string>() : beside_focus();
-    }
     hero_rest_ = std::min(9.f, hero_rest_ + dt);
     const bool rested = hero_rest_ > 0.12f || hero_k_ < 0.02f || page_open_;
-    /* (4.0.2) Staying on one: the art of the games beside it, so it's there when the focus moves on. */
-    if (!next.empty() && !page_open_ && hero_rest_ > 0.5f)
-        for (const std::string &other : hero_beside_)
+    /* (4.0.2) Staying on one: the art of the games beside it, so it's there when the focus moves on.
+     * Read again four times a second: pinning a game or a new order changes them while the focus stays. */
+    beside_in_ -= dt;
+    if (!next.empty() && !page_open_ && hero_rest_ > 0.5f && beside_in_ <= 0)
+    {
+        beside_in_ = 0.25f;
+        for (const std::string &other : beside_focus())
             if (const App *o = find(other); o && o->hero_file.empty()) engine().want_art(o->hero_url, true);
+    }
     const bool coming = !next.empty() && (!a->hero_file.empty() || !a->hero_url.empty());
     const bool loaded = !next.empty() && rested && pic(*a, PicHero);
     if (loaded && (heroes_.empty() || heroes_.back().id != next))
