@@ -92,7 +92,7 @@ void load()
 }
 } // namespace
 void Engine::start(const std::string &) { load(); }
-void Engine::want_art(const std::string &) {}
+void Engine::want_art(const std::string &, bool) {}
 bool Engine::catalog(Catalog &out) const { load(); out = g_cat; return true; }
 unsigned Engine::revision() const { return 1; }
 bool Engine::online() const { const char *n = std::getenv("PREVIEW_NET"); return !(n && *n); }

@@ -104,7 +104,11 @@ Texture *Store::pic(const App &a, int kind)
     if (!gfx_) return nullptr;
     const std::string *file = kind == PicHero || kind == PicBlur || kind == PicWide ? &a.hero_file : kind == PicLogo ? &a.logo_file
                               : kind == PicCover || kind == PicCoverBig ? &a.cover_file : &a.icon_file;
-    if (file->empty()) return nullptr;
+    if (file->empty())
+    {
+        if (file == &a.hero_file) engine().want_art(a.hero_url); /* (4.0.2) backdrops come only when one's drawn */
+        return nullptr;
+    }
     Shown &s = art_[a.id].pic[kind];
     s.used = frame_no_;
     if (s.file != *file)
@@ -162,6 +166,31 @@ int Store::hero_use() const
     return HeroNone;
 }
 
+/* (4.0.2) The games beside the focused one, the next one first: in its row on Home, or in Cover Flow. */
+std::vector<std::string> Store::beside_focus() const
+{
+    std::vector<const App *> row;
+    int at = -1;
+    if (page_open_) return {};
+    if (tab_ == Discover && !shelves_.empty())
+    {
+        const Shelf &s = shelves_[std::size_t(std::clamp(home_row_, 0, int(shelves_.size()) - 1))];
+        const auto it = home_col_.find(s.key);
+        row = s.apps;
+        at = it == home_col_.end() ? 0 : it->second;
+    }
+    else if (tab_ == Library)
+    {
+        row = mine().games;
+        at = lib_at_;
+    }
+    std::vector<std::string> ids;
+    if (at < 0 || at >= int(row.size())) return ids;
+    for (const int i : {at + 1, at - 1})
+        if (i >= 0 && i < int(row.size())) ids.push_back(row[std::size_t(i)]->id);
+    return ids;
+}
+
 void Store::tick_look(float dt)
 {
     dt_ = dt;
@@ -214,10 +243,22 @@ void Store::tick_look(float dt)
     const int use = hero_use();
     if (use != HeroNone) hero_mode_ = use;
     const std::string next = use != HeroNone && a ? id : std::string();
-    if (next != hero_next_) { hero_next_ = next; hero_rest_ = 0; }
+    if (next != hero_next_)
+    {
+        hero_next_ = next;
+        hero_rest_ = 0;
+    }
     hero_rest_ = std::min(9.f, hero_rest_ + dt);
     const bool rested = hero_rest_ > 0.12f || hero_k_ < 0.02f || page_open_;
-    if (!next.empty() && a->hero_file.empty() && !a->hero_url.empty() && rested) engine().want_art(a->hero_url);
+    /* (4.0.2) Staying on one: the art of the games beside it, so it's there when the focus moves on.
+     * Read again four times a second: pinning a game or a new order changes them while the focus stays. */
+    beside_in_ -= dt;
+    if (!next.empty() && !page_open_ && hero_rest_ > 0.5f && beside_in_ <= 0)
+    {
+        beside_in_ = 0.25f;
+        for (const std::string &other : beside_focus())
+            if (const App *o = find(other); o && o->hero_file.empty()) engine().want_art(o->hero_url, true);
+    }
     const bool coming = !next.empty() && (!a->hero_file.empty() || !a->hero_url.empty());
     const bool loaded = !next.empty() && rested && pic(*a, PicHero);
     if (loaded && (heroes_.empty() || heroes_.back().id != next))
