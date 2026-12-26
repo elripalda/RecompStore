@@ -186,7 +186,7 @@ std::vector<std::string> Store::beside_focus() const
     }
     std::vector<std::string> ids;
     for (const int i : {at + 1, at - 1})
-        if (at >= 0 && i >= 0 && i < int(row.size())) ids.push_back(row[std::size_t(i)]->id);
+        if (at >= 0 && at < int(row.size()) && i >= 0 && i < int(row.size())) ids.push_back(row[std::size_t(i)]->id);
     return ids;
 }
 
@@ -246,7 +246,13 @@ void Store::tick_look(float dt)
     {
         hero_next_ = next;
         hero_rest_ = 0;
-        hero_beside_ = next.empty() ? std::vector<std::string>() : beside_focus();
+    }
+    /* The same game can be in another row, or on the page just closed: its neighbours are others then. */
+    const std::string where = next.empty() || page_open_ ? "" : next + (tab_ == Discover ? "/" + home_key_ : "");
+    if (where != hero_where_)
+    {
+        hero_where_ = where;
+        hero_beside_ = where.empty() ? std::vector<std::string>() : beside_focus();
     }
     hero_rest_ = std::min(9.f, hero_rest_ + dt);
     const bool rested = hero_rest_ > 0.12f || hero_k_ < 0.02f || page_open_;

@@ -5757,12 +5757,12 @@ void *quick_main(void *)
         {
             std::lock_guard<std::mutex> l(g.m);
             busy = g.job.phase == Phase::Working;
-            if (busy)
+            wanted = take_wanted_art(busy);
+            if (busy && wanted.empty()) /* the notes are taken only when they're next, so none are lost */
             {
                 repos.swap(g.notes_wanted);
                 art = g.art_more && !g.art_big_left;
             }
-            wanted = take_wanted_art(busy);
         }
         wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [](const std::string &u) { return exists(g.data + "/art/" + art_name(u)); }), wanted.end());
         if (!wanted.empty())

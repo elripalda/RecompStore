@@ -788,6 +788,7 @@ private:
     struct HeroArt { std::string id; float share, speed; }; /* how much of the backdrop is this one, 0 to 1000 */
     std::vector<HeroArt> heroes_;   /* the art shown is the last one; the others are on their way out */
     std::string hero_next_;         /* the one asked for */
+    std::string hero_where_;        /* (4.0.2) it and its row, as hero_beside_ was read */
     std::vector<std::string> hero_beside_; /* (4.0.2) the games left and right of it: their art is fetched ahead */
     std::vector<std::string> beside_focus() const;
     float hero_k_ = 0, hero_rest_ = 0;
