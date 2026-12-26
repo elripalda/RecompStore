@@ -788,6 +788,8 @@ private:
     struct HeroArt { std::string id; float share, speed; }; /* how much of the backdrop is this one, 0 to 1000 */
     std::vector<HeroArt> heroes_;   /* the art shown is the last one; the others are on their way out */
     std::string hero_next_;         /* the one asked for */
+    float beside_in_ = 0;           /* (4.0.2) until the games beside it are read again */
+    std::vector<std::string> beside_focus() const;
     float hero_k_ = 0, hero_rest_ = 0;
     float tone_to_[3] = {0.204f, 0.949f, 0.910f}, deep_to_[3] = {0.043f, 0.071f, 0.125f}; /* where the colours are going */
     int hero_mode_ = HeroNone;
