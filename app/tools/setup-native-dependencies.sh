@@ -24,6 +24,13 @@ zlib_stamp="$zlib_root/.source-version"
 # depends on the fork's working tree, and the SDK directory records it.
 sdk_fork="${PS5_PAYLOAD_SDK_FORK:-$root/../PS5_PayloadSDK}"
 sdk_revision=b5efad528e0ac1b8289f39d72a0e890ff68ff0a6
+# The start-up code (crt1.o) every payload links: upstream's, newer than the SDK's
+# own. It holds the kernel addresses of each firmware, and on one it doesn't know
+# a payload dies before main(). The v0.42 release stops at 13.60; this revision
+# goes on to 14.42. Built here with clang 18, as the one in upstream's release
+# zips (clang 22) crashes on 14.23 (ps5-payload-dev/sdk issue 96).
+crt_repository="https://github.com/ps5-payload-dev/sdk"
+crt_revision=dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0
 zlib_url="https://zlib.net/fossils/zlib-$zlib_version.tar.gz"
 zlib_hash="bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
 skip_sdk=false
@@ -63,6 +70,19 @@ fi
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" || ! -d "$sdk/target/include" ]]; then
     echo "the pinned PS5 payload SDK is incomplete" >&2
     exit 2
+fi
+
+if ! $skip_sdk && [[ ! -f $sdk/.ps5-crt-revision || $(<"$sdk/.ps5-crt-revision") != "$crt_revision" ]]; then
+    llvm_config=$(command -v llvm-config-18 || true)
+    [[ -n $llvm_config ]] || { echo "llvm-config-18 is required to build the payload start-up code" >&2; exit 2; }
+    echo "==> [deps] Building the payload start-up code at ${crt_revision:0:12}" >&2
+    crt_tree=$(mktemp -d)
+    git -C "$crt_tree" init -q
+    git -C "$crt_tree" fetch -q --depth 1 "$crt_repository" "$crt_revision"
+    git -C "$crt_tree" checkout -q FETCH_HEAD
+    make -s -C "$crt_tree/crt" LLVM_CONFIG="$llvm_config" DESTDIR="$sdk" install >&2
+    rm -rf -- "$crt_tree"
+    printf '%s\n' "$crt_revision" >"$sdk/.ps5-crt-revision"
 fi
 
 zlib_library=$(find "$zlib_root" -type f -name libz.a -print -quit 2>/dev/null || true)
