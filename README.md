@@ -74,7 +74,7 @@ cover art and Cover Flow, and each game's own colors and art behind it.
 
 You need:
 
-- A jailbroken PS5 with **kstuff**
+- A jailbroken PS5 with **kstuff**. Firmware 14.00 to 14.42 needs RecompStore 4.0.1 or newer
 - A payload loader on port 9021, such as **etaHEN** or **elfldr**
 - **ShadowMountPlus 1.7 Beta 5** or newer, which puts homebrew on the home screen
 
@@ -132,6 +132,10 @@ PS5_VULKAN_DIR=../PS5_Vulkan bash tools/build-store.sh
 That builds the three payloads into `app/assets/payloads/`, then the title into `app/dist/PPSA92000/`, zipped as `app/release/PPSA92000.zip` with the installer beside it.
 
 Texts and their translations are in `app/i18n/`. After changing one, run `python3 tools/make-store-i18n.py`. Icons are in `app/tools/store-icons/` (`python3 tools/make-store-icons.py`).
+
+### When a new PS5 firmware comes out
+
+A payload has to know the console's firmware, or it stops before it starts and nothing shows on screen. The list is in the start-up code pinned as `crt_revision` in `app/tools/setup-native-dependencies.sh`, from [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk). When that project adds a firmware, move the pin to it and make a new release. The newest one there now is 14.42.
 
 ## Releasing a new version
 
