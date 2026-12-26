@@ -257,8 +257,15 @@ struct Shared
     std::vector<long long> smp_scan_at;
     /* (2.0) Art still to fetch, left for a job that came first. */
     bool art_more = false;
-    bool art_big_left = false;  /* (4.0) only backdrops and logos are left: they wait for a job to end */
-    std::string art_first;      /* (4.0) a picture on screen now that isn't here yet (Engine::want_art) */
+    bool art_big_left = false;  /* (4.0) only logos are left: they wait for a job to end */
+    /* (4.0.2) Backdrops the screens ask for (Engine::want_art), in the order they first asked. */
+    struct WantedArt
+    {
+        std::string url;
+        double asked = 0, tried = 0; /* last asked for; last fetched (0 never) */
+        bool soon = false;           /* not on screen yet, but it may be next */
+    };
+    std::vector<WantedArt> art_wanted;
     /* (2.0) Title IDs the site says are taken (ids.json): never given to a moved app. */
     std::set<std::string> taken_ids;
     /* (2.0) The custom sources' apps in the catalog now, and each one's repo: whose installs
@@ -1786,7 +1793,8 @@ bool fetch_art_batch(porpoise::http::Session &http, const std::vector<std::strin
 }
 
 /* budget (2.2.3): 0 everything; else at most that many requests (the quick thread, during a job), and
- * (4.0) only icons and covers: about 100 MB of backdrops would share the line with the download. */
+ * (4.0) only icons and covers. (4.0.2) Never backdrops: every game's come to about 100 MB for a new
+ * console, most of them never looked at. The screens ask for those one by one (Engine::want_art). */
 void fetch_art(porpoise::http::Session &http, int budget)
 {
     static std::mutex one; /* the worker and the quick thread never both at once */
@@ -1798,7 +1806,7 @@ void fetch_art(porpoise::http::Session &http, int budget)
         g.art_more = g.art_big_left = false;
     }
     make_dirs(g.data + "/art");
-    /* (2.0) Icons first, every app's (each tile shows one), then logos, then the big banners. */
+    /* (2.0) Icons first, every app's (each tile shows one), then logos. */
     std::vector<std::string> want;
     std::set<std::string> seen, single;
     const auto add = [&](const std::string &u) {
@@ -1814,7 +1822,7 @@ void fetch_art(porpoise::http::Session &http, int budget)
         covers[small] = a.cover_url;
         add(small);
     };
-    for (const std::string App::*field : {&App::icon_url, &App::logo_url, &App::hero_url})
+    for (const std::string App::*field : {&App::icon_url, &App::logo_url})
     {
         if (field == &App::logo_url)
         {
@@ -1892,25 +1900,48 @@ void fetch_art(porpoise::http::Session &http, int budget)
     }
 }
 
-/* (4.0) The one on screen now, ahead of all the others: false when it couldn't be had. */
-bool fetch_art_first(const std::string &url)
+/* (4.0.2) The backdrops to fetch now: up to 6 that are on screen, or without any, one that may be next.
+ * Only those still being asked for (the player may have moved on), each tried once a minute at most.
+ * During a job, none that only may be next: they'd share the line with a download. */
+std::vector<std::string> take_wanted_art(bool busy) /* (g.m held) */
+{
+    const double now = mono_s();
+    auto &all = g.art_wanted;
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const auto &w) { return now - w.asked > 60; }), all.end());
+    std::vector<std::string> urls;
+    for (const bool soon : {false, true})
+        for (auto &w : all)
+        {
+            if (soon && (busy || !urls.empty())) break;
+            if (w.soon != soon || now - w.asked > 0.5 || (w.tried > 0 && now - w.tried < 60)) continue;
+            if (urls.size() >= (soon ? 1u : 6u)) break;
+            w.tried = now;
+            urls.push_back(w.url);
+        }
+    return urls;
+}
+
+/* (4.0) The ones on screen now, ahead of all the others. */
+void fetch_art_wanted(const std::vector<std::string> &urls)
 {
     porpoise::http::Session http("art-first", "RecompStore/4.0");
-    if (!http.init()) return false;
+    if (!http.init()) return;
     make_dirs(g.data + "/art");
-    const std::string file = g.data + "/art/" + art_name(url);
+    std::vector<std::string> batch, alone, missing;
+    for (const std::string &u : urls) (u.rfind(kSite + "/media/", 0) == 0 ? batch : alone).push_back(u);
     std::size_t saved = 0;
-    std::vector<std::string> alone, missing;
-    if (url.rfind(kSite + "/media/", 0) != 0 || !fetch_art_batch(http, {url}, saved, alone, missing) || !saved)
+    if (!batch.empty() && !fetch_art_batch(http, batch, saved, alone, missing))
+        alone.insert(alone.end(), batch.begin(), batch.end());
+    for (const std::string &u : alone)
     {
         std::vector<std::uint8_t> body;
-        const int st = http.get(url, body, {}, 32u << 20);
-        if (st != 200 || body.empty() || !write_file(file, body.data(), body.size())) return false;
+        const int st = http.get(u, body, {}, 32u << 20);
+        if (st == 200 && !body.empty() && write_file(g.data + "/art/" + art_name(u), body.data(), body.size())) ++saved;
     }
+    if (!saved) return;
     std::lock_guard<std::mutex> l(g.m);
     attach_art(g.catalog);
     ++g.revision;
-    return true;
 }
 
 /* ---- Installing --------------------------------------------------------------------- */
@@ -5722,7 +5753,7 @@ void *quick_main(void *)
             continue;
         bool busy = false, art = false;
         std::set<std::string> repos;
-        std::string first;
+        std::vector<std::string> wanted;
         {
             std::lock_guard<std::mutex> l(g.m);
             busy = g.job.phase == Phase::Working;
@@ -5731,11 +5762,12 @@ void *quick_main(void *)
                 repos.swap(g.notes_wanted);
                 art = g.art_more && !g.art_big_left;
             }
-            first.swap(g.art_first);
+            wanted = take_wanted_art(busy);
         }
-        if (!first.empty() && !exists(g.data + "/art/" + art_name(first)))
+        wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [](const std::string &u) { return exists(g.data + "/art/" + art_name(u)); }), wanted.end());
+        if (!wanted.empty())
         {
-            fetch_art_first(first);
+            fetch_art_wanted(wanted);
             continue;
         }
         if (!busy) continue; /* the worker does these itself when it's free */
@@ -9425,17 +9457,19 @@ std::string Engine::queue_now() const
     return g.job.phase != Phase::Idle && g.job.app_id == g.queue_now ? g.queue_now : std::string();
 }
 
-void Engine::want_art(const std::string &url)
+void Engine::want_art(const std::string &url, bool soon)
 {
     if (url.empty()) return;
-    /* Asked for at every frame it's on screen: each address once a minute at most. */
-    static std::map<std::string, double> asked; /* (the screens' thread only) */
-    double &at = asked[url];
-    const double now = mono_s();
-    if (at > 0 && now - at < 60) return;
-    at = now;
     std::lock_guard<std::mutex> l(g.m);
-    g.art_first = url;
+    auto it = std::find_if(g.art_wanted.begin(), g.art_wanted.end(), [&](const auto &w) { return w.url == url; });
+    if (it == g.art_wanted.end())
+    {
+        g.art_wanted.emplace_back();
+        it = g.art_wanted.end() - 1;
+        it->url = url;
+    }
+    it->asked = mono_s();
+    it->soon = soon;
 }
 
 bool Engine::cancel_job()
