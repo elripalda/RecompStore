@@ -3304,11 +3304,13 @@ int connect_loader(int &err)
     return fd;
 }
 
-bool send_all(int fd, const char *data, std::size_t size, int &err)
+/* at: how much went, also when it fails. until: when to give up (mono_s), 0 for never. */
+bool send_all(int fd, const char *data, std::size_t size, std::size_t &at, int &err, double until = 0)
 {
-    std::size_t at = 0;
+    at = 0;
     while (at < size)
     {
+        if (until > 0 && mono_s() > until) { err = ETIMEDOUT; return false; }
         const ssize_t n = send(fd, data + at, size - at, kNoSignal);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) { err = errno; return false; }
@@ -3321,28 +3323,32 @@ bool send_to_loader(const std::string &elf, int &err)
 {
     const int fd = connect_loader(err);
     if (fd < 0) return false;
-    const bool ok = send_all(fd, elf.data(), elf.size(), err);
+    std::size_t went = 0;
+    const bool ok = send_all(fd, elf.data(), elf.size(), went, err);
     if (ok) shutdown(fd, SHUT_WR);
     close(fd);
     return ok;
 }
 
 /* (4.0.3) A payload listing's ELF, sent from its file a piece at a time: one can be over 100 MB,
- * too much to hold in the store's memory. sent: how much of it the loader took. */
+ * too much to hold in the store's memory. sent: how much of it the loader took. The screens wait
+ * for it, so a loader that takes it too slowly is given up on after 20 seconds. */
 bool send_file_to_loader(std::FILE *f, std::uint64_t size, std::uint64_t &sent, int &err)
 {
     sent = 0;
     std::vector<char> piece(1u << 20);
     const int fd = connect_loader(err);
     if (fd < 0) return false;
+    const double until = mono_s() + 20;
     bool ok = true;
     while (ok && sent < size)
     {
         const std::size_t want = std::size_t(std::min<std::uint64_t>(piece.size(), size - sent));
         const std::size_t n = std::fread(piece.data(), 1, want, f);
         if (n == 0) { err = EIO; ok = false; break; }
-        ok = send_all(fd, piece.data(), n, err);
-        if (ok) sent += n;
+        std::size_t went = 0;
+        ok = send_all(fd, piece.data(), n, went, err, until);
+        sent += went;
     }
     if (ok) shutdown(fd, SHUT_WR);
     close(fd);
