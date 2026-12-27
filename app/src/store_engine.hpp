@@ -970,6 +970,8 @@ bool unmount_smp(const std::string &title_id);
 bool open_game(const std::string &title_id, std::string &why);
 /* (3.0) A payload listing: where its ELF is kept, and sending it to the payload loader. */
 std::string payload_file(const std::string &app_id);
+/* (4.0.3) The biggest ELF a payload listing can have. Up to 4.0.2 it was 64 MB. */
+constexpr std::uint64_t kPayloadMax = 256ull << 20;
 bool send_payload(const std::string &app_id, std::string &why);
 /* (2.6) Whether the system knows this title yet, so Open can say what's coming: 1 it's on the
  * home screen (its row in app.db), 0 not yet (just installed: ShadowMountPlus adds it once the

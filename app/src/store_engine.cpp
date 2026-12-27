@@ -2889,9 +2889,9 @@ void run_install(const std::string &id, int answer, const std::string &version, 
             }
         }
         struct stat ps;
-        if (head != std::string("\x7f" "ELF", 4) || stat(install_zip.c_str(), &ps) != 0 || ps.st_size <= 64 || ps.st_size > (64ll << 20))
+        if (head != std::string("\x7f" "ELF", 4) || stat(install_zip.c_str(), &ps) != 0 || ps.st_size <= 64 || std::uint64_t(ps.st_size) > kPayloadMax)
         {
-            slog("install %s: the download isn't a payload (an ELF up to 64 MB)", a.id.c_str());
+            slog("install %s: the download isn't a payload (an ELF up to %llu MB)", a.id.c_str(), (unsigned long long)(kPayloadMax >> 20));
             return fail_job(trf("{name}'s download isn't a payload the PS5 can run, so it wasn't installed.", {{"name", a.name}}));
         }
         const std::string to = payload_file(a.id);
@@ -3275,11 +3275,12 @@ std::string field_of(const std::string &text, const char *key)
     return "";
 }
 
-bool send_to_loader(const std::string &elf, int &err)
+/* A connection to the payload loader, or -1 with why in err. */
+int connect_loader(int &err)
 {
     err = 0;
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) { err = errno; return false; }
+    if (fd < 0) { err = errno; return -1; }
     timeval limit{};
     limit.tv_sec = 3;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
@@ -3298,19 +3299,60 @@ bool send_to_loader(const std::string &elf, int &err)
     {
         err = errno;
         close(fd);
-        return false;
+        return -1;
     }
-    std::size_t at = 0;
-    while (at < elf.size())
+    return fd;
+}
+
+/* at: how much went, also when it fails. until: when to give up (mono_s), 0 for never. */
+bool send_all(int fd, const char *data, std::size_t size, std::size_t &at, int &err, double until = 0)
+{
+    at = 0;
+    while (at < size)
     {
-        const ssize_t n = send(fd, elf.data() + at, elf.size() - at, kNoSignal);
+        if (until > 0 && mono_s() > until) { err = ETIMEDOUT; return false; }
+        const ssize_t n = send(fd, data + at, size - at, kNoSignal);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { err = errno; close(fd); return false; }
+        if (n <= 0) { err = errno; return false; }
         at += std::size_t(n);
     }
-    shutdown(fd, SHUT_WR);
-    close(fd);
     return true;
+}
+
+bool send_to_loader(const std::string &elf, int &err)
+{
+    const int fd = connect_loader(err);
+    if (fd < 0) return false;
+    std::size_t went = 0;
+    const bool ok = send_all(fd, elf.data(), elf.size(), went, err);
+    if (ok) shutdown(fd, SHUT_WR);
+    close(fd);
+    return ok;
+}
+
+/* (4.0.3) A payload listing's ELF, sent from its file a piece at a time: one can be over 100 MB,
+ * too much to hold in the store's memory. sent: how much of it the loader took. The screens wait
+ * for it, so a loader that takes it too slowly is given up on after 20 seconds. */
+bool send_file_to_loader(std::FILE *f, std::uint64_t size, std::uint64_t &sent, int &err)
+{
+    sent = 0;
+    std::vector<char> piece(1u << 20);
+    const int fd = connect_loader(err);
+    if (fd < 0) return false;
+    const double until = mono_s() + 20;
+    bool ok = true;
+    while (ok && sent < size)
+    {
+        const std::size_t want = std::size_t(std::min<std::uint64_t>(piece.size(), size - sent));
+        const std::size_t n = std::fread(piece.data(), 1, want, f);
+        if (n == 0) { err = EIO; ok = false; break; }
+        std::size_t went = 0;
+        ok = send_all(fd, piece.data(), n, went, err, until);
+        sent += went;
+    }
+    if (ok) shutdown(fd, SHUT_WR);
+    close(fd);
+    return ok;
 }
 
 /* A job handed to a fresh copier: its file written, and the copier sent to the payload loader.
@@ -8671,21 +8713,33 @@ bool send_payload(const std::string &app_id, std::string &why)
         why = tr("That payload isn't one the store knows.");
         return false;
     }
-    std::string elf;
-    if (!read_file(payload_file(app_id), elf) || elf.size() <= 64 || elf.compare(0, 4, "\x7f" "ELF") != 0)
+    struct Closer
+    {
+        std::FILE *f;
+        ~Closer() { if (f) std::fclose(f); }
+    } file{std::fopen(payload_file(app_id).c_str(), "rb")};
+    struct stat st;
+    char head[4] = {0, 0, 0, 0};
+    if (!file.f || fstat(fileno(file.f), &st) != 0 || st.st_size <= 64 || std::fread(head, 1, 4, file.f) != 4 ||
+        std::memcmp(head, "\x7f" "ELF", 4) != 0 || std::fseek(file.f, 0, SEEK_SET) != 0)
     {
         slog("send %s: its payload isn't there (%s)", app_id.c_str(), payload_file(app_id).c_str());
         why = tr("Its file is missing. Install it again.");
         return false;
     }
     int err = 0;
-    if (!send_to_loader(elf, err))
+    std::uint64_t sent = 0;
+    if (!send_file_to_loader(file.f, std::uint64_t(st.st_size), sent, err))
     {
-        slog("send %s: no payload loader answered on port 9021 (errno %d)", app_id.c_str(), err);
+        if (sent > 0)
+            slog("send %s: the payload loader stopped after %llu of %lld bytes (errno %d)", app_id.c_str(), (unsigned long long)sent,
+                 (long long)st.st_size, err);
+        else
+            slog("send %s: no payload loader answered on port 9021 (errno %d)", app_id.c_str(), err);
         why = tr("Nothing answered on port 9021. Start your payload loader (etaHEN or elfldr), then try again.");
         return false;
     }
-    slog("send %s: sent the payload (%zu KB) to the payload loader on port 9021", app_id.c_str(), elf.size() / 1024);
+    slog("send %s: sent the payload (%llu KB) to the payload loader on port 9021", app_id.c_str(), (unsigned long long)(sent / 1024));
     return true;
 }
 
