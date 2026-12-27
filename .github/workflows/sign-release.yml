@@ -1,0 +1,40 @@
+# Puts PPSA92000.zip.sig on a RecompStore release. PS5s skip a release without it.
+# recompstore.com signs the zip once the release is published (api/store-sig.php there).
+name: Sign release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, like v4.0.3
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Get the signature and check it's for this zip
+        run: |
+          for i in $(seq 1 10); do
+            want=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "PPSA92000.zip") | .digest')
+            if [ -n "$want" ] && curl -fsS -G --data-urlencode "tag=$TAG" -o PPSA92000.zip.sig https://recompstore.com/api/store-sig.php &&
+               grep -qx 'kind: store' PPSA92000.zip.sig && grep -qx "sha256: ${want#sha256:}" PPSA92000.zip.sig; then
+              exit 0
+            fi
+            echo "No signature yet, trying again in a minute"
+            sleep 60
+          done
+          echo "::error::recompstore.com gave no signature for $TAG, so PS5s won't be offered it"
+          exit 1
+      - name: Put it on the release
+        run: gh release upload "$TAG" PPSA92000.zip.sig --clobber
