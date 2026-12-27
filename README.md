@@ -140,9 +140,9 @@ A payload has to know the console's firmware, or it stops before it starts and n
 ## Releasing a new version
 
 1. Raise `kVersion`, the `kVersionMajor/Minor/Patch` numbers and `kBuild` in `app/src/ui_app_common.hpp`, then build.
-2. The build leaves `PPSA92000.zip` and `RecompStore-Installer.elf` in `app/release/`. Sign the zip with the Signer.
+2. The build leaves `PPSA92000.zip` and `RecompStore-Installer.elf` in `app/release/`. Once they are on the published release, the **Sign release** Action adds `PPSA92000.zip.sig`, which PS5s need before they offer the update.
 3. Commit the source for that version to `main` first, so the tag points at the code that was built.
-4. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip`, `PPSA92000.zip.sig` and `RecompStore-Installer.elf`.
+4. Make a GitHub release tagged `vX.Y.Z` (not marked as a pre-release) and attach `PPSA92000.zip` and `RecompStore-Installer.elf`.
 
 Every copy of the store checks this repository's releases when it starts, and every six hours after that. It offers the update at the top of **Downloads**. It skips a release that has no `PPSA92000.zip.sig`.
 
