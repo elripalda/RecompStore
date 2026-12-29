@@ -127,7 +127,7 @@ private:
     bool show_setup(const App &a) const;
 
     void open_picker(const App &a, int slot);
-    void picker_go(const std::string &path);
+    void picker_go(std::string path);
     bool update_picker(float dt);
 
     void draw_backdrop(porpoise::ui::Gfx &gfx, float alpha = 1.f, bool hero = true);

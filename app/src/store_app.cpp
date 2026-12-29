@@ -546,7 +546,8 @@ const Slot *Store::picker_folder_slot() const
     return sl.kind == "folder" ? &sl : nullptr;
 }
 
-void Store::picker_go(const std::string &path)
+/* Own the path because list_dir clears entries_, which may contain the selected path. */
+void Store::picker_go(std::string path)
 {
     picker_path_ = path;
     picker_sel_ = 0;
